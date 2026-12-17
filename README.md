@@ -1,5 +1,7 @@
 # REWIND
 
+**Português (Brasil)** · [English](README.en.md)
+
 **Every angle. Every moment.** Replay multicâmera para esportes de combate no macOS.
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.

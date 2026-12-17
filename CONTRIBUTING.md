@@ -1,5 +1,7 @@
 # Como contribuir
 
+**Português (Brasil)** · [English](CONTRIBUTING.en.md)
+
 Abra uma issue para descrever o problema ou propor uma mudança. Indique o modelo do Mac, versão do macOS, origem do vídeo, resolução, taxa de quadros, passos para reproduzir e resultado esperado. Para erros de captura, informe quantos canais estavam ativos e se a simulação reproduz a falha.
 
 ## Verificar uma alteração

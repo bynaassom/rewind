@@ -1,4 +1,7 @@
 # REWIND Mac 0.3.8 · versão de bancada
+
+**Português (Brasil)** · [English](OPERATION.md)
+
 A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pacote. Compilado para o Mac Apple Silicon de desenvolvimento com assinatura local. Não requer navegador. Mantém o catálogo anterior em ~/Library/Application Support/REWIND/sessao. Use apenas uma instância.
 
 ## Câmera lenta e testes com lutas reais
@@ -96,7 +99,7 @@ Encerre a versão anterior antes de abrir a nova. As duas compartilham o catálo
 Em OBS · ligar, o app envia somente o programa sem áudio, via MPEG-TS/H.264, 720p30 nominal. No OBS use Fonte de mídia, desmarque Arquivo local, informe udp://127.0.0.1:19736 e formato mpegts. Verifique a prévia e a latência antes de usar. Não há comando de cenas nem confirmação de recepção. Apenas um receptor por porta. Processos locais podem ler o sinal. Desligue após o uso. Não use OBS Virtual Camera como entrada de uma cena que reproduz a própria saída.
 
 ## Validação
-python3 test_inputs.py verifica simulação PGM e monitor isolado. bash test.sh transmite a amostra localmente na mesma porta durante o ensaio, portanto use só em bancada com o OBS desconectado. Motion.swift é o compositor integrado. A pasta motion contém ensaios isolados. A compilação do pacote usa o utilitário srt-live-transmit de vendor, obtido do Homebrew srt 1.5.7_1 com OpenSSL 4. A licença está em vendor/SRT-LICENSE.
+python3 test_inputs.py verifica simulação PGM e monitor isolado. bash test.sh transmite a amostra localmente na mesma porta durante o ensaio, portanto use só em bancada com o OBS desconectado. Motion.swift é o compositor integrado. Para compilar com suporte opcional a SRT, defina `SRT_BIN` conforme o [guia de compilação](../README.md).
 
 Testes adicionais após compilar com bash build.sh: python3 test_four.py, python3 test_tails.py e python3 test_growing.py. Use somente em bancada.
 
