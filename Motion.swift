@@ -1,0 +1,143 @@
+import AVFoundation
+import Metal
+
+class MotionRenderer:NSObject,AVVideoCompositing {
+ class var shader:String {"""
+ #include <metal_stdlib>
+ using namespace metal;
+ kernel void warp(texture2d<float,access::sample> a [[texture(0)]],
+                  texture2d<float,access::sample> b [[texture(1)]],
+                  texture2d<float,access::write> dst [[texture(2)]],
+                  constant float4 &params [[buffer(0)]],
+                  uint2 block [[threadgroup_position_in_grid]],
+                  uint k [[thread_index_in_threadgroup]]) {
+   constexpr sampler s(coord::pixel,address::clamp_to_edge,filter::linear);
+   threadgroup float scores[289];
+   threadgroup float2 vector;
+   float t=params.w;
+   float2 origin=float2(block*32);
+   threadgroup float ref[49];
+   if(t>0.001 && k<49){
+     float2 q=(origin+float2((k%7+1)*4,(k/7+1)*4)+0.5)*params.x+params.yz;
+     ref[k]=dot(a.sample(s,q).rgb,float3(.2126,.7152,.0722));
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
+   if(k<289){
+     float2 d=float2(int(k%17)*2-16,int(k/17)*2-16);
+     float score=0;
+     if(t>0.001){
+       for(int y=4;y<=28;y+=4) for(int x=4;x<=28;x+=4){
+         float2 q=(origin+float2(x,y)+0.5)*params.x+params.yz;
+         float v=ref[(y/4-1)*7+x/4-1]-dot(b.sample(s,q+d).rgb,float3(.2126,.7152,.0722));
+         score+=v*v;
+       }
+     }
+     scores[k]=score+0.00001*dot(d,d);
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
+   if(k==0){
+     uint best=144;
+     for(uint i=0;i<289;i++)if(scores[i]<scores[best])best=i;
+     vector=float2(int(best%17)*2-16,int(best/17)*2-16);
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
+   for(uint i=k;i<1024;i+=320){
+     uint2 p=block*32+uint2(i%32,i/32);
+     if(p.y>=dst.get_height()||p.x>=dst.get_width())continue;
+     float2 q=(float2(p)+0.5)*params.x+params.yz;
+     dst.write(mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t),p);
+   }
+ }
+ """}
+ class var threads:Int {320}
+ let device=MTLCreateSystemDefaultDevice()
+ lazy var queue=device?.makeCommandQueue()
+ lazy var pipeline:MTLComputePipelineState? = {
+  guard let d=device,let lib=try? d.makeLibrary(source:Self.shader,options:nil),let f=lib.makeFunction(name:"warp") else{return nil}
+  return try? d.makeComputePipelineState(function:f)
+ }()
+ var cache:CVMetalTextureCache?
+ let lock=NSLock()
+ var sourcePixelBufferAttributes:[String:any Sendable]? {requiredPixelBufferAttributesForRenderContext}
+ var requiredPixelBufferAttributesForRenderContext:[String:any Sendable] {
+  [kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferMetalCompatibilityKey as String:true]
+ }
+ func renderContextChanged(_ newRenderContext:AVVideoCompositionRenderContext){}
+ func startRequest(_ r:AVAsynchronousVideoCompositionRequest){
+  lock.lock();defer{lock.unlock()}
+  func fail(){r.finish(with:NSError(domain:"REWIND",code:7,userInfo:[NSLocalizedDescriptionKey:"Metal indisponível. Use Fusão."]))}
+  guard let d=device,let pipe=pipeline,let cmd=queue?.makeCommandBuffer(),
+        let ins=r.videoCompositionInstruction as? AVVideoCompositionInstruction,
+        let main=ins.layerInstructions.last,let top=ins.layerInstructions.first,
+        let a=r.sourceFrame(byTrackID:main.trackID),let out=r.renderContext.newPixelBuffer() else{return fail()}
+  let b=r.sourceFrame(byTrackID:top.trackID) ?? a
+  if cache==nil {CVMetalTextureCacheCreate(nil,nil,d,nil,&cache)}
+  guard let cache else{return fail()}
+  func tex(_ frame:CVPixelBuffer)->CVMetalTexture? {
+   var result:CVMetalTexture?
+   CVMetalTextureCacheCreateTextureFromImage(nil,cache,frame,nil,.bgra8Unorm,CVPixelBufferGetWidth(frame),CVPixelBufferGetHeight(frame),0,&result)
+   return result
+  }
+  guard let x=tex(a),let y=tex(b),let z=tex(out),let enc=cmd.makeComputeCommandEncoder() else{return fail()}
+  var m=CGAffineTransform.identity,lo:Float=0,hi:Float=0,range=CMTimeRange.zero
+  main.getTransformRamp(for:r.compositionTime,start:&m,end:nil,timeRange:nil)
+  top.getOpacityRamp(for:r.compositionTime,startOpacity:&lo,endOpacity:&hi,timeRange:&range)
+  let t=range.duration.seconds>0 ? lo+(hi-lo)*Float((r.compositionTime-range.start).seconds/range.duration.seconds):lo
+  let inv=m.inverted()
+  var params=SIMD4<Float>(Float(inv.a),Float(inv.tx),Float(inv.ty),min(1,max(0,t)))
+  enc.setComputePipelineState(pipe)
+  enc.setBytes(&params,length:16,index:0)
+  for (i,v) in [x,y,z].enumerated(){enc.setTexture(CVMetalTextureGetTexture(v),index:i)}
+  enc.dispatchThreadgroups(MTLSize(width:40,height:23,depth:1),threadsPerThreadgroup:MTLSize(width:Self.threads,height:1,depth:1))
+  enc.endEncoding();cmd.commit()
+  withExtendedLifetime([x,y,z]){cmd.waitUntilCompleted()}
+  guard cmd.status == .completed else{return fail()}
+  r.finish(withComposedVideoFrame:out)
+ }
+}
+
+final class FastMotionRenderer:MotionRenderer {
+ override class var threads:Int {128}
+ override class var shader:String {"""
+ #include <metal_stdlib>
+ using namespace metal;
+ kernel void warp(texture2d<float,access::sample> a [[texture(0)]],
+                  texture2d<float,access::sample> b [[texture(1)]],
+                  texture2d<float,access::write> dst [[texture(2)]],
+                  constant float4 &params [[buffer(0)]],
+                  uint2 block [[threadgroup_position_in_grid]],
+                  uint k [[thread_index_in_threadgroup]]) {
+   constexpr sampler s(coord::pixel,address::clamp_to_edge,filter::linear);
+   threadgroup float scores[81];
+   threadgroup float2 vector;
+   float t=params.w;
+   float2 origin=float2(block*32);
+   if(k<81){
+     float2 d=float2(int(k%9)*2-8,int(k/9)*2-8);
+     float score=0;
+     if(t>0.001){
+       for(int y=4;y<=28;y+=4) for(int x=4;x<=28;x+=4){
+         float2 q=(origin+float2(x,y)+0.5)*params.x+params.yz;
+         float v=dot(a.sample(s,q).rgb-b.sample(s,q+d).rgb,float3(.2126,.7152,.0722));
+         score+=v*v;
+       }
+     }
+     scores[k]=score+0.000001*dot(d,d);
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
+   if(k==0){
+     uint best=40;
+     for(uint i=0;i<81;i++)if(scores[i]<scores[best])best=i;
+     vector=float2(int(best%9)*2-8,int(best/9)*2-8);
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
+   for(uint i=k;i<1024;i+=128){
+     uint2 p=block*32+uint2(i%32,i/32);
+     if(p.y>=dst.get_height()||p.x>=dst.get_width())continue;
+     float2 q=(float2(p)+0.5)*params.x+params.yz;
+     dst.write(mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t),p);
+   }
+ }
+ """
+}
+}

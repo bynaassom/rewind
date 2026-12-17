@@ -1,0 +1,387 @@
+import SwiftUI
+import AVKit
+import UniformTypeIdentifiers
+
+let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REWIND")
+let media = home.appendingPathComponent("sessao")
+let violet = Color(red:0.65,green:0.51,blue:1)
+let panel = Color(red:0.105,green:0.108,blue:0.13)
+func stamp(_ s:Int)->String {String(format:"%02d:%02d",s/60,s%60)}
+struct Clip:Decodable,Identifiable {
+ let id:Int,name:String,fps:Int,frames:Int,url:String,fight:String,round:String
+ var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
+}
+
+struct Run:Decodable {let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
+struct FeedHealth:Decodable {
+ let gaps:Int,ms:Int?,stale:Bool,waiting:Bool
+ var alarm:Bool {stale || gaps>0 || abs(ms ?? 0)>150}
+ var label:String {
+  if stale {return "SEM QUADROS"}
+  if waiting {return "AGUARDANDO"}
+  return String(format:"%+d ms",ms ?? 0)+" · "+String(gaps)+" lacunas"
+ }
+}
+struct Reply:Decodable {
+ var health:[FeedHealth]?
+ var ndi:[String]?
+ var devices:[String:String]?
+ var angles:[Angle]?
+ var clips:[Clip]?,queue:[Cut]?,id:Int?,error:String?,live:Bool?,current:String?,runs:[Run]?,free:Double?,warning:String?,url:String?
+}
+final class Engine {
+ let process=Process(),input=Pipe(),output=Pipe()
+ let worker=DispatchQueue(label:"rewind.engine")
+ func start() throws {
+  try FileManager.default.createDirectory(at:home,withIntermediateDirectories:true)
+  let runtime=Bundle.main.resourceURL!.appendingPathComponent("runtime")
+  process.executableURL=runtime.appendingPathComponent("python3")
+  process.arguments=["-S","-B","-u",Bundle.main.resourceURL!.appendingPathComponent("engine/main.py").path]
+  process.environment=["PYTHONHOME":runtime.path,"PATH":runtime.path,"REWIND_HOME":home.path,"HOME":NSHomeDirectory(),"LANG":"en_US.UTF-8"]
+  process.standardInput=input;process.standardOutput=output
+  process.currentDirectoryURL=home
+  try process.run()
+ }
+ func request(_ body:[String:Any],_ done:@escaping(Reply)->Void){
+  worker.async { [self] in
+   var result=Reply()
+   do {
+    guard process.isRunning else {throw NSError(domain:"Motor",code:1,userInfo:[NSLocalizedDescriptionKey:"Motor indisponível. Feche outras instâncias do REWIND e reabra o app."])}
+    var data=try JSONSerialization.data(withJSONObject:body);data.append(10)
+    try input.fileHandleForWriting.write(contentsOf:data)
+    var line=Data()
+    repeat {
+     let chunk=output.fileHandleForReading.availableData
+     if chunk.isEmpty {throw CocoaError(.fileReadUnknown)}
+     line.append(chunk)
+    } while line.last != 10
+    result=try JSONDecoder().decode(Reply.self,from:line)
+   } catch {result.error=error.localizedDescription}
+   let value=result
+   DispatchQueue.main.async {done(value)}
+  }
+ }
+ func close(){try? input.fileHandleForWriting.close()}
+}
+class Delegate:NSObject,NSApplicationDelegate {
+ static let engine=Engine()
+ func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool {true}
+ func applicationWillTerminate(_ notification:Notification){Self.engine.close()}
+ func applicationDidFinishLaunching(_ notification:Notification){NSApp.activate(ignoringOtherApps:true)}
+}
+struct Monitor:NSViewRepresentable {
+ let player:AVPlayer
+ func makeNSView(context:Context)->AVPlayerView{
+  let v=AVPlayerView();v.controlsStyle = .none;v.player=player;return v
+ }
+ func updateNSView(_ v:AVPlayerView,context:Context){}
+}
+final class Desk:ObservableObject {
+ @Published var crop=Crop(); @Published var showCrop=false; @Published var quality=1; var blend:Bool {quality != 0}; @Published var exporting=false
+ @Published var watched=[String](); @Published var fileLabels=[String]()
+ var lastBytes=[Int64](),readingFiles=false,fileTicks=0
+ @Published var ndi=[String]()
+ @Published var ndiNames=Array(repeating:"",count:4)
+ @Published var intra=false
+ @Published var ports=["15100","15101","15102","15103"]
+ @Published var health=[FeedHealth]()
+ func sourceID(_ i:Int)->String {
+  let value=channels[i]
+  if value == -5 {return "ndi:"+ndiNames[i]}
+  if value == -4 {return "srt:"+ports[i]}
+  return value == -3 ? "udp:"+ports[i] : (value<0 ? "":String(value))
+ }
+ @Published var extra=[-2,-2]
+ var channels:[Int]{ [device,second]+extra }
+ var countInputs:Int{channels.prefix(while:{$0 != -2}).count}
+ func selectInput(_ i:Int,_ value:Int){
+  if i==0 {device=value} else if i==1 {second=value} else {extra[i-2]=value}
+  if i==1 && value == -2 {route="Câmera";extra=[-2,-2]}
+  if i==2 && value == -2 {extra[1] = -2}
+ }
+ func tails(){
+  let p=NSOpenPanel();p.allowsMultipleSelection=true;p.canChooseDirectories=false
+  p.message="Escolha até 4 vídeos locais ou em volume montado. Últimos "+String(size)+" s de cada arquivo. Sincronize pelos quadros após importar."
+  if p.runModal() == .OK {
+   guard p.urls.count<=4 else {note="Selecione até quatro vídeos";return}
+   send("tails",["paths":p.urls.map{$0.path},"size":size,"fight":fight,"round":round],"Trechos salvos · confira a sincronização")
+  }
+ }
+ @Published var inputs=[String:String]()
+ @Published var route="Câmera"
+ @Published var pgmInput=false
+ @Published var feed:LocalFeed?
+ @Published var showInputs=false
+ @Published var sizes=Array(repeating:"1280x720",count:4)
+ @Published var rates=Array(repeating:"60",count:4)
+ @Published var confirm=false
+ @Published var curve:[Int]?
+ @Published var angles=[Angle]()
+ @Published var reference:(Clip,Int)?
+ @Published var strip=[(Int,NSImage)]()
+ @Published var shuttle=UserDefaults.standard.bool(forKey:"shuttle") {didSet{UserDefaults.standard.set(shuttle,forKey:"shuttle")}}
+ @Published var showCurve=false
+ var generator:AVAssetImageGenerator?,keyMonitor:Any?
+
+ @Published var clips=[Clip](); @Published var cuts=[Cut](); @Published var runs=[Run]()
+ @Published var live=false; @Published var busy=false; @Published var free=0.0; @Published var current=""; @Published var run=""; @Published var end=0; @Published var follow=true
+ @Published var fight=1; @Published var round=1; @Published var size=5; @Published var fps=60; @Published var device = -1; @Published var second = -2
+ @Published var selected:Clip?; @Published var a=0; @Published var b=1; @Published var frame=0; @Published var speed=1.0
+ @Published var note="Abrindo biblioteca…"; @Published var pgm="Em espera"; @Published var remaining=0
+ let preview=AVPlayer(),program=AVPlayer()
+ var inputWindow:NSWindow?;var timer:Timer?,query=false,points=[CMTime](),clean:NSWindow?,playing=false
+ var active:Run? {runs.first{$0.key==run}}
+ init(){
+  watchKeys();preview.isMuted=true;program.isMuted=true
+  do {try Delegate.engine.start()}catch{note=error.localizedDescription;return}
+  send("state",[:],"Pronto")
+  timer=Timer.scheduledTimer(withTimeInterval:0.5,repeats:true){[weak self] _ in
+   guard let self else{return}
+   self.tick()
+  }
+ }
+ func tick(){
+  fileTicks+=1;if fileTicks%4==0 {pollFiles()}
+  if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída OBS"}
+  if let c=selected,preview.rate>0 {
+   let pos=preview.currentTime().seconds
+   if pos.isFinite {frame=min(c.frames-1,Int(pos*Double(c.fps)))}
+  }
+  if playing,let item=program.currentItem {
+   let seconds=item.duration.seconds-program.currentTime().seconds
+   if item.status == .failed {pgm="Falha de reprodução";playing=false}
+   else if seconds.isFinite {remaining=max(0,Int(ceil(seconds)));if seconds<0.005 && program.rate==0 {pgm="Fim da fila";playing=false}}
+  }
+  if !busy && !query {send("status")}
+ }
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String=""){
+  if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
+  var body=args;body["op"]=op
+  Delegate.engine.request(body){[self] r in
+   if op=="status" {query=false} else {busy=false;note=ok}
+   if let error=r.error {note=error;return}
+   if let sources=r.ndi {ndi=sources;note=sources.isEmpty ? "Sem fontes NDI · confira a rede": "NDI · escolha a fonte e o formato"}
+   if let devices=r.devices {inputs=devices;device = -1;selectInput(1,-2);pgmInput=false}
+   health=r.health ?? []
+   live=r.live ?? false;free=r.free ?? 0;current=r.current ?? "";runs=r.runs ?? []
+   if op=="start" || active==nil {run=runs.first?.key ?? "";follow=true}
+   if follow {end=active?.seconds ?? 0}
+   if let warning=r.warning,!warning.isEmpty {note=warning}
+   if let list=r.clips {
+    clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
+    if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {choose(clip)}
+   }
+   if op=="export",let url=r.url {NSWorkspace.shared.activateFileViewerSelecting([media.appendingPathComponent((url as NSString).lastPathComponent)])}
+  }
+ }
+ func choose(_ clip:Clip,_ cut:Cut?=nil){
+  crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? 0;b=cut?.end ?? clip.frames;speed=cut?.speed ?? 1
+  preview.pause();preview.replaceCurrentItem(with:AVPlayerItem(url:clip.file));seek(a)
+ }
+ func seek(_ n:Int){
+  guard let clip=selected else{return}
+  preview.pause();frame=max(0,min(n,clip.frames-1))
+  preview.seek(to:CMTime(value:Int64(frame),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
+ }
+ func save(_ list:[Cut]){
+  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
+ }
+ func play(){
+  guard !cuts.isEmpty else{return}
+  do{
+   let (comp,times,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3)
+   let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times;program.replaceCurrentItem(with:item)
+   remaining=Int(ceil(comp.duration.seconds));resume()
+  }catch{note="Não foi possível abrir um dos lances"}
+ }
+ func resume(){playing=true;pgm="Em reprodução";program.play()}
+ func jump(_ t:CMTime){program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
+ func stop(){program.pause();program.replaceCurrentItem(with:nil);points=[];playing=false;remaining=0;pgm="Em espera"}
+ func output(){
+  if clean==nil {
+   let w=NSWindow(contentRect:NSRect(x:0,y:0,width:960,height:540),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
+   w.isReleasedWhenClosed=false;w.title="REWIND • Programa";w.backgroundColor = .black
+   w.contentView=NSHostingView(rootView:Monitor(player:program).background(Color.black));w.center();clean=w
+  }
+  clean?.makeKeyAndOrderFront(nil)
+ }
+ func load(){
+  let p=NSOpenPanel();p.allowedContentTypes=[.movie,.mpeg4Movie,.quickTimeMovie]
+  p.message="Importar até 15 segundos do início do vídeo"
+  if p.runModal() == .OK,let url=p.url {send("import",["path":url.path,"fight":fight,"round":round],"Lance importado")}
+ }
+}
+extension View {
+ func card()->some View {padding(13).background(panel,in:RoundedRectangle(cornerRadius:12))}
+ func labelStyleRW()->some View {font(.system(size:11,weight:.bold)).tracking(1.4).foregroundStyle(.secondary)}
+}
+struct Console:View {
+ @StateObject var d=Desk()
+ var top:some View {
+  HStack(spacing:14){
+   Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
+   Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
+   Text("MAC   /   0.3.8").labelStyleRW()
+   Spacer()
+   Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
+   Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
+   Text(String(format:"%.1f GB livres",d.free)).monospacedDigit()
+   Toggle("Shuttle",isOn:$d.shuttle).toggleStyle(.switch).controlSize(.small)
+   Menu(d.watched.isEmpty ? "Importar":"ISO · "+String(d.watched.count)){
+    if !d.watched.isEmpty {
+     ForEach(d.fileLabels.indices,id:\.self){i in Text(d.fileLabels[i])}
+     Button("Desligar acompanhamento"){d.watched=[];d.fileLabels=[];d.lastBytes=[]}
+     Divider()
+    }
+    Button("Acompanhar gravações…"){d.watchISO()}.disabled(d.live)
+    Button("Início de vídeo · 15 s"){d.load()}.keyboardShortcut("i")
+    Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
+   }.fixedSize().disabled(d.busy)
+   Button(d.feed==nil ? "OBS · ligar":"OBS · desligar"){d.toggleFeed()}.help("UDP local · 720p30 sem áudio")
+   Button("Saída limpa"){d.output()}
+  }
+ }
+ var capture:some View {
+  HStack(spacing:10){
+   Button("Entradas…"){d.showInputs=true}.popover(isPresented:$d.showInputs){routing}.disabled(d.live)
+   Text((d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A"))+(d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route))).foregroundStyle(violet)
+   if d.live && d.countInputs>1 && d.route != "Multiview" {syncMenu}
+   Button("Monitores"){d.openInputs()}
+   Picker("",selection:$d.fps){Text("30 fps").tag(30);Text("60 fps").tag(60)}.frame(width:88).disabled(d.live)
+   Picker("",selection:$d.fight){Text("Luta 1").tag(1);Text("Luta 2").tag(2)}.frame(width:94).disabled(d.live)
+   Picker("",selection:$d.round){ForEach(1...3,id:\.self){i in Text("R"+String(i)).tag(i)}}.pickerStyle(.segmented).frame(width:130)
+    .onChange(of:d.round){v in if d.live {d.send("round",["key":d.current,"round":v],"Round atualizado")}}
+   Button(d.live ? "Parar captura":"Gravar"){
+    if d.live {d.send("stop",[:],"Captura parada")}
+    else {
+     var args:[String:Any]=["fight":d.fight,"round":d.round,"fps":d.fps,"device":d.sourceID(0)]
+     args["intra"]=d.intra;args["route"]=d.route;args["pgm"]=d.pgmInput;args["names"]=d.inputs
+     for i in 0..<d.countInputs {args["size"+String(i)]=d.sizes[i];args["rate"+String(i)]=d.rates[i]}
+     for i in 1..<d.countInputs {args[["second","third","fourth"][i-1]]=d.sourceID(i)}
+     d.send("start",args,"Captura iniciada")
+    }
+   }.buttonStyle(.borderedProminent).tint(.red).disabled(!d.watched.isEmpty).help("Desligue o acompanhamento ISO antes de gravar")
+   Spacer()
+   Picker("",selection:$d.size){ForEach([3,5,10,15],id:\.self){v in Text("\(v) s").tag(v)}}.frame(width:80)
+   Button(d.watched.isEmpty ? "◆  Marcar POI":"◆  POI ISO"){d.poi()}.buttonStyle(.borderedProminent).keyboardShortcut(d.shuttle ? "m":"p",modifiers:[]).disabled(!d.live && d.watched.isEmpty)
+  }.disabled(d.busy).card()
+ }
+ var history:some View{
+  HStack{
+   Text("FIGHT BUFFER").labelStyleRW()
+   Picker("",selection:$d.run){
+    if d.runs.isEmpty {Text("Sem captura").tag("")}
+    ForEach(d.runs,id:\.key){r in Text("L\(r.fight) · "+Date(timeIntervalSince1970:r.started).formatted(date:.numeric,time:.standard)+(r.expires==nil ? "":" · expira")).tag(r.key)}
+   }.frame(width:228).onChange(of:d.run){_ in d.follow=true;d.end=d.active?.seconds ?? 0}
+   let n=d.active?.seconds ?? 0
+   Slider(value:Binding(get:{Double(min(n,d.end))},set:{d.follow=false;d.end=Int($0)}),in:0...Double(max(n,1)),step:1).disabled(n==0)
+   Text(stamp(d.end)+" / "+stamp(n)).monospacedDigit()
+   Button("Fim"){d.follow=true;d.end=n}
+   Button("Salvar trecho"){d.send("mark",["key":d.run,"end":d.end,"size":d.size],"Trecho salvo")}.disabled(d.busy || d.end<d.size)
+   Button("Encerrar"){d.confirm=true}.disabled(d.busy || d.run==d.current || d.active?.expires != nil)
+    .confirmationDialog("Liberar o buffer em 60 minutos? Os lances salvos permanecem.",isPresented:$d.confirm,titleVisibility:.visible){Button("Encerrar luta",role:.destructive){d.send("finish",["key":d.run,"minutes":60],"Buffer expira em 60 min")}}
+  }.card()
+ }
+ var library:some View{
+  VStack(alignment:.leading,spacing:12){
+   Text("LANCES    /    \(d.clips.count)").labelStyleRW()
+   if d.clips.isEmpty {Text("Importe um vídeo ou grave e marque um POI.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+   ScrollView{
+    LazyVStack(spacing:5){
+     ForEach(d.clips.reversed()){c in
+      Button{d.choose(c)}label:{
+       VStack(alignment:.leading,spacing:5){
+        Text(c.name).bold().lineLimit(1)
+        Text("L\(c.fight)   R\(c.round)    ·    \(c.frames) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
+       }.frame(maxWidth:.infinity,alignment:.leading).padding(10).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:7))
+      }.buttonStyle(.plain)
+     }
+    }
+   }
+  }.frame(width:193).card()
+ }
+ var preview:some View{
+  VStack(spacing:9){
+   HStack{Text("PRÉVIA").labelStyleRW();Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
+    Button("▶︎ / Ⅱ"){
+     if d.preview.rate>0 {d.still()}
+     else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.preview.playImmediately(atRate:Float(d.speed))}
+    }
+    Spacer();Text("Q \(d.frame)  /  \(d.selected?.frames ?? 0)").monospacedDigit()}
+   Color.black.overlay{Monitor(player:d.preview).aspectRatio(16/9,contentMode:.fit).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
+   Slider(value:Binding(get:{Double(d.frame)},set:{d.seek(Int($0))}),in:0...Double(max(1,(d.selected?.frames ?? 1)-1)),step:1)
+   HStack{
+    Button("◀"){d.still();d.seek(d.frame-1)}.keyboardShortcut(.leftArrow,modifiers:[])
+    Button("▶"){d.still();d.seek(d.frame+1)}.keyboardShortcut(.rightArrow,modifiers:[])
+    Button("I  \(d.a)"){d.still();d.a=d.frame;d.b=max(d.b,d.a+1)}.keyboardShortcut("i",modifiers:[])
+    Button("O  \(d.b)"){d.still();d.b=d.frame+1;d.a=min(d.a,d.frame)}.keyboardShortcut("o",modifiers:[])
+    Spacer()
+    Button(d.curve==nil ? "Curva":"Curva ✓"){d.showCurve=true}.popover(isPresented:$d.showCurve){rampControls}
+    Picker("",selection:$d.speed){Text("1×").tag(1.0);Text("½×").tag(0.5);Text("¼×").tag(0.25)}.frame(width:65).disabled(d.curve != nil)
+    Button("+ Fila"){d.add()}.disabled(d.busy).buttonStyle(.borderedProminent)
+   }
+  }.disabled(d.selected==nil).card()
+ }
+ var program:some View{
+  VStack(spacing:9){
+   HStack{Text("PROGRAMA").labelStyleRW();Text("• SEM ÁUDIO").font(.caption).foregroundStyle(violet);Spacer();Text(d.pgm);Text(stamp(d.remaining)).monospacedDigit()}
+   Monitor(player:d.program).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).clipped()
+   HStack{
+    Button(d.points.isEmpty ? "▶ Tocar fila":(d.playing ? "Congelar":"Retomar")){
+     if d.points.isEmpty {d.play()}else if d.playing {d.program.pause();d.playing=false;d.pgm="Congelado"}else if d.pgm=="Fim da fila"{d.jump(.zero)}else{d.resume()}
+    }.keyboardShortcut(.space,modifiers:[]).buttonStyle(.borderedProminent).disabled(d.points.isEmpty && d.cuts.isEmpty)
+    Group{
+     Button("Próximo"){if let t=d.points.first(where:{$0.seconds>d.program.currentTime().seconds+0.001}) {d.jump(t)}else{d.stop()}}
+     Button("Reiniciar"){d.jump(.zero)}
+     Button("■ Parar"){d.stop()}
+    }.disabled(d.points.isEmpty)
+   }.frame(height:44)
+  }.card()
+ }
+ var queue:some View{
+  VStack(alignment:.leading){
+   HStack{Text("MONTAGEM    /    \(d.cuts.count)").labelStyleRW();Spacer()
+    Picker("60 fps",selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3)}.fixedSize().disabled(!d.points.isEmpty)
+    Menu(d.exporting ? "Exportando…":"Exportar MP4"){
+     Button("Programa · sem áudio"){d.exportProgram()}
+     Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.cuts.contains{$0.curve != nil || $0.crop != nil})
+    }.fixedSize().disabled(d.cuts.isEmpty || d.busy || d.exporting)}
+   if d.cuts.isEmpty {Text("Marque entrada e saída com I e O. Use + Fila para montar o replay.").foregroundStyle(.secondary).frame(height:72)}
+   else{
+    ScrollView(.horizontal){
+     HStack{
+      ForEach(d.cuts.indices,id:\.self){i in
+       let x=d.cuts[i]
+       if let c=d.clips.first(where:{$0.id==x.id}){
+        VStack(alignment:.leading){
+         Button("\(i+1)   "+c.name){d.choose(c,x)}.lineLimit(1).buttonStyle(.plain).bold()
+         Text("\(x.start) → \(x.end)     \(x.description)").font(.caption).monospacedDigit()
+         HStack{
+          Button("←"){var q=d.cuts;q.swapAt(i,i-1);d.save(q)}.disabled(i==0)
+          Button("Duplicar"){var q=d.cuts;q.insert(x,at:i);d.save(q)}
+          Button("×"){var q=d.cuts;q.remove(at:i);d.save(q)}
+         }.controlSize(.small).disabled(d.busy)
+        }.frame(width:150,alignment:.leading).padding(8).background(violet.opacity(0.14),in:RoundedRectangle(cornerRadius:7))
+       }
+      }
+     }
+    }.frame(height:90)
+   }
+  }.card()
+ }
+ var body:some View {
+  VStack(spacing:7){
+   top;capture;history
+   HStack(spacing:10){library;preview;program}
+   timeline
+   queue
+   HStack{Text(d.note).lineLimit(1);Spacer();if d.live {ForEach(Array(d.health.enumerated()),id:\.offset){i,h in
+     Text(["A","B","C","D"][i]+" "+h.label).font(.caption.monospacedDigit()).foregroundStyle(h.alarm ? Color.orange : Color.green)
+    }}else{Text("\(d.shuttle ? "M":"P")   POI      /      ← →   QUADRO      /      ESPAÇO   PROGRAMA").labelStyleRW()}}.foregroundStyle(.secondary)
+  }.padding(16).frame(minWidth:1190,minHeight:720).background(Color(white:0.055)).preferredColorScheme(.dark).tint(violet)
+ }
+}
+@main struct Rewind:App {
+ @NSApplicationDelegateAdaptor(Delegate.self) var delegate
+ var body:some Scene {Window("REWIND",id:"console"){Console()}.defaultSize(width:1320,height:800).windowResizability(.contentMinSize)}
+}

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>REWIND</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.replaylutas.rewind</string>
+	<key>CFBundleName</key>
+	<string>REWIND</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.3.8</string>
+	<key>CFBundleVersion</key>
+	<string>11</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Descobrir e receber câmeras NDI na rede de produção.</string>
+ <key>NSCameraUsageDescription</key>
+	<string>Gravar a fonte de vídeo escolhida para replay.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+</dict>
+</plist>

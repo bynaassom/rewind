@@ -1,0 +1,57 @@
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <math.h>
+#include "Processing.NDI.Lib.h"
+
+int main(int argc,char **argv){
+ if(!NDIlib_initialize())return 2;
+ const char *group=getenv("RW_NDI_GROUP");
+#ifdef RW_TEST
+ if(argc==2 && group){
+  NDIlib_send_create_t config={.p_ndi_name="REWIND TEST",.p_groups=group,.clock_video=true};
+  NDIlib_send_instance_t tx=NDIlib_send_create(&config);
+  if(!tx)return 6;
+  static unsigned int data[720][1280];
+  NDIlib_video_frame_v2_t v={.xres=1280,.yres=720,.FourCC=NDIlib_FourCC_video_type_BGRX,.frame_rate_N=30,.frame_rate_D=1,.frame_format_type=NDIlib_frame_format_type_progressive,.timecode=NDIlib_send_timecode_synthesize,.p_data=(uint8_t*)data,.line_stride_in_bytes=5120};
+  for(int i=0;i<600;i++){
+   for(int y=0;y<720;y++)for(int x=0;x<1280;x++)data[y][x]=0xff000000|(((x+i*5)%1280<640)?0xff0000:0xff00);
+   NDIlib_send_send_video_v2(tx,&v);
+  }
+  NDIlib_send_destroy(tx);return 0;
+ }
+#endif
+ NDIlib_find_create_t opts={.show_local_sources=true,.p_groups=group};
+ NDIlib_find_instance_t finder=NDIlib_find_create_v2(&opts);
+ if(!finder)return 3;
+ usleep(1800000);
+ uint32_t count=0;
+ const NDIlib_source_t *sources=NDIlib_find_get_current_sources(finder,&count);
+ NDIlib_recv_instance_t rx=NULL;
+ for(uint32_t i=0;i<count;i++){
+  const char *name=sources[i].p_ndi_name;
+  if(!name||strlen(name)>512||strpbrk(name,"\r\n"))continue;
+  if(argc==1)puts(name);
+  else if(argc==4&&!strcmp(argv[1],name)){
+   NDIlib_recv_create_v3_t config={.source_to_connect_to=sources[i],.color_format=NDIlib_recv_color_format_BGRX_BGRA,.bandwidth=NDIlib_recv_bandwidth_highest,.allow_video_fields=false};
+   rx=NDIlib_recv_create_v3(&config);break;
+  }
+ }
+ NDIlib_find_destroy(finder);
+ if(!rx)return argc==1?0:4;
+ int w=0,h=0;
+ if(sscanf(argv[2],"%dx%d",&w,&h)!=2)return 5;
+ double rate=atof(argv[3]);if(strchr(argv[3],'/'))rate/=1001.;
+ for(;;){
+  NDIlib_video_frame_v2_t f={0};
+  if(NDIlib_recv_capture_v3(rx,&f,NULL,NULL,500)!=NDIlib_frame_type_video)continue;
+  if(!f.p_data || f.xres!=w || f.yres!=h || f.line_stride_in_bytes<w*4 || f.frame_rate_D<=0 || fabs((double)f.frame_rate_N/f.frame_rate_D-rate)>.01 ||
+     (f.FourCC!=NDIlib_FourCC_video_type_BGRX && f.FourCC!=NDIlib_FourCC_video_type_BGRA) || f.frame_format_type!=NDIlib_frame_format_type_progressive){
+   NDIlib_recv_free_video_v2(rx,&f);break;
+  }
+  for(int y=0;y<h;y++)if(fwrite(f.p_data+(size_t)y*f.line_stride_in_bytes,4,w,stdout)!=w)return 7;
+  NDIlib_recv_free_video_v2(rx,&f);
+ }
+ NDIlib_recv_destroy(rx);NDIlib_destroy();return 5;
+}

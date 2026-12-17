@@ -1,0 +1,92 @@
+import AVFoundation
+import SwiftUI
+import Metal
+struct Crop:Codable {
+ var zoom=1.0,x=0.5,y=0.5
+ func transform(_ source:CGSize,_ output:CGSize)->CGAffineTransform{
+  let s=max(output.width/source.width,output.height/source.height)*zoom
+  return CGAffineTransform(a:s,b:0,c:0,d:s,tx:(output.width-source.width*s)*x,ty:(output.height-source.height*s)*y)
+ }
+}
+func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+ let (asset,points)=try movie(cuts,clips)
+ let base=asset.tracks(withMediaType:.video)[0]
+ let video=AVMutableVideoComposition()
+ video.frameDuration=CMTime(value:1,timescale:60)
+ video.renderSize=CGSize(width:1280,height:720)
+ let next=blend ? asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid):nil
+ var shifted=[AVCompositionTrackSegment](),instructions=[AVMutableVideoCompositionInstruction]()
+ for (j,cut) in cuts.enumerated(){
+  let clip=clips.first{$0.id==cut.id}!
+  let src=AVURLAsset(url:clip.file).tracks(withMediaType:.video)[0]
+  let matrix=(cut.crop ?? Crop()).transform(src.naturalSize,video.renderSize)
+  let main=AVMutableVideoCompositionLayerInstruction(assetTrack:base)
+  main.setTransform(matrix,at:points[j])
+  let ins=AVMutableVideoCompositionInstruction()
+  ins.timeRange=CMTimeRange(start:points[j],end:j+1<points.count ? points[j+1]:asset.duration)
+  ins.layerInstructions=[main]
+  if let next {
+   let top=AVMutableVideoCompositionLayerInstruction(assetTrack:next)
+   top.setTransform(matrix,at:points[j])
+   let one=CMTime(value:1,timescale:Int32(clip.fps))
+   var left=cut.end-cut.start,cursor=points[j]
+   for (range,ticks) in cut.ranges(clip.fps){
+    let target=CMTimeRange(start:cursor,duration:CMTime(value:ticks,timescale:60000))
+    cursor=target.end
+    let count=Int((range.duration.seconds*Double(clip.fps)).rounded())
+    // The overlay is one source frame ahead. Never read beyond the out point.
+    let n=min(count,left-1)
+    func at(_ k:Int)->CMTime{target.start+CMTime(value:ticks*Int64(k),timescale:60000*Int32(count))}
+    if n>0 {
+     shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.start+one,duration:CMTimeMultiply(one,multiplier:Int32(n))),targetTimeRange:CMTimeRange(start:at(0),end:at(n))))
+     for k in 0..<n {
+      top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:at(k),end:at(k+1)))
+     }
+    }
+    if n<count {
+     shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.end-one,duration:one),targetTimeRange:CMTimeRange(start:at(n),end:target.end)))
+     top.setOpacity(0,at:at(n))
+    }
+    left-=count
+   }
+   ins.layerInstructions=[top,main]
+  }
+  instructions.append(ins)
+ }
+ if let next {try next.validateSegments(shifted);next.segments=shifted}
+ if motion && blend {video.customVideoCompositorClass=wide ? MotionRenderer.self:FastMotionRenderer.self}
+ video.instructions=instructions
+ return (asset,points,video)
+}
+extension Desk {
+ func exportProgram(){
+  do {
+   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3)
+   guard let job=AVAssetExportSession(asset:asset,presetName:AVAssetExportPresetHighestQuality) else{throw CocoaError(.fileWriteUnknown)}
+   let url=media.appendingPathComponent(UUID().uuidString+".mp4")
+   job.outputURL=url;job.outputFileType = .mp4;job.videoComposition=video
+   exporting=true;note="Exportando programa sem áudio…"
+   job.exportAsynchronously {
+    DispatchQueue.main.async {
+     self.exporting=false
+     if job.status == .completed {self.note="Programa exportado";NSWorkspace.shared.activateFileViewerSelecting([url])}
+     else {self.note=job.error?.localizedDescription ?? "Exportação interrompida"}
+    }
+   }
+  }catch{note=error.localizedDescription}
+ }
+}
+extension Console {
+ var framing:some View{
+  VStack(alignment:.leading,spacing:12){
+   Text(String(format:"Zoom   %.2f×",d.crop.zoom)).bold()
+   Slider(value:$d.crop.zoom,in:1...4,step:0.05)
+   Text("Esquerda                              Direita")
+   Slider(value:$d.crop.x,in:0...1)
+   Text("Topo                                       Base")
+   Slider(value:$d.crop.y,in:0...1)
+   Button("Restaurar quadro"){d.crop=Crop()}
+   Text("Use + Fila para guardar este corte.").foregroundStyle(.secondary)
+  }.padding().frame(width:260)
+ }
+}

@@ -1,0 +1,329 @@
+"""Bancada local com captura sintética. Execute python3 console.py."""
+from fightbuffer import Buffer
+from health import Health
+health=Health(0)
+
+from backend import angles
+from network import launch
+import os, time, json, re, shutil, subprocess, threading, uuid
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+from backend.catalog import Catalog
+from replay import analisar, exportar_sequencia
+
+ROOT = Path(__file__).resolve().parent
+base = Path(os.environ.get('REWIND_HOME',ROOT)).resolve(strict=True)
+DATA = base / 'sessao'
+DATA.mkdir(exist_ok=True)
+PORT = int(os.getenv('REWIND_PORT','8786'))
+HOST = f'127.0.0.1:{PORT}'
+DEVICE = ''
+AUDIO = ''
+SOURCE = ('AV '+DEVICE+' · '+('áudio '+AUDIO if AUDIO else 'sem áudio')) if DEVICE else 'sintética'
+if DEVICE and (not DEVICE.isdecimal() or (AUDIO and not AUDIO.isdecimal())):
+    raise ValueError('Confira a entrada ou porta UDP/SRT (1024–65535, exceto 19736)')
+lock = threading.Lock()
+proc = None
+buffer = Buffer(DATA/'fight-buffer')
+def guard():
+    while True:
+        time.sleep(2)
+        with lock:
+            try:
+                if proc:
+                    for i in health.expired():
+                        child=proc.children[i]
+                        if child.poll() is None:
+                            child.terminate()
+                            try:child.wait(timeout=.6)
+                            except subprocess.TimeoutExpired:child.kill();child.wait()
+                if proc and shutil.disk_usage(DATA).free<3_000_000_000:
+                    buffer.warning='Captura interrompida · verifique a fonte e o espaço livre'
+                    stop()
+                if proc and buffer.current:
+                    run=buffer.runs[buffer.current]
+                    proc.reconnect(run)
+                    lost=[i for i,p in enumerate(proc.children) if p.poll() is not None or i in proc.pending]
+                    if lost!=run.get('lost',[]):
+                        run['lost']=lost
+                        run.pop('candidate',None);run.pop('sync',None)
+                        buffer.warning=('Sem '+', '.join('ABCD'[i] for i in lost)+' · até 3 tentativas por fonte') if lost else 'Fonte recuperada · recalibre os ângulos'
+                        buffer.save(buffer.current)
+                    if proc.poll() is not None and all(n>=3 for n in proc.attempts):
+                        buffer.warning='Sem fontes após 3 tentativas · reinicie a captura'
+                        stop()
+                buffer.clean(time.time())
+            except (OSError,subprocess.TimeoutExpired) as e:
+                buffer.warning=str(e)
+
+
+monitor=None
+class Recorders:
+    def __init__(self): self.children=[]; self.pending={}
+    def reconnect(self,run):
+        now=time.monotonic()
+        for i,child in enumerate(self.children):
+            folder=buffer.root/buffer.current
+            prefix=['','B','C','D'][i]
+            if child.poll() is None:
+                if i in self.pending and (folder/f"{prefix}{self.pending[i]+1:08}.ts").exists():
+                    self.pending.pop(i)
+                continue
+            self.pending.pop(i,None)
+            if self.attempts[i]>=3 or now<self.retry[i]: continue
+            self.attempts[i]+=1; self.retry[i]=now+5
+            dev=self.devices[i]
+            if dev.isdecimal():
+                current=devices_list()
+                if current.get(dev)!=self.names.get(dev) or list(current.values()).count(self.names.get(dev))!=1: continue
+            # Reserve a fresh index beyond every existing segment; never reuse partial data.
+            folder=buffer.root/buffer.current
+            existing=[int(p.stem.lstrip('BCD')) for p in folder.glob('*.ts') if re.fullmatch(r'[BCD]?[0-9]{8}',p.stem)]
+            at=max(existing+[buffer.length(buffer.current)])+2
+            run.setdefault('breaks',{}).setdefault(str(i),[]).append([buffer.length(buffer.current),at])
+            self.pending[i]=at
+            run['simulated']=False
+            command=list(self.commands[i]); command.insert(1,'-y'); pos=command.index('-segment_time')
+            command[pos:pos]=['-segment_start_number',str(at)]
+            health.reset(i)
+            try:
+                replacement=launch(command,stderr=subprocess.PIPE)
+            except OSError: continue
+            self.children[i]=replacement
+            threading.Thread(target=health.read,args=(replacement.stderr,),daemon=True).start()
+            buffer.save(buffer.current)
+    def poll(self):
+        return None if any(p.poll() is None for p in self.children) else 1
+    def terminate(self):
+        for p in self.children:p.terminate()
+    def wait(self,timeout=None):
+        for p in self.children:p.wait(timeout=timeout)
+    def kill(self):
+        for p in self.children:p.kill()
+
+def devices_list():
+    result=subprocess.run(['ffmpeg','-hide_banner','-f','avfoundation','-list_devices','true','-i',''],capture_output=True,text=True,timeout=8)
+    rows=result.stderr.split('AVFoundation video devices:')[-1].split('AVFoundation audio devices:')[0]
+    return {i:name.strip() for i,name in re.findall(r'\] \[(\d+)\] (.+)',rows) if not name.startswith('Capture screen')}
+
+def stop():
+    global monitor
+    if monitor:
+        monitor.terminate()
+        try: monitor.wait(timeout=3)
+        except subprocess.TimeoutExpired: monitor.kill();monitor.wait()
+        monitor=None
+    global proc
+    if proc:
+        proc.terminate()
+        try:proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        proc = None
+    buffer.current = None
+
+source_fps = 60
+
+def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
+    global proc, source_fps, health
+    if type(fps) is not int or fps not in (30,60):
+        raise ValueError('Fonte deve ser 30 ou 60 fps')
+    if proc and proc.poll() is None:
+        return
+    stop()
+    source_fps = fps
+    if shutil.disk_usage(DATA).free<3_200_000_000:
+        raise ValueError('Necessário ao menos 3,2 GB livres')
+    optional=[second,third,fourth]
+    if any(optional[i] is not None and any(x is None for x in optional[:i]) for i in range(3)):
+        raise ValueError('Câmeras devem ser contíguas')
+    devices=[DEVICE]+[x for x in optional if x is not None]
+    def udp(x):
+        return isinstance(x,str) and re.fullmatch(r'(?:udp|srt):[1-9][0-9]{3,4}',x) and 1024<=int(x[4:])<=65535 and x[4:]!='19736'
+    if "ndi:" in devices:raise ValueError("Use Buscar NDI e selecione a fonte")
+    if any(not isinstance(x,str) or (x and not x.isdecimal() and not udp(x) and not re.fullmatch(r"ndi:[^\x00-\x1f]{1,512}",x)) for x in devices):
+        raise ValueError('Confira a entrada ou porta UDP/SRT (1024–65535, exceto 19736)')
+    if any(x.startswith("ndi:") for x in devices) and not Path("/usr/local/lib/libndi.dylib").is_file():
+        raise ValueError("Instale o runtime NDI para Mac e busque a fonte novamente")
+    real=[x for x in devices if x]
+    if len(real)!=len(set(x[4:] if udp(x) else 'cam'+x for x in real)):
+        raise ValueError('Selecione entradas diferentes')
+    global monitor
+    config=config or {}
+    names=devices_list() if any(x.isdecimal() for x in devices) else {}
+    if any(x.isdecimal() and (x not in names or names[x]!=config.get('names',{}).get(x)) for x in devices):
+        raise ValueError('Dispositivo mudou. Atualize a lista e selecione novamente.')
+    if config.get('route')=='Multiview' and len(devices)!=2:
+        raise ValueError('Multiview exige exatamente duas câmeras')
+    only=config.get('route')=='Multiview'
+    if DEVICE and DEVICE==second:
+        raise ValueError('Selecione entradas diferentes')
+    target=buffer.begin(fight,number,fps)
+    def source(i,dev):
+        size=config.get('size'+str(i),'1280x720')
+        rate=config.get('rate'+str(i),str(fps))
+        if size not in ('1280x720','1920x1080') or rate not in ('25','30','50','60','30000/1001','60000/1001'):
+            raise ValueError('Formato inválido')
+        if dev.startswith('ndi:'):
+            return ['-f','rawvideo','-pixel_format','bgra','-video_size',size,'-framerate',rate,'-i',dev]
+        if dev.startswith('srt:'):
+            return ['-protocol_whitelist','pipe','-f','mpegts','-analyzeduration','500000','-probesize','1000000','-i',f'srt://:{dev[4:]}?mode=listener']
+        if udp(dev):
+            return ['-protocol_whitelist','udp','-f','mpegts','-analyzeduration','500000','-probesize','1000000','-i',
+                    f'udp://0.0.0.0:{dev[4:]}?timeout=5000000&overrun_nonfatal=1&reuse=0']
+        if dev:
+            return ['-f','avfoundation','-framerate',rate,'-video_size',size,'-i',dev+':none']
+        return ['-re','-f','lavfi','-i',f'testsrc2=size=1280x720:rate={fps}']
+    def preview(i,index):
+        filters=('hflip,' if i and not devices[i] else '')+'fps=5,scale=480:270'
+        return ['-map',f'{index}:v:0','-vf',filters,'-c:v','mjpeg','-threads','1','-f','image2','-update','1','-atomic_writing','1',str(target.parent/f'input{i}.jpg')]
+    cmd=['ffmpeg','-v','error','-nostdin']
+    commands=[]
+    baseargs=['ffmpeg','-hide_banner','-nostats','-v','info','-nostdin']
+    recording=devices[:1] if only else devices
+    for i,dev in enumerate(recording):
+        args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
+        vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},scale=1280:720,setsar=1,format=yuv420p'
+        args+=['-map','0:v:0','-map','1:a:0','-vf',vf,'-ar','48000','-c:v','libx264','-preset',
+               'ultrafast','-g','1' if config.get('intra') is True else '10','-sc_threshold','0','-c:a','aac','-f','segment',
+               '-segment_time','1','-reset_timestamps','1',str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+preview(i,0)
+        commands.append(args)
+    buffer.runs[buffer.current].update(cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
+    buffer.save(buffer.current)
+    try:
+        if only:monitor=launch(cmd+source(1,second)+preview(1,0))
+        health=Health(len(recording))
+        proc=Recorders()
+        proc.commands=commands; proc.devices=recording; proc.names=names
+        proc.attempts=[0]*len(recording); proc.retry=[0]*len(recording)
+        for command in commands:
+            child=launch(command,stderr=subprocess.PIPE)
+            proc.children.append(child)
+            threading.Thread(target=health.read,args=(child.stderr,),daemon=True).start()
+    except Exception:
+        stop()
+        raise
+
+def capture(files,source_fps):
+    size = len(files)
+    path = DATA / (uuid.uuid4().hex+'.mp4')
+    with TemporaryDirectory() as folder:
+        d = Path(folder)
+        for i, f in enumerate(files):
+            (d/f'{i}.ts').symlink_to(f.resolve())
+        (d/'lista.txt').write_text(''.join(f'file {i}.ts\nduration 1\n' for i in range(size)))
+        step=90000//source_fps
+        try:
+            subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-f','concat',
+                '-i',str(d/'lista.txt'),'-c:v','copy','-video_track_timescale','90000',
+                '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
+                f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
+                '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)
+            n, _, dur = analisar(path,'Captura')
+            if n!=size*source_fps or dur<size:
+                raise ValueError('Captura incompleta, tente de novo.')
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+    return path
+
+def action(c, op, body):
+    if op=='start': start(body.get('fps',60),int(body['fight']),int(body['round']),body.get('second'),body,body.get('third'),body.get('fourth'))
+    elif op=='stop': stop()
+    elif op=='finish': buffer.finish(body['key'],body['minutes'])
+    elif op=='round': buffer.change(body['key'],int(body['round']))
+    elif op in ('measure','apply_sync','clear_sync'):
+        from calibration import measure
+        key=buffer.current
+        if not key or key!=body.get('key'):raise ValueError('Captura mudou')
+        run=buffer.runs[key]
+        if op=='measure':
+            run.pop('candidate',None)
+            run['candidate']=measure(buffer)
+        else:
+            if op=='clear_sync':run.pop('sync',None)
+            else:
+                if not run.get('candidate'):raise ValueError('Meça novamente')
+                run['sync']=run['candidate']
+            run.pop('candidate',None)
+            if op=='apply_sync':buffer.warning=''
+            buffer.save(key)
+    elif op=='mark':
+        key=body.get('key') or buffer.current
+        if not body.get('key') and key:
+            # Fixar o segundo em curso, mesmo quando ainda estiver sendo gravado.
+            target = buffer.length(key)+1
+            deadline = time.monotonic()+2
+            while buffer.length(key)<target and time.monotonic()<deadline:
+                time.sleep(.025)
+            body['end']=target
+        r,number,end,files=buffer.window(key,body.get('end'),body.get('size',3))
+        fight=r['fight']
+        row = c.db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(fight,number)).fetchone()
+        if not row: raise ValueError('Luta ou round inválido')
+        from concurrent.futures import ThreadPoolExecutor
+        labels=['','B','C','D'][:r.get('cameras',2 if r.get('dual') else 1)]
+        total=len(labels)
+        labels=[l for i,l in enumerate(labels) if i not in r.get('lost',[]) or files[-1].with_name(l+f'{end:08}.ts').exists()]
+        labels=[l for l in labels if not any(end-len(files)<hi and end>lo for lo,hi in r.get('breaks',{}).get(str(['','B','C','D'].index(l)),[])) and all(f.with_name(l+f.name).exists() for f in files)]
+        if not labels:raise ValueError('Aguarde um trecho contínuo após a reconexão')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps']) for label in labels]
+        if any(job.exception() for job in jobs):
+            for job in jobs:
+                if not job.exception():job.result().unlink(missing_ok=True)
+        paths=[job.result() for job in jobs]
+        ids=[]
+        with c.db:
+            for j,path in enumerate(paths):
+                title=('PGM ' if r.get('pgm') and not labels[j] else '')+f"POI {end//60:02}:{end%60:02} · R{number} "+((labels[j] or 'A') if total>1 else '')
+                frames=len(files)*r['fps']
+                fid=c.db.execute('INSERT INTO file(path,frames,fps_num,fps_den) VALUES(?,?,?,1)',(str(path),frames,r['fps'])).lastrowid
+                ids.append(c.db.execute('INSERT INTO clip(round_id,name,file_id,start,end) VALUES(?,?,?,0,?)',(row[0],title,fid,frames)).lastrowid)
+            ident=ids[0]
+            if len(labels)==total and (r.get('simulated') or r.get('sync')):
+                for j,other in enumerate(ids[1:],1):
+                    delta=r['sync'][j] if r.get('sync') else 0
+                    angles.link(c,ident,other,max(0,-delta),max(0,delta),'ABCD'[j])
+        r['marks'].append([end,ident])
+        buffer.save(key)
+        return dict(id=ident)
+    elif op=='save':
+        order = c.queue_items(body['queue'])
+        if len(order)>40: raise ValueError('Limite de 40 lances na bancada')
+        with c.db:
+            linked={a['id'] for a in angles.list_angles(c)}
+            for item in body['clips']:
+                if item['id'] in linked:
+                    row=c.db.execute('SELECT fight_id,number FROM round JOIN clip ON clip.round_id=round.id WHERE clip.id=?',(item['id'],)).fetchone()
+                    if (row[0],row[1])!=(int(item['fight']),int(item['round'])):
+                        raise ValueError('Câmera vinculada à luta e round originais')
+                a,b = item['start'],item['end']
+                if type(a)!=int or type(b)!=int or not 0<=a<b<=900:
+                    raise ValueError('Corte inválido')
+                row = c.db.execute("""UPDATE clip SET name=?,start=?,end=?,round_id=(
+                    SELECT id FROM round WHERE fight_id=? AND number=?)
+                    WHERE id=? AND file_id IS NOT NULL""",
+                    (item['name'].strip()[:80],a,b,int(item['fight']),int(item['round']),item['id']))
+                if row.rowcount!=1: raise ValueError('Lance ausente')
+            c.reorder(1,order)
+    elif op=='export':
+        if any('curve' in x or 'crop' in x for x in c.sequence(1)['clips']): raise ValueError('Use a exportação do programa para curvas e zoom')
+        path = DATA/(uuid.uuid4().hex+'.mp4')
+        exportar_sequencia(c,1,path)
+        analisar(path,'Compilado')
+        return dict(url='/media/'+path.name)
+    elif op=='angles':
+        angles.link(c,body['base'],body['other'],body['anchor'],body['match'],body['label'])
+        return dict(angles=angles.list_angles(c))
+    elif op=='state':
+        return dict(angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],fight=str(r['fight_id']),
+            round=str(r['round_number']),fps=r['fps_num']//r['fps_den'],frames=r['frames'],start=r['start'],end=r['end'],
+            time=r['marked_at'][11:19]+' UTC',url='/media/'+Path(r['path']).name)
+            for r in c.clips() if r['path']],
+            queue=[dict(id=r['id'],speed=r['speed'],start=r['start'],end=r['end'],**{k:r[k] for k in ('curve','crop') if k in r}) for r in c.sequence(1)['clips']])
+    elif op!='status': raise ValueError('Operação inválida')
+    if op=='save': return {}
+    return dict(health=health.snapshot() if proc else [],source=SOURCE,fps=source_fps,live=bool(proc),
+                ready=bool(buffer.current and buffer.length(buffer.current)>=3),**buffer.describe())
