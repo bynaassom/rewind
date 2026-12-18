@@ -265,8 +265,21 @@ def action(c, op, body):
         from concurrent.futures import ThreadPoolExecutor
         labels=['','B','C','D'][:r.get('cameras',2 if r.get('dual') else 1)]
         total=len(labels)
-        labels=[l for i,l in enumerate(labels) if i not in r.get('lost',[]) or files[-1].with_name(l+f'{end:08}.ts').exists()]
-        labels=[l for l in labels if not any(end-len(files)<hi and end>lo for lo,hi in r.get('breaks',{}).get(str(['','B','C','D'].index(l)),[])) and all(f.with_name(l+f.name).exists() for f in files)]
+        planner=ROOT.parent/'runtime'/'rwnd'
+        if planner.is_file():
+            # Pass the in-memory snapshot, including errors not yet saved to disk.
+            job=subprocess.run([planner,'--plan',files[0].parent,str(end),str(len(files))],
+                               input=json.dumps(r),capture_output=True,text=True,timeout=5)
+            if job.returncode:
+                raise ValueError(job.stderr.strip() or 'Falha na seleção multicâmera')
+            plan=json.loads(job.stdout)
+            if (plan['start'],plan['end'],plan['round'])!=(end-len(files),end,number):
+                raise ValueError('Intervalo divergente. Repita o POI.')
+            labels=plan['labels']
+        else:
+            # Standalone Python tests and older packages.
+            labels=[l for i,l in enumerate(labels) if i not in r.get('lost',[]) or files[-1].with_name(l+f'{end:08}.ts').exists()]
+            labels=[l for l in labels if not any(end-len(files)<hi and end>lo for lo,hi in r.get('breaks',{}).get(str(['','B','C','D'].index(l)),[])) and all(f.with_name(l+f.name).exists() for f in files)]
         if not labels:raise ValueError('Aguarde um trecho contínuo após a reconexão')
         with ThreadPoolExecutor(max_workers=2) as pool:
             jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps']) for label in labels]

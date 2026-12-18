@@ -1,3 +1,4 @@
+pub mod buffer;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -20,26 +21,7 @@ pub fn replay(source: &Path) -> Result<PathBuf, String> {
         return Err("Escolha um vídeo local".into());
     }
     let out = output(&source)?;
-    let ff = std::env::current_exe()
-        .map_err(|_| "Aplicativo indisponível")?
-        .with_file_name(if cfg!(windows) {
-            "ffmpeg.exe"
-        } else {
-            "ffmpeg"
-        });
-    if cfg!(windows) && !ff.is_file() {
-        return Err("Coloque ffmpeg.exe ao lado de RWND.exe".into());
-    }
-    let mut cmd = if ff.is_file() {
-        Command::new(ff)
-    } else {
-        Command::new("ffmpeg")
-    };
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x08000000);
-    }
+    let mut cmd = ffmpeg()?;
     let tmp = out.with_extension(format!("{}.part.mp4", std::process::id()));
     if tmp.exists() {
         return Err("Arquivo temporário ocupado".into());
@@ -62,4 +44,29 @@ fn suffix() {
         output(Path::new("round.1.mov")).unwrap(),
         Path::new("round.1-RWND.mp4")
     )
+}
+
+fn ffmpeg() -> Result<Command, String> {
+    let ff = std::env::current_exe()
+        .map_err(|_| "Aplicativo indisponível")?
+        .with_file_name(if cfg!(windows) {
+            "ffmpeg.exe"
+        } else {
+            "ffmpeg"
+        });
+    if cfg!(windows) && !ff.is_file() {
+        return Err("Coloque ffmpeg.exe ao lado de RWND.exe".into());
+    }
+    #[allow(unused_mut)]
+    let mut cmd = if ff.is_file() {
+        Command::new(ff)
+    } else {
+        Command::new("ffmpeg")
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    Ok(cmd)
 }

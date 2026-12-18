@@ -1,0 +1,227 @@
+//! One-second TS segments. The next file is the close marker.
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
+const PREFIX: [&str; 4] = ["", "B", "C", "D"];
+#[derive(Deserialize)]
+pub struct Take {
+    cameras: Option<usize>,
+    fps: Option<u32>,
+    #[serde(default)]
+    dual: bool,
+    #[serde(default)]
+    lost: Vec<usize>,
+    #[serde(default)]
+    gaps: Vec<(u32, u32)>,
+    #[serde(default)]
+    breaks: HashMap<String, Vec<(u32, u32)>>,
+    rounds: Vec<(u32, u32)>,
+}
+#[derive(Serialize, Debug)]
+pub struct Plan {
+    pub start: u32,
+    pub end: u32,
+    pub round: u32,
+    pub labels: Vec<String>,
+}
+fn segment(dir: &Path, p: &str, n: u32) -> bool {
+    dir.join(format!("{p}{n:08}.ts"))
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+impl Take {
+    fn count(&self) -> Result<usize, String> {
+        let count = self.cameras.unwrap_or(if self.dual { 2 } else { 1 });
+        if !(1..=4).contains(&count) {
+            return Err("Número de câmeras inválido".into());
+        }
+        Ok(count)
+    }
+    pub fn plan(&self, dir: &Path, end: u32, size: u32) -> Result<Plan, String> {
+        if !matches!(size, 3 | 5 | 10 | 15) || end < size || end > 99999999 {
+            return Err("Intervalo inválido".into());
+        }
+        let start = end - size;
+        let overlap = |(lo, hi): &(u32, u32)| start < *hi && end > *lo;
+        if self.gaps.iter().any(overlap) {
+            return Err("Janela cruza lacuna de reconexão".into());
+        }
+        let round = self
+            .rounds
+            .iter()
+            .rev()
+            .find(|(at, _)| *at < end)
+            .ok_or("Round indisponível")?
+            .1;
+        let mut labels = Vec::new();
+        for (i, p) in PREFIX.iter().take(self.count()?).enumerate() {
+            if self
+                .breaks
+                .get(&i.to_string())
+                .is_some_and(|v| v.iter().any(overlap))
+            {
+                continue;
+            }
+            // The next file can still be empty while FFmpeg starts writing it.
+            if dir
+                .join(format!("{p}{end:08}.ts"))
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file())
+                && (start..end).all(|n| segment(dir, p, n))
+            {
+                labels.push(p.to_string())
+            }
+        }
+        if labels.is_empty() {
+            return Err("Aguarde um trecho contínuo após a reconexão".into());
+        }
+        Ok(Plan {
+            start,
+            end,
+            round,
+            labels,
+        })
+    }
+    fn latest(&self, dir: &Path) -> Result<u32, String> {
+        let mut last = [0; 4];
+        let count = self.count()?;
+        for entry in fs::read_dir(dir)
+            .map_err(|_| "Pasta indisponível")?
+            .flatten()
+        {
+            let name = entry.file_name();
+            let Some(name) = name.to_str().and_then(|s| s.strip_suffix(".ts")) else {
+                continue;
+            };
+            for (i, p) in PREFIX.iter().take(count).enumerate() {
+                if let Some(n) = name
+                    .strip_prefix(p)
+                    .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|s| s.parse::<u32>().ok())
+                {
+                    last[i] = last[i].max(n)
+                }
+            }
+        }
+        (0..count)
+            .filter(|i| !self.lost.contains(i))
+            .map(|i| last[i])
+            .min()
+            .ok_or("Sem fonte ativa".into())
+    }
+}
+pub fn request(dir: &Path, end: u32, size: u32) -> Result<Plan, String> {
+    let take: Take =
+        serde_json::from_reader(std::io::stdin().lock()).map_err(|_| "Metadados inválidos")?;
+    take.plan(dir, end, size)
+}
+pub fn export(path: &Path) -> Result<PathBuf, String> {
+    let dir = path.parent().ok_or("Pasta inválida")?;
+    let take: Take =
+        serde_json::from_reader(fs::File::open(path).map_err(|_| "Tomada indisponível")?)
+            .map_err(|_| "Metadados inválidos")?;
+    let plan = take.plan(dir, take.latest(dir)?, 5)?;
+    let fps = take
+        .fps
+        .filter(|v| matches!(v, 30 | 60))
+        .ok_or("Taxa de quadros inválida")?;
+    let folder = dir.join(format!(
+        "RWND-R{}-{}-{}",
+        plan.round,
+        plan.end,
+        plan.labels
+            .iter()
+            .map(|s| if s.is_empty() { "A" } else { s })
+            .collect::<String>()
+    ));
+    fs::create_dir(&folder).map_err(|_| "Pasta de saída existente ou sem permissão")?;
+    let result = (|| {
+        for p in &plan.labels {
+            let label = if p.is_empty() { "A" } else { p };
+            let mut child = crate::ffmpeg()?
+                .current_dir(dir)
+                .args([
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-xerror",
+                    "-progress",
+                    "pipe:1",
+                    "-n",
+                    "-protocol_whitelist",
+                    "file,pipe",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "0",
+                    "-i",
+                    "pipe:0",
+                    "-map",
+                    "0:v:0",
+                    "-an",
+                    "-c:v",
+                    "copy",
+                    "-movflags",
+                    "+faststart",
+                ])
+                .arg(folder.join(format!("{label}.mp4")))
+                .stdout(std::process::Stdio::piped())
+                .stdin(std::process::Stdio::piped())
+                .spawn()
+                .map_err(|_| "Falha ao abrir FFmpeg")?;
+            let mut input = child.stdin.take().ok_or("Falha no canal")?;
+            let written = (plan.start..plan.end)
+                .try_for_each(|n| writeln!(input, "file 'file:{p}{n:08}.ts'\nduration 1"));
+            drop(input);
+            let output = child.wait_with_output().map_err(|_| "Erro de leitura")?;
+            let frames = String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .filter_map(|l| l.strip_prefix("frame=")?.trim().parse::<u32>().ok())
+                .next_back();
+            if !output.status.success() || frames != Some(5 * fps) || written.is_err() {
+                return Err("Falha na extração de segmentos".into());
+            }
+        }
+        Ok(folder.clone())
+    })();
+    if result.is_err() {
+        for p in &plan.labels {
+            let label = if p.is_empty() { "A" } else { p };
+            let _ = fs::remove_file(folder.join(format!("{label}.mp4")));
+        }
+        let _ = fs::remove_dir(folder);
+    }
+    result
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn barrier() {
+        let dir = std::env::temp_dir().join(format!("rwnd-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let mut t: Take =
+            serde_json::from_str(r#"{"dual":true,"rounds":[[0,1],[5,2]],"breaks":{"1":[[1,3]]}}"#)
+                .unwrap();
+        for p in ["", "B"] {
+            for n in 0..=8 {
+                fs::write(dir.join(format!("{p}{n:08}.ts")), [1]).unwrap()
+            }
+        }
+        assert_eq!(t.plan(&dir, 5, 3).unwrap().labels, [""]);
+        assert_eq!(t.plan(&dir, 5, 3).unwrap().round, 1);
+        assert_eq!(t.plan(&dir, 6, 3).unwrap().labels, ["", "B"]);
+        assert_eq!(t.plan(&dir, 6, 3).unwrap().round, 2);
+        assert!(t.plan(&dir, 9, 3).is_err());
+        assert!(t.plan(&dir, 2, 3).is_err());
+        t.gaps.push((6, 7));
+        assert!(t.plan(&dir, 8, 3).is_err());
+        fs::write(dir.join("00000004.ts"), []).unwrap();
+        assert_eq!(t.plan(&dir, 6, 3).unwrap().labels, ["B"]);
+        fs::remove_dir_all(dir).unwrap()
+    }
+}
