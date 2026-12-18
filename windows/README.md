@@ -34,9 +34,15 @@ Validação neste Mac: contratos conferidos no código Rust (main.rs, lib.rs e m
 
 ## 0.5.0-rc1: teste Windows acionável
 
-Botão **Estabilidade GPU · 10 ciclos**, ou `powershell.exe -NoProfile -File .\Test-Hardware.ps1 -Iterations 10`.
+Botão **Teste GPU · 1 ciclo** executa o diagnóstico curto padrão. Para estabilidade prolongada, use explicitamente `powershell.exe -NoProfile -File .\Test-Hardware.ps1 -Iterations 10`.
 Cada ciclo executa GPU-Check real: valida pixels sintéticos em 720p/1080p e mede 120 quadros por resolução. Falha ou timeout interrompe a sequência com código 1. O timeout encerra somente o processo de teste criado pelo script. Relatórios exclusivos ficam em `%LOCALAPPDATA%\REWIND\Diagnostics` com adaptadores/drivers, stdout, stderr e resultados por ciclo. Erros de inventário também interrompem o teste.
 
 Confirme nos logs que o adaptador é a GPU física esperada: execução em software/CPU não comprova hardware. Compare p95 com o orçamento exibido de 16,67 ms. Dez ciclos bem-sucedidos são evidência limitada de estabilidade sintética, não homologação de captura, encoder, áudio ou operação ao vivo. Teste os fluxos reais separadamente em bancada no Windows.
 
 Para pacote completo, forneça uma pasta exclusiva de distribuição do motor com RWND.exe, GPU-Check.exe, rwnd.dll e todas as dependências: `powershell.exe -NoProfile -File .\Package.ps1 -EngineDirectory C:\dist\engine`. Cria pasta/ZIP exclusivos e hashes SHA256 sem sobrescrever pacotes anteriores. O ZIP de fontes criado no Mac não contém executáveis e não é operacional sozinho.
+
+## Pré-verificação e avisos
+
+O console verifica a presença de RWND.exe, GPU-Check.exe, rwnd.dll e ffmpeg.exe ao abrir; exportações exigem rwnd.dll e ffmpeg.exe adjacentes. A presença não garante compatibilidade, codecs ou libx264: confira a janela do motor em caso de falha. Não há download automático.
+
+Test-Hardware.ps1 usa um ciclo por padrão; -Iterations 10 continua disponível. Falhas de criação da prévia aparecem na grade e no rodapé. Falhas posteriores de codec podem ser indicadas pelo próprio Windows Media Player; marcações exigem prévia funcional. Código de saída diferente de zero gera aviso de falha no console, com orientação para FFmpeg, permissões e espaço. Nenhum teste Windows ou homologação foi realizado no Mac.

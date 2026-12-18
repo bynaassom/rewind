@@ -14,6 +14,11 @@ function Launch([string]$exe, [string[]]$arguments) {
  if ($script:job -and !$script:job.HasExited) { throw 'Aguarde a tarefa atual.' }
  $path = Join-Path $PSScriptRoot $exe
  if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Executável ausente: $exe" }
+ if ($exe -eq 'RWND.exe') {
+  foreach ($dependency in @('rwnd.dll','ffmpeg.exe')) {
+   if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $dependency) -PathType Leaf)) { throw "Dependência ausente: $dependency. Extraia o pacote completo e coloque FFmpeg com libx264 nesta pasta." }
+  }
+ }
  # Windows filenames cannot contain quotes. All arguments here are paths or fixed switches.
  foreach ($arg in $arguments) { if ($arg.Contains('"') -or $arg.EndsWith('\')) { throw 'Argumento inválido.' } }
  $info = New-Object System.Diagnostics.ProcessStartInfo
@@ -101,11 +106,12 @@ function Open-Views([string[]]$files) {
    $v.URL=$files[$i]
   } catch {
    $v=$null
-   $box.Text=$title+' · prévia indisponível (Windows Media Player)'
+   $box.Text=$title+' · prévia indisponível: confira Windows Media Player e codec'
   }
   $script:players+=@($v)
  }
  $angle.SelectedIndex=0
+ if (@($script:players | Where-Object { $null -eq $_ }).Count) { $status.Text='Uma ou mais prévias falharam. Confira Windows Media Player e codecs. Exportação individual disponível; marcar lances exige prévia funcional.' }
 }
 function Transport([string]$mode) {
  if (!$script:files.Count) { throw 'Abra um vídeo.' }
@@ -158,7 +164,7 @@ Button 'Marcar 5 s · GPU 30 fps' { Action {
  if ($ms -lt 5000) {throw 'Avance até pelo menos 5 segundos.'}
  Launch 'RWND.exe' @('--gpu-at',$script:inputFile,$ms.ToString())
 } }
-Button 'Estabilidade GPU · 10 ciclos' { Action { Launch 'Test-Hardware.ps1' @() } }
+Button 'Teste GPU · 1 ciclo' { Action { Launch 'Test-Hardware.ps1' @() } }
 Button 'Diagnóstico GPU' { Action { Launch 'GPU-Check.exe' @() } }
 Button 'Captura de bancada…' { Action { Launch 'RWND.exe' @() } }
 # Queue stores immutable source/time/speed snapshots, independently of the open views.
@@ -231,10 +237,17 @@ $timer=New-Object System.Windows.Forms.Timer
 $timer.Interval=500
 $timer.Add_Tick({
  if ($script:job -and $script:job.HasExited) {
-  $status.Text='Motor encerrado · código '+$script:job.ExitCode+' · confira a mensagem do motor e o arquivo gerado.'
+  if ($script:job.ExitCode -eq 0) {
+   $status.Text='Tarefa concluída. Confira o resultado na janela do motor e o arquivo gerado.'
+  } else {
+   $status.Text='Tarefa falhou · código '+$script:job.ExitCode+' · confira a janela do motor. Para exportação, verifique FFmpeg com libx264, permissões e espaço em disco.'
+  }
   $script:job.Dispose(); $script:job=$null
  }
 })
+foreach ($dependency in @('RWND.exe','GPU-Check.exe','rwnd.dll','ffmpeg.exe')) {
+ if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $dependency) -PathType Leaf)) { $status.Text='Pré-verificação: falta '+$dependency+'. Extraia o pacote completo; FFmpeg com libx264 deve ficar nesta pasta. Use Diagnóstico GPU para testar a GPU.'; break }
+}
 $timer.Start()
 $form.Add_FormClosing({param($sender,$event)
  if ($script:job -and !$script:job.HasExited) { $event.Cancel=$true; $status.Text='Conclua a tarefa do motor antes de fechar.' }

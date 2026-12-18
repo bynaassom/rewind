@@ -1,5 +1,5 @@
 # Windows PowerShell 5.1. Synthetic GPU workload only; no capture or media.
-param([ValidateRange(1,100)][int]$Iterations=10,[ValidateRange(10,600)][int]$TimeoutSeconds=120)
+param([ValidateRange(1,100)][int]$Iterations=1,[ValidateRange(10,600)][int]$TimeoutSeconds=120)
 $ErrorActionPreference='Stop'
 $exe=Join-Path $PSScriptRoot 'GPU-Check.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'GPU-Check.exe ausente. Extraia o pacote Windows completo.' }
