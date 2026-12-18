@@ -6,20 +6,9 @@ Abra uma issue para descrever o problema ou propor uma mudança. Indique o model
 
 ## Verificar uma alteração
 
-Trabalhe em uma branch no seu fork. Compile conforme o [README](README.md) e rode os testes na raiz do projeto. Recompile após alterar o motor, pois vários testes usam a cópia dentro do app.
+Compile o aplicativo em uma cópia limpa. Compare o resultado antes e depois com o mesmo clipe, taxa de quadros e configuração de saída. Confira a reprodução, a parada e o retorno ao preto.
 
-```bash
-python3 test_reconnect.py
-python3 test_engine.py
-python3 test_four.py
-```
-
-- **Reconexão** verifica lacunas e recuperação com segmentos simulados.
-- **Motor** testa persistência com sessão temporária.
-- **Multicâmera** verifica lances de três e quatro entradas simuladas.
-- **Reprodução** use `bash test.sh` em bancada com o OBS desconectado. O teste envia vídeo localmente na porta 19736 e confere fusão, corte e zoom.
-- **Rede** execute `python3 test_udp.py`, `python3 test_srt.py` ou `python3 test_ndi.py` em rede isolada, conforme os componentes instalados. Mantenha NDI_INCLUDE definido para o teste NDI.
-- **Interface** use `bash visual.sh` para gerar prévias locais. Confira o comportamento interativo separadamente.
+[Suíte de regressão da RC1 e instruções](https://github.com/bynaassom/rewind/blob/695b669e4eef98290d1e10a25ebcf44ac7b91cc9/CONTRIBUTING.md)
 
 No pull request, descreva a mudança, os testes realizados e o que ficou pendente. Separe medições simuladas de resultados com hardware real. Use mídia sintética ou autorizada. Não envie sessões, nomes de fontes privadas, endereços de rede, credenciais, binários ou SDKs.
 

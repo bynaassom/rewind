@@ -64,7 +64,7 @@ func movie(_ items:[Cut],_ clips:[Clip]) throws -> (AVMutableComposition,[CMTime
 extension Desk {
  func still(){
   guard let c=selected else{return}
-  let seconds=preview.currentTime().seconds
+  let seconds=preview.currentTime().seconds*previewSpeed
   if preview.rate>0 && seconds.isFinite {frame=min(c.frames-1,max(0,Int(seconds*Double(c.fps))))}
   preview.pause()
  }
@@ -90,6 +90,7 @@ extension Desk {
  func thumbs(_ c:Clip){
   strip=[];generator?.cancelAllCGImageGeneration()
   let g=AVAssetImageGenerator(asset:AVURLAsset(url:c.file))
+  g.appliesPreferredTrackTransform=true
   g.maximumSize=CGSize(width:192,height:108)
   g.requestedTimeToleranceBefore = .zero;g.requestedTimeToleranceAfter = .zero
   generator=g
@@ -119,13 +120,13 @@ extension Desk {
    if event.isARepeat{return nil}
    switch key {
    case "m":self.poi()
-   case "k":if self.preview.rate>0 {self.still()}else{self.preview.play()}
+   case "k":if self.preview.rate>0 {self.still()}else{self.playPreview(1)}
    case "i":self.still();self.a=self.frame;self.b=max(self.b,self.frame+1)
    case "o":self.still();self.b=self.frame+1;self.a=min(self.a,self.frame)
    case "a":self.add()
    case "h":self.seek(self.a)
    case "l":self.seek(self.b-1)
-   case "n","d":self.preview.playImmediately(atRate:key=="d" ? 0.5:1)
+   case "n","d":self.playPreview(key=="d" ? 0.5:1)
    case "u","p":
     let sorted=self.clips.sorted{$0.id<$1.id}
     if let j=sorted.firstIndex(where:{$0.id==self.selected?.id}){

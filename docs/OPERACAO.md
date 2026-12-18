@@ -1,8 +1,32 @@
-# REWIND Mac 0.3.8 · versão de bancada
+# REWIND Mac 0.6.2 RC2 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
 
+### Replay rápido
+
+1. Durante a captura ou o acompanhamento ISO, use **⌥1**, **⌥2** ou **⌥3** para salvar os últimos **5, 10 ou 15 segundos** na biblioteca. Espere haver material suficiente. A captura fecha o segundo em andamento. Os botões rápidos preservam a duração configurada para P ou M. Abra **Histórico** para buscar um trecho anterior.
+2. Ajuste I e O na prévia enquanto o programa toca. Com o programa parado ou congelado, **⌘ Return** reproduz a seleção sem alterar a montagem. Isso substitui o programa congelado. **Esc** corta para preto e libera o programa. Para voltar ao vivo, use a mesa de corte.
+3. **¼×**, **½×** e **1×** multiplicam a velocidade já aplicada ao trecho. Um trecho em ½× com programa em ½× toca a ¼×. O multiplicador volta a 1× ao carregar outro programa e não afeta o MP4.
+4. Em **Entre lances**, escolha corte ou passagem pelo preto de 0,2 ou 0,4 s. A passagem ocupa os extremos dos trechos e encurta em cortes breves. Vale para a próxima fila e a exportação do programa sem áudio. A seleção dura até fechar o aplicativo.
+
+**Sem referência** indica que o progresso relativo das fontes está indisponível. Após uma interrupção, confira a sincronia com um evento visual comum. O indicador em milissegundos não comprova alinhamento óptico.
+
 A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pacote. Compilado para o Mac Apple Silicon de desenvolvimento com assinatura local. Não requer navegador. Mantém o catálogo anterior em ~/Library/Application Support/REWIND/sessao. Use apenas uma instância.
+
+
+### Programa e câmera lenta em Full HD
+
+No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
+
+Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+
+**Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
+
+- **OBS** envia para `udp://127.0.0.1:19736` em MPEG-TS.
+- **SRT** envia em modo caller. Informe o IPv4 e a porta de um receptor listener. Esta saída não usa criptografia. Use apenas em rede confiável.
+- **NDI** anuncia **REWIND PGM** na rede. Exige o runtime NDI. Verifique os destinatários antes de ligar.
+
+No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. A prévia experimental usa Windows Media Player. Para exportar, coloque um FFmpeg compatível ao lado de RWND.exe. Em um vídeo de treino, avance pelo menos cinco segundos e use **Marcar 5 s** para gerar uma cópia em câmera lenta até a posição atual. O botão **GPU · 1080p60** usa o fim do arquivo. A prévia do Windows ainda não usa interpolação em tempo real.
 
 ## Câmera lenta e testes com lutas reais
 
@@ -19,7 +43,7 @@ Teste da busca ampliada em Apple M1 com vídeos públicos obtidos por yt-dlp e F
 
 Os 300 e 600 quadros decodificados nos trechos tinham hashes distintos. A taxa indica a cadência do arquivo, sem comprovação da taxa original da câmera. O ensaio de bancada omite quadros alternados e compara a luminosidade reconstruída com a imagem real omitida, usando a fusão simples como referência. O resultado mede o protótipo monocromático, não a qualidade visual em cores nem a conversão para taxas superiores à da fonte.
 
-No reprodutor em cores, test_real.sh usou três segundos a 50% de velocidade com quadros independentes. Seis arquivos exportados e decodificados com 360 quadros cada, em 6 s. Na compilação final, o reprodutor forneceu 358 imagens em cada uma das seis execuções até 5,95 s. A medição é por consulta ao reprodutor, sem medir saída HDMI, SDI ou exibição física. O script visual.sh renderiza o console e a grade de quatro câmeras com dados de teste. O ajuste da grade mantém os avisos inferiores visíveis em 960 × 680. Não houve validação interativa nem teste de estabilidade.
+No reprodutor em cores, o ensaio usou três segundos a 50% de velocidade com quadros independentes. Seis arquivos exportados e decodificados com 360 quadros cada, em 6 s. Na compilação final, o reprodutor forneceu 358 imagens em cada uma das seis execuções até 5,95 s. A medição é por consulta ao reprodutor, sem medir saída HDMI, SDI ou exibição física.
 
 A busca convencional reduzia o erro médio em 20,9% e 28,9% e superava a fusão em 413 dos 448 quadros. A busca ampliada venceu em 407. No primeiro ensaio integrado a 60 fps a busca ampliada forneceu 338 imagens até 5,95 s, ante 358 com Fusão. Prefira Metal convencional para reprodução ao vivo. Um erro médio menor não significa que todos os quadros melhoraram. As amostras serviram também para ajustar a busca. Não houve avaliação independente em outras lutas.
 
@@ -28,9 +52,9 @@ A busca convencional reduzia o erro médio em 20,9% e 28,9% e superava a fusão 
 1. Em Entradas, selecione Rede · NDI nativo em uma das câmeras.
 2. Com o emissor ligado, clique em Buscar NDI. Escolha a fonte pelo nome. Se necessário, permita o acesso do aplicativo à rede local.
 3. Selecione exatamente a resolução e a cadência progressiva da fonte. São aceitos 720p ou 1080p a 25, 29,97, 30, 50, 59,94 ou 60 fps. Um formato diferente interrompe a entrada.
-4. Conclua, inicie a gravação e confira a imagem em Monitores. A gravação é 720p30 ou 720p60 com áudio silencioso. A contagem de lacunas usa o relógio reconstruído pelo FFmpeg e não mede perdas de pacotes NDI.
+4. Conclua, inicie a gravação e confira a imagem em Monitores. Por padrão a gravação é 720p30 ou 720p60 com áudio silencioso. A contagem de lacunas usa o relógio reconstruído pelo FFmpeg e não mede perdas de pacotes NDI.
 
-Compile com suporte NDI conforme o [guia](../README.md). A biblioteca /usr/local/lib/libndi.dylib é externa ao pacote. Use o [runtime oficial](https://ndi.link/NDIRedistV6Apple). O teste test_ndi.py usa um emissor sintético em grupo de teste no mesmo Mac. O receptor descobriu a fonte e salvou um lance com 90 quadros em 720p30, com mudança de imagem. Fontes externas e múltiplas entradas NDI ainda não foram validadas. Use rede de produção confiável.
+Compile com suporte NDI conforme o [guia](../README.md). A biblioteca /usr/local/lib/libndi.dylib é externa ao pacote. Use o [runtime oficial](https://ndi.link/NDIRedistV6Apple). O ensaio local usou um emissor sintético em grupo de teste no mesmo Mac. O receptor descobriu a fonte e salvou um lance com 90 quadros em 720p30, com mudança de imagem. Fontes externas e múltiplas entradas NDI ainda não foram validadas. Use rede de produção confiável.
 
 ## SRT e UDP
 
@@ -47,7 +71,7 @@ O rodapé e Monitores indicam o avanço dos tempos de vídeo em relação à fon
 Sem quadros por dois segundos gera alerta. O motor verifica a cada dois segundos e desativa entradas sem atualização há mais de três segundos ou sem primeiro quadro após doze segundos. Durante a detecção, o POI coletivo pode esperar ou falhar. Após a exclusão, o histórico avança pelas demais fontes e novos POIs parciais mantêm a letra original sem vínculo automático entre os ângulos. Se A cair, ignore a diferença em ms até reiniciar. O gravador tenta recuperar cada entrada até três vezes por tomada. A reconexão exige o mesmo índice e nome único nas câmeras locais. Se houver dois dispositivos com o mesmo nome, refaça a seleção manualmente em nova tomada. A janela que atravessa uma falha exclui o ângulo afetado. Depois da volta, aguarde um trecho novo e recalibre. O tempo relativo do monitor pode ficar deslocado após a reconexão. Reiniciar a tomada redefine a referência. O Multiview de monitor não é recuperado automaticamente.
 
 ## Recuperação rápida
-O vídeo H.264 gravado pelo REWIND é copiado para o MP4 sem nova compressão, em até duas tarefas simultâneas. O áudio continua sendo processado. Ao vivo, o POI aguarda o fechamento do segundo atual. O teste bench.py usa uma janela já fechada. test_exact.py compara os quadros decodificados. test_udp.py requer uma porta temporária e transmite apenas para o próprio Mac.
+O vídeo H.264 gravado pelo REWIND é copiado para o MP4 sem nova compressão, em até duas tarefas simultâneas. O áudio continua sendo processado. Ao vivo, o POI aguarda o fechamento do segundo atual.
 
 ## Sincronia visual experimental
 Antes da luta, inicie a gravação com duas a quatro câmeras. Após 5 segundos faça uma transição rápida de escuro para claro visível por todas, por exemplo revelando um cartão branco grande no centro comum. Mantenha por dois segundos. Em Sincronia → Medir últimos 5 s, aguarde o resultado e abra o menu de novo. Os valores indicam em que quadro o evento apareceu em relação à câmera A. Um valor positivo significa que surgiu depois. Só aplique se os valores fizerem sentido.
@@ -65,10 +89,19 @@ Em Curva escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Con
 ## Zoom e saída
 Abra Zoom, ajuste a ampliação de 1 a 4× e desloque o quadro na horizontal e vertical. Confira na prévia e use + Fila. As miniaturas mostram o original. Cada ocorrência guarda seus ajustes. Pare o programa antes de trocar a opção Fusão. Ela mistura quadros vizinhos via composição do AVFoundation e pode produzir contornos duplos. Não há estimação de movimento nesse modo. A cadência real depende do Mac e da carga.
 
-Exportar MP4 → Programa grava a montagem em 1280 × 720 a 60 fps sem áudio, inclusive as curvas e o enquadramento. Aguarde a abertura no Finder antes de sair. Original com áudio usa o exportador anterior para cortes sem zoom e sem curva. O original na biblioteca permanece intacto.
+Exportar MP4 → Programa grava a montagem em 1280 × 720 / 1920 × 1080 a 60 fps sem áudio, inclusive as curvas e o enquadramento. Aguarde a abertura no Finder antes de sair. Original com áudio usa o exportador anterior para cortes sem zoom e sem curva. O original na biblioteca permanece intacto.
 
 ## Até quatro entradas
 Em Entradas, selecione A e ative B no modo Câmera para liberar C. Ative C para liberar D. Role o painel para ver as últimas fontes. Abra Monitores para conferir as imagens. A simulação espelha B, C e D. Um POI gera um lance por fonte do mesmo intervalo. O histórico considera somente segundos completos nas fontes ativas. Cada câmera grava em processo próprio. Confira o contador. Para entradas físicas selecione dispositivos distintos. Na simulação o vínculo é automático. Com câmeras reais, calibre antes dos POIs ou alinhe manualmente.
+
+## Treino com vídeos
+
+1. Com a captura parada no Mac, escolha **Importar → Treinar com vídeos…**. Selecione de um a quatro arquivos diferentes (MOV, MP4, M4V, MKV, MXF ou TS). Confira a ordem A–D no menu **TREINO**.
+2. Escolha 30 fps e 3 s. Clique em **Gravar** e abra **Monitores**. Cada vídeo começa do início e se repete sem áudio. Para treinar troca de ângulo, prefira gravações com a mesma duração e confira a sincronia por imagem. Cada vídeo reinicia quando chega ao fim.
+3. Após cinco segundos, clique em **Marcar POI**. Selecione um lance, ajuste os cortes com **I** e **O** e teste a câmera lenta e a fila.
+4. Clique em **Parar captura** e escolha **TREINO → Sair do treino · usar simulação**. Escolha novamente as entradas antes do evento.
+
+O treino grava no disco e mantém os lances com o prefixo **TREINO** no catálogo da sessão. Os originais permanecem intactos. Saída limpa e OBS continuam disponíveis, então confira as saídas antes de reproduzir.
 
 ## Importar de disco ou rede
 Pare a captura do REWIND. Selecione 3, 5, 10 ou 15 segundos no controle do POI. Em Importar → ISO / rede selecione até quatro arquivos diferentes em disco local ou em um compartilhamento montado no Finder. Extensões aceitas para tentativa de leitura pelo FFmpeg incluem MOV, MP4, MXF, MKV, M4V e TS. Cada trecho termina no último instante identificado na consulta de duração do respectivo arquivo. A cópia local é 720p60. As fontes originais ficam intactas. Para repetir, selecione os arquivos novamente.
@@ -96,11 +129,16 @@ Encerre a versão anterior antes de abrir a nova. As duas compartilham o catálo
 6. A seleção de entrada não controla a mesa. Confira as opções do modelo em https://www.blackmagicdesign.com/products/atemmini e no manual https://documents.blackmagicdesign.com/UserManuals/ATEM_Mini_Manual.pdf . Se o replay volta à mesa, evite marcar um POI do próprio replay que já está no PGM.
 
 ## Saída local para OBS · experimental
-Em OBS · ligar, o app envia somente o programa sem áudio, via MPEG-TS/H.264, 720p30 nominal. No OBS use Fonte de mídia, desmarque Arquivo local, informe udp://127.0.0.1:19736 e formato mpegts. Verifique a prévia e a latência antes de usar. Não há comando de cenas nem confirmação de recepção. Apenas um receptor por porta. Processos locais podem ler o sinal. Desligue após o uso. Não use OBS Virtual Camera como entrada de uma cena que reproduz a própria saída.
+Em OBS · ligar, o app envia somente o programa sem áudio, via MPEG-TS/H.264, 720p30 ou 1080p60 nominal. No OBS use Fonte de mídia, desmarque Arquivo local, informe udp://127.0.0.1:19736 e formato mpegts. Verifique a prévia e a latência antes de usar. Não há comando de cenas nem confirmação de recepção. Apenas um receptor por porta. Processos locais podem ler o sinal. Desligue após o uso. Não use OBS Virtual Camera como entrada de uma cena que reproduz a própria saída.
 
-## Validação
-python3 test_inputs.py verifica simulação PGM e monitor isolado. bash test.sh transmite a amostra localmente na mesma porta durante o ensaio, portanto use só em bancada com o OBS desconectado. Motion.swift é o compositor integrado. Para compilar com suporte opcional a SRT, defina `SRT_BIN` conforme o [guia de compilação](../README.md).
+## Suporte a SRT
 
-Testes adicionais após compilar com bash build.sh: python3 test_four.py, python3 test_tails.py e python3 test_growing.py. Use somente em bancada.
+Para compilar com suporte opcional a SRT, defina `SRT_BIN` conforme o [guia de compilação](../README.md).
 
-Testes de sincronia e reprodução concorrente: python3 test_sync.py e python3 test_play.py.
+### Proteção da saída no Mac
+
+Ligue a saída antes do primeiro lance. Aguarde o aquecimento e confira o receptor. O botão de iniciar a fila aguarda as primeiras escritas locais. Se elas não terminarem em quatro segundos, o aplicativo desliga a saída. A gravação continua independente.
+
+OBS e SRT usam VideoToolbox (VT) diretamente quando a sessão de hardware está disponível. O FFmpeg empacota o H.264 em MPEG-TS. Se a criação da sessão falhar, o aplicativo usa o caminho anterior. Para comparação, inicie com `RW_RAW_OUTPUT=1`. NDI continua com o emissor próprio. A fila admite até quatro quadros aguardando em 60 fps ou dois em 30 fps, cerca de 67 ms nominais além da escrita ativa. A latência total depende também da rede e do receptor.
+
+A partir de duas perdas em uma janela de um segundo após a partida, uma nova fila usa no máximo Fusão. Com cinco, usa Original. A proteção dura cinco segundos após a última detecção. A fila em andamento, a resolução, a gravação e a qualidade escolhida para exportação permanecem como estavam. As contagens incluem aquecimento, pausa e preto. Quadros recebidos podem repetir conteúdo.

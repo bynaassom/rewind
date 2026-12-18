@@ -8,26 +8,62 @@ struct Crop:Codable {
   return CGAffineTransform(a:s,b:0,c:0,d:s,tx:(output.width-source.width*s)*x,ty:(output.height-source.height*s)*y)
  }
 }
-func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  let (asset,points)=try movie(cuts,clips)
  let base=asset.tracks(withMediaType:.video)[0]
  let video=AVMutableVideoComposition()
  video.frameDuration=CMTime(value:1,timescale:60)
- video.renderSize=CGSize(width:1280,height:720)
+ video.renderSize=fullHD ? CGSize(width:1920,height:1080):CGSize(width:1280,height:720)
  let next=blend ? asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid):nil
  var shifted=[AVCompositionTrackSegment](),instructions=[AVMutableVideoCompositionInstruction]()
  for (j,cut) in cuts.enumerated(){
   let clip=clips.first{$0.id==cut.id}!
   let src=AVURLAsset(url:clip.file).tracks(withMediaType:.video)[0]
-  let matrix=(cut.crop ?? Crop()).transform(src.naturalSize,video.renderSize)
+  let orientation=src.preferredTransform
+  let bounds=CGRect(origin:.zero,size:src.naturalSize).applying(orientation)
+  let upright=orientation.concatenating(CGAffineTransform(translationX:-bounds.minX,y:-bounds.minY))
+  let matrix=upright.concatenating((cut.crop ?? Crop()).transform(bounds.size,video.renderSize))
   let main=AVMutableVideoCompositionLayerInstruction(assetTrack:base)
   main.setTransform(matrix,at:points[j])
   let ins=AVMutableVideoCompositionInstruction()
   ins.timeRange=CMTimeRange(start:points[j],end:j+1<points.count ? points[j+1]:asset.duration)
+  // Fit each half of a dip inside its cut. Preserve all source timestamps.
+  let span=ins.timeRange
+  let frames=min(max(0,dipFrames),Int((span.duration.seconds*60).rounded())/2)
+  let fade=CMTime(value:Int64(frames),timescale:60)
+  let entering=frames>0 && j>0,leaving=frames>0 && j+1<cuts.count
+  let alphaDip=blend && !motion && (entering || leaving)
+  if entering && !alphaDip {main.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:span.start,duration:fade))}
+  if leaving && !alphaDip {main.setOpacityRamp(fromStartOpacity:1,toEndOpacity:0,timeRange:CMTimeRange(start:span.end-fade,duration:fade))}
+  func intensity(_ time:CMTime)->Float {
+   if entering && time<span.start+fade {return Float((time-span.start).seconds/fade.seconds)}
+   if leaving && time>span.end-fade {return Float((span.end-time).seconds/fade.seconds)}
+   return 1
+  }
   ins.layerInstructions=[main]
   if let next {
    let top=AVMutableVideoCompositionLayerInstruction(assetTrack:next)
    top.setTransform(matrix,at:points[j])
+   // Source-over: top + (1-top)*base. Solve for the two opacities
+   // at each 60 Hz output sample, including the held last source frame.
+   func overlay(_ start:CMTime,_ end:CMTime,hold:Bool=false) {
+    if alphaDip && ((entering && start<span.start+fade) || (leaving && end>span.end-fade)) {
+     var time=span.start+CMTimeConvertScale(start-span.start,timescale:60,method:.roundTowardPositiveInfinity)
+     while time<end {
+      let gain=intensity(time)
+      let mix:Float=hold ? 0:Float((time-start).seconds/(end-start).seconds)
+      let alpha=gain*mix
+      top.setOpacity(alpha,at:time)
+      main.setOpacity(alpha<1 ? (gain-alpha)/(1-alpha):1,at:time)
+      time=time+video.frameDuration
+     }
+     if entering && start<span.start+fade && end>=span.start+fade && end<span.end && !(leaving && end>=span.end-fade) {main.setOpacity(1,at:end)}
+    } else if hold {
+     top.setOpacity(0,at:start)
+    } else {
+     top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:start,end:end))
+    }
+   }
    let one=CMTime(value:1,timescale:Int32(clip.fps))
    var left=cut.end-cut.start,cursor=points[j]
    for (range,ticks) in cut.ranges(clip.fps){
@@ -40,12 +76,12 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
     if n>0 {
      shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.start+one,duration:CMTimeMultiply(one,multiplier:Int32(n))),targetTimeRange:CMTimeRange(start:at(0),end:at(n))))
      for k in 0..<n {
-      top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:at(k),end:at(k+1)))
+      overlay(at(k),at(k+1))
      }
     }
     if n<count {
      shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.end-one,duration:one),targetTimeRange:CMTimeRange(start:at(n),end:target.end)))
-     top.setOpacity(0,at:at(n))
+     overlay(at(n),target.end,hold:true)
     }
     left-=count
    }
@@ -54,14 +90,14 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
   instructions.append(ins)
  }
  if let next {try next.validateSegments(shifted);next.segments=shifted}
- if motion && blend {video.customVideoCompositorClass=wide ? MotionRenderer.self:FastMotionRenderer.self}
+ if motion && blend {video.customVideoCompositorClass=shared ? SharedMotionRenderer.self:(wide ? MotionRenderer.self:FastMotionRenderer.self)}
  video.instructions=instructions
  return (asset,points,video)
 }
 extension Desk {
  func exportProgram(){
   do {
-   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3)
+   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4,fullHD:fullHD,dipFrames:dipFrames)
    guard let job=AVAssetExportSession(asset:asset,presetName:AVAssetExportPresetHighestQuality) else{throw CocoaError(.fileWriteUnknown)}
    let url=media.appendingPathComponent(UUID().uuidString+".mp4")
    job.outputURL=url;job.outputFileType = .mp4;job.videoComposition=video

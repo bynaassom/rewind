@@ -19,5 +19,11 @@ cp Info.plist "$C"
 swiftc -parse-as-library -suppress-warnings Rewind.swift Extras.swift Effects.swift Motion.swift Inputs.swift Output.swift -o "$C/MacOS/REWIND"
 /opt/homebrew/bin/python3 bundle.py
 if [ -n "${NDI_INCLUDE:-}" ]; then bash ndi-build.sh; fi
+cargo rustc --release --locked --manifest-path replay-core/Cargo.toml --lib --crate-type cdylib
+cargo build --release --locked --manifest-path replay-core/Cargo.toml
+cp replay-core/target/release/librwnd.dylib "$C/Resources/runtime/"
+codesign -s - --force "$C/Resources/runtime/librwnd.dylib"
+cp replay-core/target/release/rwnd "$C/Resources/runtime/rwnd"
+codesign -s - --force "$C/Resources/runtime/rwnd"
 codesign -s - --force "$APP"
 codesign --verify --strict "$APP"

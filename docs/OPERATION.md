@@ -1,10 +1,34 @@
-# REWIND for Mac 0.3.8 · Operator guide
+# REWIND for Mac 0.6.2 RC2 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
+
+### Quick replay
+
+1. During capture or ISO monitoring, press **⌥1**, **⌥2** or **⌥3** to save the last **5, 10 or 15 seconds** to the library. Allow enough footage to accumulate. Capture waits for the current second to close. These shortcuts preserve the P or M duration. Use **Histórico** for earlier footage.
+2. Set I and O in Preview while Program plays. With Program stopped or frozen, **⌘ Return** plays the selection without changing the queue. It replaces a frozen program. **Esc** cuts to black and clears Program. Use the switcher to return to live video.
+3. **¼×**, **½×** and **1×** multiply the clip speed. A half-speed clip at half Program speed plays at quarter speed. Loading another program resets the multiplier. MP4 export ignores it.
+4. **Entre lances** selects a cut or a 0.2 or 0.4 second dip to black within the adjacent clips. Short clips shorten the dip. This session setting applies to the next queue and silent Program export.
+
+**Sem referência** means relative input progress is unavailable. After an interruption, check sync against a shared visual event. Milliseconds alone cannot confirm optical alignment.
 
 This experimental build uses SwiftUI and AVFoundation. The local build bundles Python, FFmpeg, and ffprobe and signs the app locally on Apple Silicon. No browser is required.
 
 **Quit any previous version first.** All versions share the catalog at `~/Library/Application Support/REWIND/sessao`. Only one instance can use it at a time. The interface is in Portuguese. Bold menu names match the controls on screen.
+
+
+### Full HD program and slow motion
+
+On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
+
+Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+
+**M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
+
+- **OBS** sends MPEG-TS to `udp://127.0.0.1:19736`.
+- **SRT** calls an IPv4 listener on the configured port. Output is unencrypted. Use a trusted network.
+- **NDI** publishes **REWIND PGM** on your network. The NDI runtime is required. Check recipients before starting.
+
+On Windows, extract the folder and open `Console.cmd` if permitted by local policy. Preview requires Windows Media Player. Place a compatible FFmpeg next to RWND.exe to export. Play at least five seconds and select **Marcar 5 s** to export a slow motion clip ending at the playhead. **GPU · 1080p60** uses the end of the file. Windows preview does not yet interpolate in real time.
 
 ## Set up cameras and ATEM
 
@@ -59,9 +83,9 @@ Build with [NDI support](../README.en.md). Install the [official runtime](https:
 1. In **Entradas**, select **Rede · NDI nativo** for one camera.
 2. Start the sender, click **Buscar NDI** (Find NDI), and choose the source by name. Allow local network access if prompted.
 3. Match the exact progressive resolution and rate. Supported formats are 720p and 1080p at 25, 29.97, 30, 50, 59.94, or 60 fps. A mismatch stops the input.
-4. Confirm, start recording, and check **Monitores**. Recordings use 720p30 or 720p60 with silent audio. The gap counter uses FFmpeg’s reconstructed clock and cannot measure NDI packet loss.
+4. Confirm, start recording, and check **Monitores**. By default recordings use 720p30 or 720p60 with silent audio. The gap counter uses FFmpeg’s reconstructed clock and cannot measure NDI packet loss.
 
-In `test_ndi.py`, a synthetic sender used a test group on the same Mac. The receiver discovered the source and saved 90 frames of changing video at 720p30. External sources and simultaneous NDI inputs remain unverified.
+A synthetic sender used a test group on the same Mac. The receiver discovered the source and saved 90 frames of changing video at 720p30. External sources and simultaneous NDI inputs remain unverified.
 
 An experimental alternative is to install [NDI Virtual Input](https://docs.ndi.video/all/using-ndi/ndi-tools/ndi-tools-for-mac/virtual-input), select the feed there, then click **Buscar dispositivos** in REWIND and choose the virtual camera. This path was not tested on the reference Mac.
 
@@ -72,6 +96,15 @@ Build with SRT support and choose **Rede · SRT listener**. Start recording and 
 ### UDP
 
 Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS over unicast UDP to the Mac’s IPv4 address and the channel port. Assign distinct ports from 1024 through 65535, excluding 19736. For example, use 15100 through 15103. Send a keyframe every second. Choose 30 or 60 fps for recording. REWIND reads only the first video stream and replaces network audio with silence.
+
+## Training with videos
+
+1. Stop capture on Mac. Choose **Importar → Treinar com vídeos…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
+2. Select 30 fps and 3 seconds. Click **Gravar** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
+3. After five seconds, click **Marcar POI**. Select a clip, trim it with **I** and **O**, and try slow motion and the queue.
+4. Click **Parar captura**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
+
+Training records to disk and keeps clips labeled **TREINO** in the session catalog. Original files remain unchanged. Clean output and OBS remain available, so check your outputs before playback.
 
 ## Import from disk or a network share
 
@@ -124,11 +157,11 @@ Watch for distortion along edges, where arms cross, during fast movements, and a
 
 ## Export and output
 
-**Exportar MP4 → Programa** saves a silent 1280 × 720 sequence at 60 fps with speed curves and framing. Wait for Finder to open before quitting. **Original com áudio** uses the earlier exporter for cuts without zoom or curves. Audio export occupies the engine until completion. The library original stays intact.
+**Exportar MP4 → Programa** saves a silent 1280 × 720 / 1920 × 1080 sequence at 60 fps with speed curves and framing. Wait for Finder to open before quitting. **Original com áudio** uses the earlier exporter for cuts without zoom or curves. Audio export occupies the engine until completion. The library original stays intact.
 
 ### Local OBS output · experimental
 
-Click **OBS · ligar** to send the silent Program feed as MPEG-TS/H.264 at a nominal 720p30. In OBS, add a Media Source, clear Local File, enter `udp://127.0.0.1:19736`, and set the input format to `mpegts`. Check the preview and latency before use.
+Click **OBS · ligar** to send the silent Program feed as MPEG-TS/H.264 at a nominal 720p30 or 1080p60. In OBS, add a Media Source, clear Local File, enter `udp://127.0.0.1:19736`, and set the input format to `mpegts`. Check the preview and latency before use.
 
 REWIND cannot switch OBS scenes or confirm reception. Use only one receiver per port. Local processes can read the stream. Turn it off when finished. Avoid feeding OBS Virtual Camera into a scene that plays its own output.
 
@@ -157,7 +190,7 @@ Stop capture and click **Encerrar**. Leave the app open for 60 minutes to allow 
 
 ### Clip recovery
 
-REWIND copies recorded H.264 video into MP4 without recompression, running up to two jobs concurrently. Audio still requires processing. A live POI waits for the current second to finish. `bench.py` measures an already closed interval. `test_exact.py` compares decoded frames. `test_udp.py` needs a temporary port and sends only to the same Mac.
+REWIND copies recorded H.264 video into MP4 without recompression, running up to two jobs concurrently. Audio still requires processing. A live POI waits for the current second to finish.
 
 ### Slow motion with fight footage
 
@@ -172,16 +205,15 @@ The 300 and 600 decoded frames in the two samples had distinct hashes. File cade
 
 Standard Metal reduced mean squared error by 20.9% and 28.9% respectively and beat blending on 413 of 448 frames. The wider search won on 407. A lower average error can still mean worse individual frames. Both samples were used for tuning. No independent fights were evaluated.
 
-In the first integrated 60 fps run, the wider search delivered 338 images by 5.95 seconds versus 358 with blending. In the final color player build, `test_real.sh` used three seconds of independent frames at 50% speed. All six exports decoded to 360 frames over six seconds each. Polling the player returned 358 images by 5.95 seconds in each run. This did not measure HDMI, SDI, or a physical display.
+In the first integrated 60 fps run, the wider search delivered 338 images by 5.95 seconds versus 358 with blending. In the final color player build, the run used three seconds of independent frames at 50% speed. All six exports decoded to 360 frames over six seconds each. Polling the player returned 358 images by 5.95 seconds in each run. This did not measure HDMI, SDI, or a physical display.
 
-### Run local checks
-
-After `bash build.sh`, run the appropriate checks on a test machine.
-
-- `python3 test_inputs.py` checks simulated PGM and an isolated monitor feed.
-- `bash test.sh` sends a local sample on the OBS port. Disconnect OBS first.
-- `python3 test_four.py`, `python3 test_tails.py`, and `python3 test_growing.py` cover multi-camera capture, file tails, and growing recordings.
-- `python3 test_sync.py` and `python3 test_play.py` cover sync and concurrent playback.
-- `bash visual.sh` renders the console and four-camera grid using test data. The grid keeps lower warnings visible at 960 × 680. Interactive operation and stability remain untested.
+### Optional SRT support
 
 `Motion.swift` contains the integrated compositor. For optional SRT builds, set `SRT_BIN` as described in the [build instructions](../README.en.md).
+
+
+### Mac output protection
+
+Start output before the first replay and verify the receiver. A new playlist waits for local warm-up. If the first writes take over four seconds, output stops independently of recording. OBS and SRT use hardware VideoToolbox directly when available, with FFmpeg packaging H.264 into MPEG-TS. Session setup failure falls back to the previous path. Set `RW_RAW_OUTPUT=1` to compare. NDI retains its own sender. Up to four frames at 60 fps or two at 30 fps can wait behind an active write, nominally 67 ms plus transport and receiver latency.
+
+Two missed intervals in a one-second window after startup cap new playlists at blend. Five select original frames. Protection lasts five seconds after detection. Current playback, recording, resolution and export settings stay unchanged. Set `RW_REQUIRE_NATIVE=1` for native loopback tests. Counts include warm-up, freeze and black. Received frames can repeat content.

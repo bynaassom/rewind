@@ -48,9 +48,10 @@ try:
             b=json.loads(line)
             if b['op']=='quit':break
             result=invoke(b['op'],b)
-            with c.lock:
-                result.update(c.action(db,'status',{}))
-                if b['op']!='status': result.update(c.action(db,'state',{}))
+            if b['op']!='status':
+                with c.lock:
+                    result.update(c.action(db,'status',{}))
+                    if b['op']!='state': result.update(c.action(db,'state',{}))
         except Exception as e:result={'error':str(e)}
         print(json.dumps(result),flush=True)
 finally:

@@ -6,20 +6,9 @@ Open an issue to report a problem or propose a change. Include your Mac model, m
 
 ## Check your changes
 
-Work on a branch in your fork. Follow the [build instructions](README.en.md) and run tests from the repository root. Rebuild after engine changes because several tests use the copy inside the app.
+Build the app from a clean checkout. Reproduce the change with the same clip, frame rate and output settings before and after. Check playback, stop and return to black.
 
-```bash
-python3 test_reconnect.py
-python3 test_engine.py
-python3 test_four.py
-```
-
-- **Reconnection** checks gaps and recovery with simulated segments.
-- **Engine** checks persistence in a temporary session.
-- **Multi-camera capture** checks clips from three and four simulated inputs.
-- **Playback**. Run `bash test.sh` on a test machine with OBS disconnected. It sends video locally on port 19736 and checks frame blending, cuts, and zoom.
-- **Networking**. Run `python3 test_udp.py`, `python3 test_srt.py`, or `python3 test_ndi.py` on an isolated network, depending on installed components. Keep `NDI_INCLUDE` set for the NDI test.
-- **Interface**. Run `bash visual.sh` to render local previews. Check interactive behavior separately.
+[RC1 regression suite and instructions](https://github.com/bynaassom/rewind/blob/695b669e4eef98290d1e10a25ebcf44ac7b91cc9/CONTRIBUTING.en.md)
 
 In your pull request, describe what changed, which tests you ran, and what remains untested. Separate simulation results from hardware measurements. Use synthetic footage or media you have permission to share. Exclude sessions, private source names, network addresses, credentials, binaries, and SDKs.
 

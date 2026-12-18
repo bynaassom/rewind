@@ -8,6 +8,34 @@
 int main(int argc,char **argv){
  if(!NDIlib_initialize())return 2;
  const char *group=getenv("RW_NDI_GROUP");
+ // Dedicated programme sender. Resolve profiles locally, never trust raw sizes.
+ if(argc==3 && !strcmp(argv[1],"--program")){
+  int hd=!strcmp(argv[2],"1080p60");
+  if(!hd && strcmp(argv[2],"720p30"))return 7;
+  int w=hd?1920:1280,h=hd?1080:720;
+  NDIlib_send_create_t config={.p_ndi_name="REWIND PGM",.p_groups=group,.clock_video=false};
+  NDIlib_send_instance_t tx=NDIlib_send_create(&config);
+  if(!tx)return 6;
+  // Alternate buffers until the next async submission releases the previous one.
+  static uint8_t data[2][1920*1080*4];
+  int slot=0;
+  const char *opt=getenv("RW_NDI_ASYNC");
+  int async=opt && !strcmp(opt,"1");
+  NDIlib_video_frame_v2_t v={.xres=w,.yres=h,.FourCC=NDIlib_FourCC_video_type_BGRX,.frame_rate_N=hd?60:30,.frame_rate_D=1,.frame_format_type=NDIlib_frame_format_type_progressive,.timecode=NDIlib_send_timecode_synthesize,.p_data=data[0],.line_stride_in_bytes=w*4};
+  size_t size=(size_t)w*h*4,got;
+  while((got=fread(data[slot],1,size,stdin))==size){
+   v.p_data=data[slot];
+   if(async){
+    NDIlib_send_send_video_async_v2(tx,&v);
+    slot^=1;
+   }else NDIlib_send_send_video_v2(tx,&v);
+  }
+  if(async)NDIlib_send_send_video_async_v2(tx,NULL);
+  int failed=got!=0 || ferror(stdin);
+  NDIlib_send_destroy(tx);
+  NDIlib_destroy();
+  return failed?8:0;
+ }
 #ifdef RW_TEST
  if(argc==2 && group){
   NDIlib_send_create_t config={.p_ndi_name="REWIND TEST",.p_groups=group,.clock_video=true};
