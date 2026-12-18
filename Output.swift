@@ -19,7 +19,9 @@ final class LocalFeed {
  private var black:Data
  private var nv12=false
  private var termination:NSObjectProtocol?
- private(set) var skipped=0
+ private(set) var lateIntervals=0
+ private(set) var queueFull=0
+ var skipped:Int {lateIntervals+queueFull}
  private var origin=0.0
  private var ticks=0
  init(fullHD:Bool=false){
@@ -40,7 +42,7 @@ final class LocalFeed {
    black.append(Data(repeating:128,count:width*height/2))
   }
   let encoder = fps==60 ? ["h264_videotoolbox","-realtime","1","-allow_sw","1","-bf","0","-b:v","14M"]:["libx264","-preset","ultrafast","-tune","zerolatency","-crf","18"]
-  process.arguments=["-nostdin","-v","error","-f","rawvideo","-pix_fmt",nv12 ? "nv12":"bgra","-s","\(width)x\(height)","-framerate","\(fps)","-use_wallclock_as_timestamps","1","-i","pipe:0","-fps_mode","cfr","-r","\(fps)","-an","-c:v"]+encoder+["-pix_fmt","yuv420p","-g","\(fps/2)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
+  process.arguments=["-nostdin","-v","error","-probesize","32","-analyzeduration","1","-f","rawvideo","-pix_fmt",nv12 ? "nv12":"bgra","-s","\(width)x\(height)","-framerate","\(fps)","-use_wallclock_as_timestamps","1","-i","pipe:0","-fps_mode","cfr","-r","\(fps)","-an","-c:v"]+encoder+["-pix_fmt","yuv420p","-g","\(fps/2)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
   destination=route.rawValue
   let folder=executable.deletingLastPathComponent()
   var transport:(Pipe,Pipe)?
@@ -111,16 +113,17 @@ final class LocalFeed {
   }
   termination=NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main){[weak self] _ in self?.stop(quitting:true)}
   origin=ProcessInfo.processInfo.systemUptime
-  timer=Timer(timeInterval:1/Double(fps),repeats:true){[weak self] _ in self?.tick(player)}
+  let interval=1/Double(fps)
+  timer=Timer(fire:Date(timeIntervalSinceNow:interval),interval:interval,repeats:true){[weak self] _ in self?.tick(player)}
   if let timer {RunLoop.main.add(timer,forMode:.common)}
  }
  func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
   let elapsed=ProcessInfo.processInfo.systemUptime-origin
   let slot=Int(elapsed*Double(fps))
-  skipped+=max(0,slot-ticks-1)
+  lateIntervals+=max(0,slot-ticks-1)
   ticks=max(ticks+1,slot)
-  guard pending<3 else {skipped += 1;return}
+  guard pending<3 else {queueFull += 1;return}
   if attached !== player.currentItem || player.currentItem==nil {
    if let tap {attached?.remove(tap)}
    last=nil;tap=nil;attached=player.currentItem

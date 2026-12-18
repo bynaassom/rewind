@@ -1,6 +1,9 @@
 """Synthetic Full HD capture, concurrent replay and loopback. Requires a packaged Mac app."""
 import json,os,subprocess as sp,sys,tempfile,time,socket,threading
 from pathlib import Path
+# RW_TEST_LIGHT=1 keeps the Full HD source but exercises the default sender.
+light=os.getenv("RW_TEST_LIGHT")=="1"
+output=[1280,720,"30/1"] if light else [1920,1080,"60/1"]
 rt=Path('REWIND.app/Contents/Resources/runtime').resolve()
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
@@ -21,18 +24,18 @@ with tempfile.TemporaryDirectory() as tmp:
             proc.terminate()
             try:proc.wait(timeout=2)
             except sp.TimeoutExpired:proc.kill();proc.wait()
-    def probe(path):
+    def probe(path,expected):
         r=sp.check_output([rt/'ffprobe','-v','error','-select_streams','v:0','-count_packets','-show_entries','stream=width,height,r_frame_rate,nb_read_packets','-of','json',path])
         info=json.loads(r)['streams'][0]
         print(info,flush=True)
-        assert [info[k] for k in ('width','height','r_frame_rate')]==[1920,1080,'60/1']
+        assert [info[k] for k in ('width','height','r_frame_rate')]==expected
         return int(info['nb_read_packets'])
     try:
         call('start',device='',fps=60,fullHD=True,fight=1,round=1)
         time.sleep(5.5)
         c=call('mark',size=3)['clips'][0]
         name=Path(c['url']).name
-        assert probe(root/'sessao'/name)==180
+        assert probe(root/"sessao"/name,[1920,1080,"60/1"])==180
         for route in sys.argv[1:] or ['OBS','SRT','NDI']:
             children=[]
             with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
@@ -66,9 +69,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     time.sleep(.5)
                     sources=sp.check_output([rt/'rw-ndi'],env=env,text=True,timeout=5)
                     source=next(n for n in sources.splitlines() if 'REWIND PGM' in n)
-                    receiver=sp.Popen([rt/'rw-ndi',source,'1920x1080','60'],env=env,stdout=-1)
+                    receiver=sp.Popen([rt/'rw-ndi',source,f"{output[0]}x{output[1]}",output[2].split("/")[0]],env=env,stdout=-1)
                     children.append(receiver)
-                    raw=sp.check_output([rt/'ffmpeg','-v','error','-f','rawvideo','-s','1920x1080','-pix_fmt','bgra','-i','pipe:0','-frames:v','3','-vf','scale=32:18','-pix_fmt','gray','-f','rawvideo','-'],stdin=receiver.stdout,timeout=5)
+                    raw=sp.check_output([rt/'ffmpeg','-v','error','-f','rawvideo', '-s',f"{output[0]}x{output[1]}",'-pix_fmt','bgra','-i','pipe:0','-frames:v','3','-vf','scale=32:18','-pix_fmt','gray','-f','rawvideo','-'],stdin=receiver.stdout,timeout=5)
                     assert len(raw)==3*32*18 and max(raw)>120
                     print('NDI decoded',flush=True)
                 assert player.wait(timeout=14)==0
@@ -79,7 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
             if route!='NDI':
                 payload=ts.read_bytes()
                 assert len(payload)%188==0 and all(b==0x47 for b in payload[::188]),"MPEG-TS packet alignment"
-                assert probe(ts)>120
+                assert probe(ts,output)>120
                 pixels=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','fps=2,scale=32:18','-pix_fmt','gray','-f','rawvideo','-'],timeout=8)
                 assert max(pixels)>120 and len(set(pixels[i:i+576] for i in range(0,len(pixels),576)))>5
             assert call('status')['live']
