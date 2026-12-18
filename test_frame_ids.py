@@ -43,7 +43,7 @@ while player.currentTime().seconds<3.99 && Date()<deadline {
  if t>0 && t<3.99 {print(t,CACurrentMediaTime())}
 }
 precondition(player.currentTime().seconds>3.98)
-FileHandle.standardError.write(Data("sender drops during playback: \\(feed.skipped-baseline), late: \\(feed.lateIntervals-initialLate), queue full: \\(feed.queueFull-initialFull), startup: \\(feed.startupSkipped), replaced: \\(feed.replaced)\\n".utf8))
+FileHandle.standardError.write(Data("sender timing/queue events during playback: \\(feed.skipped-baseline), late: \\(feed.lateIntervals-initialLate), queue full: \\(feed.queueFull-initialFull), startup: \\(feed.startupSkipped), expired total: \\(feed.expiredSlots), replaced: \\(feed.replaced)\\n".utf8))
 RunLoop.main.run(until:Date().addingTimeInterval(0.25))
 feed.stop()
 RunLoop.main.run(until:Date().addingTimeInterval(1.1))

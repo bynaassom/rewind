@@ -81,3 +81,45 @@ as perdas ao pausar a coleta. A fila de amostras também descartou um quadro
 ao pausar o envio. O ensaio não testa uma barreira de primeiro quadro nem
 trocas de item. Não estima frequência de falhas em operação e não justifica
 integrar o protótipo. Manter medições separadas na próxima comparação.
+
+## Correção candidata após d6057ab — UDP nativo 1080p60 no Mac
+
+**Aprovada na amostra curta de IDs. Ainda sem homologação ao vivo.**
+No caminho OBS nativo a 60 fps, o emissor consulta até quatro prazos futuros
+em ordem, conserva uma reserva limitada e recupera no máximo um envio extra
+por ciclo quando a fila de escrita está vazia. A recuperação tem prazo limitado.
+Amostras previstas são reavaliadas pelo relógio do item. NDI, SRT, 720p e
+o caminho sem codificador nativo continuam com a coleta anterior.
+
+A primeira variante, que tentava enviar até três quadros de uma vez, recebeu
+233, 238 e 240 IDs sob pausas. Foi descartada. A tabela abaixo é da variante
+gradual final. Uma execução por vez, código Swift compilado pelo teste, runtime
+Mac da RC1, UDP local, fonte sintética de quatro segundos e partida pausada
+de um segundo. Normal usa `python3 test_frame_ids.py`. Com pausas usa
+`RW_DELAY_TEST=1 python3 test_frame_ids.py` (três pausas de 39 ms por rodada).
+
+| Rodada | Condição | IDs em ordem | Atrasos do emissor | p95 até primeiro pacote (ms) |
+|---|---|---:|---:|---:|
+| 1 | Normal | 240 | 1 | 43,1 |
+| 2 | Com pausas | 240 | 3 | 63,9 |
+| 3 | Normal | 240 | 0 | 54,6 |
+| 4 | Normal | 240 | 0 | 49,5 |
+| 5 | Com pausas | 240 | 3 | 84,5 |
+| 6 | Normal | 240 | 1 | 51,9 |
+| 7 | Normal | 240 | 1 | 53,8 |
+| 8 | Com pausas | 240 | 3 | 66,2 |
+
+Nenhuma repetição interna, preto interno, expiração, substituição, fila cheia
+ou perda de partida registrada. Atrasos continuam visíveis e não equivalem
+a perdas no receptor. Na série histórica normal faltaram 14/1.200, na série
+normal final 0/1.200. Com pausas faltavam 6/240 na referência e agora 0/720.
+São séries em momentos distintos, sem controle da carga externa. Não há
+garantia estatística de perda sustentada abaixo de 0,1% ou de cadência na tela.
+
+A variante gradual passou no teste de programa OBS (recorte de 180 quadros,
+congelamento e preto, dois atrasos, pico de coleta até escrita de 144 ms,
+incluindo a antecipação) e nos oito cenários de falha antes do ajuste dos
+contadores. Um ensaio temporário adicional com a versão instrumentada
+confirmou pausa no ID 59, busca exata de 2 s no ID 121, retomada e 29 quadros
+pretos ao remover o item. Não houve instalação ou distribuição. Pendentes
+a revisão independente, carga multicâmera, receptor externo e uso real.

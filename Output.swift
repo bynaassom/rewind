@@ -133,6 +133,8 @@ final class LocalFeed {
  private let sampling=NSLock()
  private var refreshPending=false
  private var preparedAt:TimeInterval=0
+ // Only accessed under sampling. At most four future slots plus four overdue.
+ private var reserve:[(slot:Int,time:CMTime,buffer:CVPixelBuffer,stamp:Double)]=[]
  private var maxAge:TimeInterval=0
  private(set) var peakAgeMS=0
  private var lastCompletion:TimeInterval=0
@@ -156,11 +158,12 @@ final class LocalFeed {
  private(set) var written=0
  // Sender-side only. Excludes warm-up and writes still in flight.
  var lossSummary:String {
-  let drops=max(0,skipped-startupSkipped)
-  let slots=max(0,written-fps/4)+drops
-  guard slots>0 else{return "Aguardando saída"}
-  return String(format:"Emissor após partida: %d/%d intervalos perdidos (%.2f%%)",drops,slots,100*Double(drops)/Double(slots))
+  guard written>=fps/4 else{return "Aguardando saída"}
+  let events=max(0,skipped-startupSkipped)
+  return "Emissor após partida: \(events) ocorrências de atraso ou fila cheia · recepção não medida"
  }
+ private var expired=0
+ private(set) var expiredSlots=0
  private var late=0
  private var full=0
  private var clock:DispatchSourceTimer?
@@ -287,13 +290,32 @@ final class LocalFeed {
   tick(player)
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   let origin=CACurrentMediaTime()
+  let buffered = route == .obs && nativeActive && fps==60
+  var sentSlot=0
   var slot=0
   source.setEventHandler { [weak self] in
    guard let self,let source=self.clock else{return}
    let ticks=max(1,Int(source.data))
    slot+=ticks
-   self.sendFrame(missed:ticks-1)
-   self.prepareNext(deadline:origin+Double(slot+1)*interval)
+   if buffered {
+    // Keep at most four overdue slots. Drain one extra only when idle.
+    self.lock.lock()
+    if sentSlot<slot-5 {
+     self.expired+=slot-5-sentSlot
+     sentSlot=slot-5
+    }
+    let count=min(slot-sentSlot,self.pending==0 ? 2:1)
+    self.lock.unlock()
+    for index in 0..<count {
+     self.selectSample(slot:sentSlot+1,origin:origin,interval:interval)
+     if !self.sendFrame(missed:index==0 ? ticks-1:0) {break}
+     sentSlot+=1
+    }
+    self.prefetch(slot:slot,origin:origin,interval:interval)
+   } else {
+    self.sendFrame(missed:ticks-1)
+    self.prepareNext(deadline:origin+Double(slot+1)*interval)
+   }
    self.lock.lock()
    let request = !self.refreshPending && !self.closing
    self.refreshPending=true
@@ -313,7 +335,7 @@ final class LocalFeed {
   starting=completed<fps/4;startupSkipped=startupLoss;written=completed
   backlog=max(0,pending-1);peak=highWater
   pressureUntil=pressure.warning;criticalUntil=pressure.critical
-  lateIntervals=late;queueFull=full;replaced=discarded
+  expiredSlots=expired;lateIntervals=late;queueFull=full;replaced=discarded
   lock.unlock()
   let now=ProcessInfo.processInfo.systemUptime
   if starting && now>warmDeadline {
@@ -326,11 +348,42 @@ final class LocalFeed {
    sampling.lock();defer {sampling.unlock()}
    if let tap {attached?.remove(tap)}
    lock.lock();latest=nil;resetFrame=true;lock.unlock()
-   tap=nil;attached=player.currentItem
+   reserve.removeAll();tap=nil;attached=player.currentItem
    if let attached {
     let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA])
     attached.add(output);tap=output
    }
+  }
+ }
+ private func selectSample(slot:Int,origin:Double,interval:Double){
+  sampling.lock();defer {sampling.unlock()}
+  guard let index=reserve.lastIndex(where:{$0.slot<=slot}) else{return}
+  let sample=reserve[index]
+  if let tap {
+   let expected=tap.itemTime(forHostTime:origin+Double(sample.slot)*interval)
+   // A seek, pause or speed change can invalidate predictions.
+   if !expected.isNumeric || abs(expected.seconds-sample.time.seconds)>0.001 {
+    reserve.removeAll()
+    lock.lock();latest=nil;lock.unlock()
+    return
+   }
+  }
+  reserve.removeFirst(index+1)
+  lock.lock()
+  discarded+=index+(latest == nil ? 0:1)
+  latest=sample.buffer;preparedAt=sample.stamp
+  lock.unlock()
+ }
+ private func prefetch(slot:Int,origin:Double,interval:Double){
+  guard sampling.try() else{return}
+  defer {sampling.unlock()}
+  guard let tap else{return}
+  for target in (slot+1)...(slot+4) {
+   if let last=reserve.last,last.slot>=target {continue}
+   let time=tap.itemTime(forHostTime:origin+Double(target)*interval)
+   guard time.isNumeric,tap.hasNewPixelBuffer(forItemTime:time) else{continue}
+   guard let buffer=tap.copyPixelBuffer(forItemTime:time,itemTimeForDisplay:nil) else{continue}
+   reserve.append((target,time,buffer,CACurrentMediaTime()))
   }
  }
  // Fetch for the next deadline, keeping only the freshest sample if backed up.
@@ -347,9 +400,9 @@ final class LocalFeed {
   latest=buffer;preparedAt=now
   lock.unlock()
  }
- private func sendFrame(missed:Int){
+ @discardableResult private func sendFrame(missed:Int)->Bool{
   lock.lock()
-  guard !closing else {lock.unlock();return}
+  guard !closing else {lock.unlock();return false}
   late+=missed
   if completed<fps/4 {startupLoss+=missed}
   // Increase only on pressure, shrink after two quiet seconds.
@@ -361,7 +414,7 @@ final class LocalFeed {
   guard pending<limit else {
    stable=0
    full+=1;if completed<fps/4 {startupLoss+=1}
-   lock.unlock();return
+   lock.unlock();return false
   }
   pending+=1
   highWater=max(highWater,pending-1)
@@ -396,7 +449,7 @@ final class LocalFeed {
     }
    }
   }
-  lock.unlock()
+  lock.unlock();return true
  }
  private func normalize(_ source:CVPixelBuffer)->CVPixelBuffer? {
   let format=nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA
@@ -463,7 +516,7 @@ final class LocalFeed {
    stopped=true;clock?.cancel()
    sampling.lock()
    if let tap {attached?.remove(tap)}
-   tap=nil;attached=nil
+   reserve.removeAll();tap=nil;attached=nil
    sampling.unlock()
    lock.lock();closing=true;latest=nil;lock.unlock()
    worker.async{[self] in try? writer?.close()}
