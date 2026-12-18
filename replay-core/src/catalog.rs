@@ -70,6 +70,24 @@ fn available(path: &Path, angle: &Angle) -> bool {
 
 /// Longest half-open interval on A's timeline valid for every requested clip.
 pub fn sync_window(path: &Path, cameras: &str) -> Result<serde_json::Value, String> {
+    plan_range(path, cameras, None)
+}
+
+/// Require an exact half-open cut on A's timeline. Never silently shorten it.
+pub fn sync_cut(
+    path: &Path,
+    cameras: &str,
+    start: u32,
+    end: u32,
+) -> Result<serde_json::Value, String> {
+    plan_range(path, cameras, Some((start, end)))
+}
+
+fn plan_range(
+    path: &Path,
+    cameras: &str,
+    cut: Option<(u32, u32)>,
+) -> Result<serde_json::Value, String> {
     let (catalog, len) = load(path)?;
     let mut seen = HashSet::new();
     let mut offsets = Vec::new();
@@ -101,6 +119,15 @@ pub fn sync_window(path: &Path, cameras: &str) -> Result<serde_json::Value, Stri
     }
     if start >= end {
         return Err("Sem quadros em comum".into());
+    }
+    if let Some((first, limit)) = cut {
+        if first >= limit || first < start as u32 || limit > end as u32 {
+            return Err(format!(
+                "Corte inválido para o intervalo comum [{start}, {end})"
+            ));
+        }
+        start = first as i32;
+        end = limit as i32;
     }
     let angles: Vec<_> = offsets.iter().map(|(a,d)| serde_json::json!({
         "camera": a.camera, "file": a.file, "start_frame": start+d, "end_frame_exclusive": end+d

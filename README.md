@@ -21,7 +21,7 @@ Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até
 | 1. Console Mac | Disponível para bancada | Já permite marcar lances, trocar ângulos, montar uma fila e exportar MP4. Validar com capturadoras e saída HDMI reais. |
 | 2. Motor Rust compartilhado | Em andamento | A seleção de trechos e a contagem de segundos completos já usam Rust. Migrar o controle dos gravadores, a reconexão e a limpeza sem perder sessões antigas. |
 | 3. Captura Windows x64 | Protótipo compilado | Testar uma câmera DirectShow e a simulação no Windows. Depois, ampliar para quatro canais e verificar se os demais continuam gravando quando um falha. |
-| 4. Catálogo e sincronia | Em andamento | Reabrir a mesma tomada nos dois sistemas preservando os rounds, cortes, vínculos e ajustes em quadros. O [CLI Rust](replay-core/README.md) já consulta quadros e intervalos sincronizados de replays portáteis de 5 s. |
+| 4. Catálogo e sincronia | Em andamento | Reabrir a mesma tomada nos dois sistemas preservando os rounds, cortes, vínculos e ajustes em quadros. O [CLI Rust](replay-core/README.md) já consulta quadros e planeja cortes sincronizados com início e fim escolhidos de replays portáteis de 5 s. |
 | 5. Console Windows | Planejado | Completar o fluxo de marcação, prévia, fila, atalhos e saída limpa sem interromper a captura. |
 | 6. Câmera lenta e rede | Experimental no Mac | Comparar Metal e uma implementação para GPU no Windows com os mesmos vídeos. Validar SRT, UDP, NDI e gravações ISO com fontes externas. |
 | 7. Operação ao vivo | Pendente | Medir perdas de quadros, deriva, latência e uso de disco em gravações prolongadas. Conferir retorno à ATEM e recepção no OBS antes de recomendar uso em eventos. |

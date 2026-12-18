@@ -81,3 +81,13 @@ rwnd --sync-window replay.json CD
 Informe as letras desejadas juntas, sem repetir. O comando calcula o maior trecho comum às câmeras selecionadas dentro dos cinco segundos de A, mesmo sem o arquivo de A. Com 150 quadros, C a −3 e D a +9, são 138 quadros. O intervalo de referência vai de 3 a 141, o de C de 0 a 138 e o de D de 12 a 150, sempre com fim exclusivo. No JSON, `start_frame` e `end_frame_exclusive` usam a referência, os campos `source_*` usam a tomada original e `angles` traz os cortes locais. Se faltar arquivo ou calibração em qualquer câmera selecionada ou não houver sobreposição, o comando termina com erro. Não decodifica nem corta vídeos.
 
 Pass the requested camera letters together without duplicates. This computes the longest shared range within A’s five seconds even if A’s file is missing. With 150 frames, C at −3 and D at +9, 138 frames overlap. The reference range is 3 to 141, C spans 0 to 138 and D spans 12 to 150, all ends exclusive. In JSON, `start_frame` and `end_frame_exclusive` use the reference timeline, `source_*` uses the original take and `angles` lists local cuts. Missing files or calibration on any requested camera or an empty intersection cause an error. No videos are decoded or trimmed.
+
+### Planejar um corte exato · Plan an exact cut
+
+```sh
+rwnd --sync-cut replay.json CD 30 90
+```
+
+Escolha o início e o fim exclusivo em quadros de A, contando a partir de zero. Com os ajustes acima, o corte de 60 quadros usa [27, 87) em C e [39, 99) em D. A resposta segue o formato de `--sync-window`. O comando rejeita cortes vazios, invertidos ou fora do trecho comum. Apenas calcula os pontos de corte, sem alterar os arquivos.
+
+Choose the start and exclusive end in zero-based frames on A. With the offsets above, this 60-frame cut uses [27, 87) on C and [39, 99) on D. The response follows the `--sync-window` format. Empty, reversed or partially unavailable cuts fail. The command only calculates edit points and leaves all files unchanged.

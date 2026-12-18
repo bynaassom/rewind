@@ -85,8 +85,29 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (w["source_start_frame"], w["source_end_frame_exclusive"]) == (63,201)
     assert [(a["camera"], a["start_frame"], a["end_frame_exclusive"])
             for a in w["angles"]] == [("C",0,138), ("D",12,150)]
+    def cut(first, limit, code=0):
+        manifest = folder / "RWND-R1-7-CD" / "replay.json"
+        job = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--sync-cut",
+                      manifest, "CD", str(first), str(limit)], capture_output=True, text=True)
+        assert job.returncode == code, job
+        if code:
+            assert not job.stdout
+            return
+        return json.loads(job.stdout)
+
+    assert cut(3, 141) == w
+    for first, limit in [(3, 4), (30, 90), (140, 141)]:
+        plan = cut(first, limit)
+        assert plan["frame_count"] == limit - first
+        assert (plan["source_start_frame"], plan["source_end_frame_exclusive"]) == (60+first, 60+limit)
+        assert [(a["start_frame"], a["end_frame_exclusive"]) for a in plan["angles"]] == [
+            (first-3, limit-3), (first+9, limit+9)]
+    for first, limit in [(2, 4), (140, 142), (4, 4), (10, 9), (3, 2**32-1)]:
+        cut(first, limit, 1)
+    cut(-1, 10, 2)
     clip = folder / "RWND-R1-7-CD" / "D.mp4"
     clip.rename(clip.with_suffix(".offline"))
+    cut(30, 90, 1)
     window("CD", "CD")
     assert window("CD", "C", True)["frame_count"] == 147
     resolve("CD", 3, dict(C=0, D="unavailable"))

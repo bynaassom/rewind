@@ -54,22 +54,30 @@ fn main() {
         input
     };
     let Some(input) = input else { return };
-    if input.as_os_str() == "--resolve" || input.as_os_str() == "--sync-window" {
+    if matches!(
+        input.to_str(),
+        Some("--resolve" | "--sync-window" | "--sync-cut")
+    ) {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
-        let [path, value] = args.as_slice() else {
+        let [path, value, extra @ ..] = args.as_slice() else {
             std::process::exit(2)
         };
         let path = std::path::Path::new(path);
         let Some(value) = value.to_str() else {
             std::process::exit(2)
         };
-        let result = if input.as_os_str() == "--resolve" {
-            let Ok(frame) = value.parse::<u32>() else {
-                std::process::exit(2)
-            };
-            rwnd::catalog::resolve(path, frame)
-        } else {
-            rwnd::catalog::sync_window(path, value)
+        let frame = |arg: &std::ffi::OsStr| {
+            arg.to_str()
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or_else(|| std::process::exit(2))
+        };
+        let result = match (input.to_str(), extra) {
+            (Some("--resolve"), []) => rwnd::catalog::resolve(path, frame(value.as_ref())),
+            (Some("--sync-window"), []) => rwnd::catalog::sync_window(path, value),
+            (Some("--sync-cut"), [first, limit]) => {
+                rwnd::catalog::sync_cut(path, value, frame(first), frame(limit))
+            }
+            _ => std::process::exit(2),
         };
         match result {
             Ok(result) => println!("{result}"),
