@@ -1,4 +1,4 @@
-# REWIND for Mac 0.6.2 RC1 · Operator guide
+# REWIND for Mac 0.6.2 RC2 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
 

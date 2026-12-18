@@ -32,8 +32,9 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
   let frames=min(max(0,dipFrames),Int((span.duration.seconds*60).rounded())/2)
   let fade=CMTime(value:Int64(frames),timescale:60)
   let entering=frames>0 && j>0,leaving=frames>0 && j+1<cuts.count
-  if entering {main.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:span.start,duration:fade))}
-  if leaving {main.setOpacityRamp(fromStartOpacity:1,toEndOpacity:0,timeRange:CMTimeRange(start:span.end-fade,duration:fade))}
+  let alphaDip=blend && !motion && (entering || leaving)
+  if entering && !alphaDip {main.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:span.start,duration:fade))}
+  if leaving && !alphaDip {main.setOpacityRamp(fromStartOpacity:1,toEndOpacity:0,timeRange:CMTimeRange(start:span.end-fade,duration:fade))}
   func intensity(_ time:CMTime)->Float {
    if entering && time<span.start+fade {return Float((time-span.start).seconds/fade.seconds)}
    if leaving && time>span.end-fade {return Float((span.end-time).seconds/fade.seconds)}
@@ -43,6 +44,26 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
   if let next {
    let top=AVMutableVideoCompositionLayerInstruction(assetTrack:next)
    top.setTransform(matrix,at:points[j])
+   // Source-over: top + (1-top)*base. Solve for the two opacities
+   // at each 60 Hz output sample, including the held last source frame.
+   func overlay(_ start:CMTime,_ end:CMTime,hold:Bool=false) {
+    if alphaDip && ((entering && start<span.start+fade) || (leaving && end>span.end-fade)) {
+     var time=span.start+CMTimeConvertScale(start-span.start,timescale:60,method:.roundTowardPositiveInfinity)
+     while time<end {
+      let gain=intensity(time)
+      let mix:Float=hold ? 0:Float((time-start).seconds/(end-start).seconds)
+      let alpha=gain*mix
+      top.setOpacity(alpha,at:time)
+      main.setOpacity(alpha<1 ? (gain-alpha)/(1-alpha):1,at:time)
+      time=time+video.frameDuration
+     }
+     if entering && start<span.start+fade && end>=span.start+fade && end<span.end && !(leaving && end>=span.end-fade) {main.setOpacity(1,at:end)}
+    } else if hold {
+     top.setOpacity(0,at:start)
+    } else {
+     top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:start,end:end))
+    }
+   }
    let one=CMTime(value:1,timescale:Int32(clip.fps))
    var left=cut.end-cut.start,cursor=points[j]
    for (range,ticks) in cut.ranges(clip.fps){
@@ -55,12 +76,12 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
     if n>0 {
      shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.start+one,duration:CMTimeMultiply(one,multiplier:Int32(n))),targetTimeRange:CMTimeRange(start:at(0),end:at(n))))
      for k in 0..<n {
-      top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:motion ? 1:intensity(at(k+1)),timeRange:CMTimeRange(start:at(k),end:at(k+1)))
+      overlay(at(k),at(k+1))
      }
     }
     if n<count {
      shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.end-one,duration:one),targetTimeRange:CMTimeRange(start:at(n),end:target.end)))
-     top.setOpacity(0,at:at(n))
+     overlay(at(n),target.end,hold:true)
     }
     left-=count
    }

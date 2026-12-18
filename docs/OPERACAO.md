@@ -1,4 +1,4 @@
-# REWIND Mac 0.6.2 RC1 · versão de bancada
+# REWIND Mac 0.6.2 RC2 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
 

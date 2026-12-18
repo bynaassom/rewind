@@ -8,9 +8,33 @@ import AVFoundation
    let w=hd ? 1920:1280,h=hd ? 1080:720
    let clip=Clip(id:1,name:"levels",fps:60,frames:4,url:"\(w).mov",fight:"1",round:"1")
    if !hd {
+    for length in [6,12] {
+     let c=Clip(id:1,name:"white",fps:60,frames:4,url:"white.mov",fight:"1",round:"1")
+     let cut=Cut(id:1,start:0,end:4,speed:0.25)
+     let (asset,_,video)=try renderPlan([cut,cut,cut],[c],blend:true,dipFrames:length)
+     let reader=try AVAssetReader(asset:asset)
+     let output=AVAssetReaderVideoCompositionOutput(videoTracks:asset.tracks(withMediaType:.video),videoSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
+     output.videoComposition=video;reader.add(output)
+     precondition(reader.startReading())
+     var index=0
+     while let sample=output.copyNextSampleBuffer(){
+      let image=CMSampleBufferGetImageBuffer(sample)!
+      CVPixelBufferLockBaseAddress(image,.readOnly)
+      let actual=Int(CVPixelBufferGetBaseAddress(image)!.assumingMemoryBound(to:UInt8.self)[CVPixelBufferGetBytesPerRow(image)*360+640*4])
+      CVPixelBufferUnlockBaseAddress(image,.readOnly)
+      let distance=min(abs(index-16),abs(index-32))
+      let expected=min(255,255*distance/min(8,length))
+      precondition(abs(actual-expected)<=4,"frame \(index) expected \(expected) got \(actual)")
+      index+=1
+     }
+     precondition(index==48 && reader.status == .completed)
+     print("three cuts OK",length)
+    }
+    for white in [true,false] {
+    let fixture=white ? Clip(id:1,name:"white",fps:60,frames:4,url:"white.mov",fight:"1",round:"1"):clip
     for mode in 0...4 {
      let cut=Cut(id:1,start:0,end:3,speed:0.5)
-     let (asset,points,video)=try renderPlan([cut,cut],[clip],blend:mode>0,motion:mode>1,wide:mode==3,shared:mode==4,dipFrames:6)
+     let (asset,points,video)=try renderPlan([cut,cut],[fixture],blend:mode>0,motion:mode>1,wide:mode==3,shared:mode==4,dipFrames:6)
      precondition(points.count==2 && points[1].seconds==0.1 && asset.duration.seconds==0.2)
      let reader=try AVAssetReader(asset:asset)
      let output=AVAssetReaderVideoCompositionOutput(videoTracks:asset.tracks(withMediaType:.video),videoSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
@@ -24,8 +48,15 @@ import AVFoundation
       CVPixelBufferUnlockBaseAddress(image,.readOnly)
      }
      print("dip",mode,pixels)
+     let expectedDip=white ? [255,255,255,255,170,85,0,85,170,255,255,255]:[32,72,112,152,128,64,0,24,75,152,192,192]
+     precondition(reader.status == .completed && pixels.count==expectedDip.count)
+     if white || mode>0 {
+      precondition(zip(pixels,expectedDip).allSatisfy{abs($0-$1)<=4},"mode \(mode) \(pixels)")
+     }
+     if white {continue}
      precondition(reader.status == .completed && pixels.count==12 && pixels[6]<6 && pixels[5]<pixels[4] && pixels[7]>5 && abs(pixels[11]-192)<5,"mode \(mode) \(pixels)")
     }
+   }
    }
    for markers in [false,true] {
    for zoom in [1.0,1.5] {
