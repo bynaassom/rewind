@@ -130,6 +130,8 @@ Ligue a saída antes do primeiro lance. Aguarde o aquecimento e confira o recept
 
 OBS e SRT usam VideoToolbox (VT) diretamente quando a sessão de hardware está disponível. O FFmpeg empacota o H.264 em MPEG-TS. Se a criação da sessão falhar, o aplicativo usa o caminho anterior. Para comparação, inicie com `RW_RAW_OUTPUT=1`. NDI continua com o emissor próprio. A fila admite até quatro quadros aguardando em 60 fps ou dois em 30 fps, cerca de 67 ms nominais além da escrita ativa. A latência total depende também da rede e do receptor.
 
+Na saída OBS nativa do Mac em 1080p60, a reserva opcional de vídeo já codificado permite continuar transmitindo durante pausas curtas do codificador. Inicie o binário recompilado com `RW_PLAYOUT_FRAMES=16` para uma reserva nominal de 267 ms ou `RW_PLAYOUT_FRAMES=6` para 100 ms. O padrão é zero. A faixa é de 0 a 16 quadros. Esse atraso também afeta pausa, mudança de lance e retorno ao preto no receptor. Não cobre bloqueios da escrita final ou da rede. Confira a [bancada](docs/VALIDACAO-069.md) antes de usar.
+
 A partir de duas perdas em uma janela de um segundo após a partida, uma nova fila usa no máximo Fusão. Com cinco, usa Original. A proteção dura cinco segundos após a última detecção. A fila em andamento, a resolução, a gravação e a qualidade escolhida para exportação permanecem como estavam. Para exigir VT nos testes locais, use `RW_REQUIRE_NATIVE=1 python3 test_program.py`. As contagens incluem aquecimento, pausa e preto. Quadros recebidos podem repetir conteúdo.
 
 ### Interpolação no Apple Silicon

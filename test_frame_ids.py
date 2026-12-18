@@ -83,7 +83,7 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
     frames=json.loads(sp.check_output([rt/'ffprobe','-v','error','-select_streams','v','-show_frames','-show_entries','frame=pkt_pos','-of','json',ts]))['frames']
     raw=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','scale=16:1:flags=neighbor','-fps_mode','passthrough','-pix_fmt','gray','-f','rawvideo','-'])
     assert len(raw)==16*len(frames)
-    ids=[];delays=[];positions=[]
+    ids=[];delays=[];positions=[];first=[]
     for j,f in enumerate(frames):
         i=sum((x>127)<<n for n,x in enumerate(raw[j*16:j*16+16]))
         if i==0:continue
@@ -91,6 +91,7 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
         if i not in ids:
             t=(i-1)/60
             media,host=min(samples,key=lambda pair:abs(pair[0]-t))
+            first.append(arrival[bisect.bisect_right(offsets,int(f["pkt_pos"]))-1])
             delays.append(1000*(arrival[bisect.bisect_right(offsets,int(f['pkt_pos']))-1]-host+media-t))
         ids.append(i);positions.append(j)
     if len(set(ids))<2:raise AssertionError("No motion")
@@ -102,6 +103,8 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
     print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
           'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
     print('peak ms to first packet',round(max(delays),1),'peak packet gap ms',round(1000*max(b-a for a,b in zip(arrival,arrival[1:])),1))
+    print('max gap between first packets of consecutive IDs 2-239 ms',round(1000*max(b-a for a,b in zip(first[1:-2],first[2:-1])),1),
+          'estimated ID 2 latency ms',round(delays[1],1))
     print('missing IDs',sorted(set(range(1,241))-set(ids))[:20])
     if os.getenv('RW_QUEUE_STALL_MS','0')!='0':
         # Verify recovery independently of the full-sequence assertion below.

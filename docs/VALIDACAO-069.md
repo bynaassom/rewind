@@ -166,3 +166,51 @@ Na verificação final da correção, as rodadas normal e com pausas de 39 ms
 também receberam 240/240 cada, p95 de 54,1 e 67,5 ms, sem expiração,
 repetição interna ou preto interno. São quatro condições distintas com uma
 rodada final por condição, sem estimativa de estabilidade prolongada.
+
+## Reserva opcional após a codificação no Mac
+
+No OBS nativo a 60 fps, `RW_PLAYOUT_FRAMES` define de 0 a 16 quadros
+de antecedência. Zero preserva o envio direto. O prazo é calculado pelo
+relógio original de cada quadro. Uma segunda fila serial entrega os dados
+H.264 já prontos ao FFmpeg. Há no máximo 20 entregas pendentes, além da
+escrita e da reserva de amostras anteriores. Se não houver espaço por
+500 ms, o envio sinaliza falha. Só o vídeo comprimido aguarda aqui.
+A saída final precisa continuar disponível para que a reserva funcione.
+
+Mac, UDP local 1080p60, quatro segundos de IDs. Executar separadamente
+`RW_QUEUE_STALL_MS=250 RW_PLAYOUT_FRAMES=16 python3 test_frame_ids.py`
+com profundidades 0, 6 e 16. O bloqueio ocorre no trabalhador que codifica
+e, no modo direto, também escreve. Não simula indisponibilidade do destino.
+Todas as linhas receberam os 240 IDs em ordem, sem preto ou repetição
+interna, com 11 ocorrências de fila cheia, zero expirações, zero atrasos
+do temporizador e zero perdas de partida.
+
+| Quadros de reserva | Maior intervalo entre os primeiros pacotes dos IDs 2 a 239 | Atraso estimado do ID 2 | p95 até o primeiro pacote |
+|---:|---:|---:|---:|
+| 0 | 265,3 ms | 50,8 ms | 189,7 ms |
+| 6 | 168,5 ms | 143,0 ms | 187,0 ms |
+| 16 | 20,5 ms | 314,6 ms | 315,2 ms |
+
+O ID 1 pode permanecer parado no aquecimento. O ID 2 estima a chegada
+da primeira mudança de imagem, sem medir a tela nem o tempo desde o clique.
+
+Com uma captura sintética simultânea, recorte de 180 quadros e replay a
+50%, executar `RW_PROGRAM_STALL=1 RW_REQUIRE_NATIVE=1 RW_PLAYOUT_FRAMES=16 python3 test_program.py OBS`
+e comparar com 0. Um bloqueio de 250 ms no segundo 2 do replay reduziu
+o fluxo de pacotes. O maior intervalo entre datagramas da execução inteira
+foi de 264,2 ms sem reserva e 106,9 ms com 16 quadros. O pico da coleta à
+escrita subiu de 317 a 392 ms. Houve dois e quatro atrasos de temporizador,
+dez e onze ocorrências de fila cheia, respectivamente, sem perda na partida.
+Ambos passaram em movimento, congelamento, preto e encerramento. Sem pausa
+induzida houve zero e nove atrasos, respectivamente, em rodadas distintas.
+Não há evidência de menor custo de processamento. Esse teste não conta IDs.
+
+Os oito cenários de falha passaram com a variável em 16. Só o caminho
+nativo OBS 60 fps usa a reserva. Os demais cenários verificam regressões.
+O modo permanece experimental e desligado por padrão. Nenhuma medição de
+rede externa, recepção no OBS, sincronismo físico ou sessão prolongada.
+
+Repetição com 16 quadros e bloqueio de 250 ms: 240/240, intervalo máximo
+entre IDs de 35,0 ms, p95 de 313,9 ms e 11 ocorrências de fila cheia.
+Sem bloqueio: 240/240, intervalo de 40,0 ms e p95 de 315,5 ms. Sem perda
+inicial, substituição, expiração, preto ou repetição interna nas duas.

@@ -130,6 +130,9 @@ final class LocalFeed {
   writer=sender
   return reader
  }
+ // Encoded packets only. The serial delivery queue never waits on the encoder.
+ private let delivery=DispatchQueue(label:"rewind.playout",qos:.userInitiated)
+ private let space=DispatchSemaphore(value:20)
  private let sampling=NSLock()
  private var refreshPending=false
  private var preparedAt:TimeInterval=0
@@ -291,6 +294,8 @@ final class LocalFeed {
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   let origin=CACurrentMediaTime()
   let buffered = route == .obs && nativeActive && fps==60
+  let requested=Int(ProcessInfo.processInfo.environment["RW_PLAYOUT_FRAMES"] ?? "0") ?? 0
+  let depth=buffered ? min(16,max(0,requested)):0
   var recoveryStart:Int?
   var sentSlot=0
   var slot=0
@@ -315,7 +320,8 @@ final class LocalFeed {
     self.lock.unlock()
     for index in 0..<count {
      self.selectSample(slot:sentSlot+1,origin:origin,interval:interval)
-     if !self.sendFrame(missed:index==0 ? ticks-1:0) {
+     let due=depth==0 ? nil:origin+Double(sentSlot+1+depth)*interval
+     if !self.sendFrame(missed:index==0 ? ticks-1:0,due:due) {
       if recoveryStart==nil {recoveryStart=slot}
       break
      }
@@ -411,7 +417,7 @@ final class LocalFeed {
   latest=buffer;preparedAt=now
   lock.unlock()
  }
- @discardableResult private func sendFrame(missed:Int)->Bool{
+ @discardableResult private func sendFrame(missed:Int,due:Double?=nil)->Bool{
   lock.lock()
   guard !closing else {lock.unlock();return false}
   late+=missed
@@ -443,24 +449,42 @@ final class LocalFeed {
    do {
     guard let writer else {throw CocoaError(.fileWriteUnknown)}
     if let native {
-     try writer.write(contentsOf:native.encode(last))
+     let packet=try native.encode(last)
+     if let due {
+      guard space.wait(timeout:.now()+0.5) == .success else{throw CocoaError(.fileWriteUnknown)}
+      let sampled=buffer == nil ? nil:stamp
+      delivery.async { [self] in
+       defer {space.signal()}
+       let delay=due-CACurrentMediaTime()
+       if delay>0 {Thread.sleep(forTimeInterval:delay)}
+       do {
+        try writer.write(contentsOf:packet)
+        recordWrite(sampled)
+       } catch {writeFailed(error)}
+      }
+      return
+     }
+     try writer.write(contentsOf:packet)
     } else {
      let sent=try last.map {try writeFrame($0,to:writer)} ?? false
      if !sent {try writer.write(contentsOf:black)}
     }
-    lock.lock();completed+=1
-    lastCompletion=ProcessInfo.processInfo.systemUptime
-    if buffer != nil {maxAge=max(maxAge,CACurrentMediaTime()-stamp)}
-    lock.unlock()
-   }
-   catch {
-    DispatchQueue.main.async {
-     guard !self.stopped else{return}
-     self.stop();self.onFailure?("Falha ao enviar imagem para \(self.destination): "+error.localizedDescription)
-    }
-   }
+    recordWrite(buffer == nil ? nil:stamp)
+   } catch {writeFailed(error)}
   }
   lock.unlock();return true
+ }
+ private func recordWrite(_ stamp:Double?){
+  lock.lock();defer {lock.unlock()}
+  completed+=1
+  lastCompletion=ProcessInfo.processInfo.systemUptime
+  if let stamp {maxAge=max(maxAge,CACurrentMediaTime()-stamp)}
+ }
+ private func writeFailed(_ error:Error){
+  DispatchQueue.main.async {
+   guard !self.stopped else{return}
+   self.stop();self.onFailure?("Falha ao enviar imagem para "+self.destination+": "+error.localizedDescription)
+  }
  }
  private func normalize(_ source:CVPixelBuffer)->CVPixelBuffer? {
   let format=nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA
@@ -530,7 +554,7 @@ final class LocalFeed {
    reserve.removeAll();tap=nil;attached=nil
    sampling.unlock()
    lock.lock();closing=true;latest=nil;lock.unlock()
-   worker.async{[self] in try? writer?.close()}
+   worker.async{[self] in delivery.sync {try? writer?.close()}}
    DispatchQueue.global(qos:.userInitiated).async(group:shutdownGroup){[self] in
     let drain=quitting ? 0.0:0.5
     finishChild(process,done:encoderDone,drain:drain)

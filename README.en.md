@@ -130,6 +130,8 @@ REWIND’s own code uses the [MIT license](LICENSE). The repository excludes fig
 
 Start output before the first replay and verify the receiver. A new playlist waits for local warm-up. If the first writes take over four seconds, output stops independently of recording. OBS and SRT use hardware VideoToolbox directly when available, with FFmpeg packaging H.264 into MPEG-TS. Session setup failure falls back to the previous path. Set `RW_RAW_OUTPUT=1` to compare. NDI retains its own sender. Up to four frames at 60 fps or two at 30 fps can wait behind an active write, nominally 67 ms plus transport and receiver latency.
 
+For native Mac OBS output at 1080p60, an optional encoded video buffer can bridge brief encoder stalls. Launch the rebuilt binary with `RW_PLAYOUT_FRAMES=16` for a nominal 267 ms reserve or `RW_PLAYOUT_FRAMES=6` for 100 ms. The default is zero, with a range of 0 to 16 frames. This delay also applies to pause, clip changes and return to black at the receiver. It cannot mask a blocked final write or network. See the [bench results](docs/VALIDACAO-069.md) before use.
+
 Two missed intervals in a one-second window after startup cap new playlists at blend. Five select original frames. Protection lasts five seconds after detection. Current playback, recording, resolution and export settings stay unchanged. Set `RW_REQUIRE_NATIVE=1` for native loopback tests. Counts include warm-up, freeze and black. Received frames can repeat content.
 
 ### Apple Silicon interpolation

@@ -58,11 +58,15 @@ with tempfile.TemporaryDirectory() as tmp:
             ts=root/(route+'.ts')
             # Save received datagrams directly, without remuxing or truncating
             # the final picture by killing a second encoder.
+            arrivals=[]
             done=threading.Event()
             def collect(sock):
                 with sock, ts.open('wb') as f:
                     while True:
-                        try:f.write(sock.recv(65536))
+                        try:
+                            packet=sock.recv(65536)
+                            arrivals.append(time.monotonic())
+                            f.write(packet)
                         except socket.timeout:
                             if done.is_set():break
             reader=None
@@ -117,6 +121,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 print("NDI received",received[0],flush=True)
                 pixels=b''.join(samples)
             else:
+                print(route,"peak gap between UDP packets (ms)",round(1000*max(b-a for a,b in zip(arrivals,arrivals[1:])),1),flush=True)
                 payload=ts.read_bytes()
                 assert len(payload)%188==0 and all(b==0x47 for b in payload[::188]),"MPEG-TS packet alignment"
                 assert probe(ts,output)>120
