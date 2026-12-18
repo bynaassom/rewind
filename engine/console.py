@@ -73,8 +73,7 @@ class Recorders:
                     self.recovered[i]=now
                 # Re-arm only after sustained healthy input, never on launch.
                 if i in self.recovered and now-self.recovered[i]>=30:
-                    state=health.snapshot()[i]
-                    if not state['waiting'] and not state['stale']:
+                    if health.stable_since(i,self.recovered[i]):
                         self.attempts[i]=0
                         self.retry[i]=0
                         self.recovered.pop(i)

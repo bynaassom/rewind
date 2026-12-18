@@ -60,7 +60,9 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
             media,host=min(samples,key=lambda pair:abs(pair[0]-t))
             delays.append(1000*(arrival[bisect.bisect_right(offsets,int(f['pkt_pos']))-1]-host+media-t))
         ids.append(i)
-    assert len(set(ids))>120 and ids==sorted(ids)
+    if len(set(ids))<2:raise AssertionError("No motion")
     end=ids.index(ids[-1])+1; leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
     print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
           'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
+    if ids[leading:end]!=list(range(1,241)):
+        raise AssertionError("Expected every ID once in order, excluding edge holds")

@@ -55,5 +55,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert rec.attempts[0]==2
         c.health.line("showinfo@rw0 pts_time:31")
         rec.reconnect(run)
-        assert rec.attempts[0]==0 and rec.retry[0]==0
-    print("PASS recovered source rearmed only after settling with live input")
+        assert rec.attempts[0]==2
+    # A stall between polls and a missing frame both reset the interval.
+    c.health.line("showinfo@rw0 frame_rate: 1/1")
+    for sec in range(135,186):
+        with patch("console.time.monotonic",return_value=sec):
+            c.health.line(f"showinfo@rw0 pts_time:{sec-103+int(sec>=155)}")
+            rec.reconnect(run)
+            assert rec.attempts[0]==(0 if sec==185 else 2),sec
+    assert rec.retry[0]==0
+    print("PASS 30 continuous seconds after last gap")

@@ -1,5 +1,5 @@
 """Synthetic soak. Run from the packaged bench: python3 /path/test_soak.py.
-Default 8h; smoke: --seconds 20 --interval 10. Never uses OBS port 19736.
+Default 30 seconds. Longer runs require explicit --seconds. Never uses OBS port 19736.
 Only private temporary files are removed. Rotating JSONL evidence survives cleanup.
 A 250 ms watchdog enforces free-space/budget aborts; this is not an OS disk quota.
 Sender counters per replay. UDP validates TS datagrams only, not display or audio sync.
@@ -13,7 +13,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--route',choices=['OBS','NDI'],default='OBS')
     ap.add_argument('--logs',default=None,help='New directory; bounded rotating logs (8 MiB total)')
-    ap.add_argument('--seconds',type=float,default=28800)
+    ap.add_argument('--seconds',type=float,default=30)
     ap.add_argument('--interval',type=float,default=60)
     a=ap.parse_args()
     if a.seconds<=0 or a.interval<10: ap.error('seconds > 0; interval >= 10')

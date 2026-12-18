@@ -29,6 +29,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
 
    threadgroup float scores[289];
    threadgroup float2 vector;
+   threadgroup float confidence;
    float t=params.w;
    float2 origin=float2(block*32);
    threadgroup float ref[49];
@@ -54,13 +55,16 @@ class MotionRenderer:NSObject,AVVideoCompositing {
      uint best=144;
      for(uint i=0;i<289;i++)if(scores[i]<scores[best])best=i;
      vector=float2(int(best%17)*2-16,int(best/17)*2-16);
+     confidence=1.0-smoothstep(0.0025,0.01,max(0.0,scores[best]-0.00001*dot(vector,vector))/49.0);
    }
    threadgroup_barrier(mem_flags::mem_threadgroup);
    for(uint i=k;i<1024;i+=320){
      uint2 p=block*32+uint2(i%32,i/32);
      if(p.y>=dst.get_height()||p.x>=dst.get_width())continue;
      float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
-     dst.write(mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t),p);
+     // Unmatched tiles (occlusion or out-of-range motion) use an unwarped blend.
+     float4 warped=mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t);
+     dst.write(mix(mix(a.sample(s,q),b.sample(s,q),t),warped,confidence),p);
    }
  }
  """}
@@ -161,6 +165,7 @@ class FastMotionRenderer:MotionRenderer {
 
    threadgroup float scores[81];
    threadgroup float2 vector;
+   threadgroup float confidence;
    float t=params.w;
    float2 origin=float2(block*32);
    // Cache the reference tile once instead of sampling it for all 81 candidates.
@@ -187,13 +192,16 @@ class FastMotionRenderer:MotionRenderer {
      uint best=40;
      for(uint i=0;i<81;i++)if(scores[i]<scores[best])best=i;
      vector=float2(int(best%9)*2-8,int(best/9)*2-8);
+     confidence=1.0-smoothstep(0.0025,0.01,max(0.0,scores[best]-0.000001*dot(vector,vector))/49.0);
    }
    threadgroup_barrier(mem_flags::mem_threadgroup);
    for(uint i=k;i<1024;i+=128){
      uint2 p=block*32+uint2(i%32,i/32);
      if(p.y>=dst.get_height()||p.x>=dst.get_width())continue;
      float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
-     dst.write(mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t),p);
+     // Unmatched tiles (occlusion or out-of-range motion) use an unwarped blend.
+     float4 warped=mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t);
+     dst.write(mix(mix(a.sample(s,q),b.sample(s,q),t),warped,confidence),p);
    }
  }
  """

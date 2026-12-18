@@ -26,7 +26,15 @@ class Health:
             if prev is None:row['first']=t
             elif row['rate'] and (t-prev)*row['rate']>1.65:
                 row['gaps']+=round((t-prev)*row['rate'])-1
-            row.update(pts=t,at=time.monotonic())
+            now=time.monotonic()
+            if prev is None or now-row['at']>2 or t<=prev or (row['rate'] and (t-prev)*row['rate']>1.65):
+                row['steady']=now
+            row.update(pts=t,at=now)
+    def stable_since(self,i,start):
+        with self.lock:
+            row=self.rows[i]
+            now=time.monotonic()
+            return row['pts'] is not None and now-row['at']<=2 and now-max(start,row['steady'])>=30
     def expired(self):
         with self.lock:
             return [i for i,r in enumerate(self.rows) if time.monotonic()-r['at']>(12 if r['pts'] is None else 3)]
