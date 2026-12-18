@@ -86,9 +86,9 @@ O script gera e verifica uma assinatura local. Para recompilar, feche e mova o a
 
 ## Primeiro replay sem câmera
 
-**Vídeo local** · Clique em **Importar vídeo…** (⌘I) para ver até 15 segundos na prévia. **Enviar ao programa** reproduz o trecho na saída.
+**Vídeo local** · Clique em **Importar vídeo…** (⌘I) para ver até 15 segundos na prévia. **Enviar trecho ao programa** reproduz o trecho na saída.
 
-Para usar suas próprias imagens no Mac, escolha **Fontes e arquivos → Configurar treino em repetição…** e selecione de um a quatro arquivos. Confira a prévia A e clique em **Iniciar treino**. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
+Para usar suas próprias imagens no Mac, escolha **Carregar treino…** e selecione de um a quatro arquivos. Confira a prévia A e clique em **Iniciar treino**. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
 
 1. Em **Entradas**, selecione **Simulação** para A e B. Deixe C e D desligadas e confirme.
 2. Selecione 30 fps, um intervalo de 3 segundos e clique em **Gravar**. Aguarde pelo menos cinco segundos.

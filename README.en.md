@@ -86,11 +86,11 @@ The script signs the app locally and verifies the signature. Before rebuilding, 
 
 ## Your first replay without cameras
 
-**Local video** · Click **Importar vídeo…** (⌘I) to preview up to 15 seconds. **Enviar ao programa** sends the selection to Program.
+**Local video** · Click **Importar vídeo…** (⌘I) to preview up to 15 seconds. **Enviar trecho ao programa** sends the selection to Program.
 
 The interface is in Portuguese. The guides keep the labels you’ll see on screen.
 
-On Mac, choose **Fontes e arquivos → Configurar treino em repetição…** to rehearse with one to four files, then check preview A and click **Iniciar treino**. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
+On Mac, choose **Carregar treino…** to rehearse with one to four files, then check preview A and click **Iniciar treino**. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
 
 1. Open **Entradas** (Inputs). Select **Simulação** (Simulation) for A and B. Leave C and D off and confirm.
 2. Choose 30 fps and a 3-second interval. Click **Gravar** (Record) and wait at least five seconds.

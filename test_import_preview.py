@@ -31,18 +31,36 @@ with tempfile.TemporaryDirectory() as folder:
   d.still()
   d.program.replaceCurrentItem(with:AVPlayerItem(url:d.selected!.file))
   let pgm=d.program.currentItem
-  d.openVideo(second,training:[second])
+  d.openVideo(second,training:[second,first])
   precondition(d.openingVideo)
   wait{!d.busy && d.selected?.id != original && d.frame>0 && !d.strip.isEmpty}
   precondition(d.program.currentItem === pgm && !d.live && d.cuts.isEmpty)
-  precondition(d.trainingPaths==[second.path] && d.device == -6)
+  precondition(d.trainingPaths==[second.path,first.path] && d.device == -6)
   print("Preview",d.selected!.frames,d.selected!.fps,"frame",d.frame,"thumbnails",d.strip.count)
   let id=d.selected!.id
   let missing=home.appendingPathComponent("missing.mp4")
   d.openVideo(missing,training:[missing])
   wait{!d.busy}
-  precondition(d.importError != nil && d.selected?.id==id && d.trainingPaths==[second.path] && !d.openingVideo)
-  print("OK: program unchanged, failed import preserved preview and training")
+  precondition(d.importError != nil && d.selected?.id==id && d.trainingPaths==[second.path,first.path] && !d.openingVideo)
+  d.fps=30
+  d.toggleCapture()
+  wait{!d.busy}
+  precondition(d.live && d.countInputs==2,d.note)
+  wait{(0...1).allSatisfy{i in
+   NSImage(contentsOf:media.appendingPathComponent("fight-buffer/"+d.current+"/input"+String(i)+".jpg")) != nil
+  }}
+  precondition(d.program.currentItem === pgm && d.selected?.id==id)
+  d.toggleCapture()
+  wait{!d.busy}
+  precondition(!d.live && d.program.currentItem === pgm && d.selected?.id==id)
+  d.stopTraining()
+  precondition(d.trainingPaths.isEmpty && d.device == -1)
+  d.quality=0
+  d.takePreview()
+  wait{d.program.currentItem !== pgm && d.program.currentTime().seconds>0}
+  precondition(d.cuts.isEmpty && d.playing)
+  d.stop()
+  print("OK: isolated preview, failed import, training A+B, monitors, stop, explicit program playback")
  }
 }
 ''')

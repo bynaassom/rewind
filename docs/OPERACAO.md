@@ -96,14 +96,14 @@ Em Entradas, selecione A e ative B no modo Câmera para liberar C. Ative C para 
 
 ## Abrir um vídeo na prévia
 
-Em **Lances**, clique em **Importar vídeo…** (⌘I). O aplicativo cria um lance de até 15 segundos do início e reproduz na prévia. Use **Enviar ao programa** só quando quiser substituir a imagem da saída. Configurar o treino também cria um lance da câmera A.
+Em **Lances**, clique em **Importar vídeo…** (⌘I). O aplicativo cria um lance de até 15 segundos do início e reproduz na prévia. Use **Enviar trecho ao programa** só quando quiser substituir a imagem da saída. Configurar o treino também cria um lance da câmera A.
 
 ## Treino com vídeos
 
-1. Com a captura parada no Mac, escolha **Fontes e arquivos → Configurar treino em repetição…**. Selecione de um a quatro arquivos diferentes (MOV, MP4, M4V, MKV, MXF ou TS). Confira a ordem A–D no menu **TREINO**.
+1. Com a captura parada no Mac, escolha **Carregar treino…**. Selecione de um a quatro arquivos diferentes (MOV, MP4, M4V, MKV, MXF ou TS). Confira a ordem A–D no menu **TREINO**.
 2. Escolha 30 fps e 3 s. Clique em **Iniciar treino** e abra **Monitores**. Cada vídeo começa do início e se repete sem áudio. Para treinar troca de ângulo, prefira gravações com a mesma duração e confira a sincronia por imagem. Cada vídeo reinicia quando chega ao fim.
 3. Após cinco segundos, clique em **Marcar POI**. Selecione um lance, ajuste os cortes com **I** e **O** e teste a câmera lenta e a fila.
-4. Clique em **Parar captura** e escolha **TREINO → Sair do treino · usar simulação**. Escolha novamente as entradas antes do evento.
+4. Clique em **Parar treino** e escolha **TREINO → Sair do treino · usar simulação**. Escolha novamente as entradas antes do evento.
 
 O treino grava no disco e mantém os lances com o prefixo **TREINO** no catálogo da sessão. Os originais permanecem intactos. Saída limpa e OBS continuam disponíveis, então confira as saídas antes de reproduzir.
 

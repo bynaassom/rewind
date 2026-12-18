@@ -276,6 +276,17 @@ final class Desk:ObservableObject {
  }
  @Published var programRate=1.0
  @Published var dipFrames=0; @Published var browsing=false
+ func toggleCapture(){
+  guard !busy,live || watched.isEmpty else{return}
+    if live {send("stop",[:],trainingPaths.isEmpty ? "Captura parada":"Treino parado · fontes mantidas")}
+    else {
+     var args:[String:Any]=["fight":fight,"round":round,"fps":fps,"device":sourceID(0)]
+     args["fullHD"]=fullHD;args["intra"]=intra;args["route"]=route;args["pgm"]=pgmInput;args["names"]=inputs
+     for i in 0..<countInputs {args["size"+String(i)]=sizes[i];args["rate"+String(i)]=rates[i]}
+     for i in 1..<countInputs {args[["second","third","fourth"][i-1]]=sourceID(i)}
+     send("start",args,trainingPaths.isEmpty ? "Captura iniciada":"Treino em execução · confira as fontes em Monitores")
+    }
+ }
  func takePreview(){
   guard let c=selected,a>=0,b>a,b<=c.frames,!playing,!busy else{return}
   play([Cut(id:c.id,start:a,end:b,speed:curve==nil ? speed:1,curve:curve,crop:crop.zoom>1 ? crop:nil)])
@@ -364,11 +375,12 @@ struct Console:View {
      .disabled(d.busy || (!d.live && d.watched.isEmpty))
    }
    Divider().frame(height:18)
-   Text(d.selected?.name ?? "Sem lance selecionado").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+   Text(d.selected.map{"Prévia · "+$0.name} ?? "Importe ou marque um lance").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
    Spacer()
-   Button("Enviar ao programa"){d.takePreview()}
+   Button("Enviar trecho ao programa"){d.takePreview()}
+    .buttonStyle(.borderedProminent).tint(.indigo)
     .keyboardShortcut(.return,modifiers:.command)
-    .disabled(d.selected==nil || d.playing || d.busy || d.outputStarting)
+    .disabled(d.selected==nil || d.b<=d.a || d.playing || d.busy || d.outputStarting)
     .help("⌘ Return · reproduz o trecho I/O sem alterar a montagem. Substitui o programa pausado.")
    Button("Histórico"){d.browsing=true}
   }.card()
@@ -384,7 +396,7 @@ struct Console:View {
    Text(String(format:"%.1f GB livres",d.free)).monospacedDigit()
    Toggle("Shuttle",isOn:$d.shuttle).toggleStyle(.switch).controlSize(.small)
    Menu(!d.trainingPaths.isEmpty ? "TREINO · "+String(d.trainingPaths.count):d.watched.isEmpty ? "Fontes e arquivos":"ISO · "+String(d.watched.count)){
-    Button("Configurar treino em repetição…"){d.trainVideos()}.disabled(d.live)
+    Button("Carregar treino…"){d.trainVideos()}.disabled(d.live || !d.watched.isEmpty)
     if !d.trainingPaths.isEmpty {
      ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
      Text("Iniciar treino grava em repetição · sem áudio")
@@ -419,16 +431,9 @@ struct Console:View {
    Picker("",selection:$d.fight){Text("Luta 1").tag(1);Text("Luta 2").tag(2)}.frame(width:94).disabled(d.live)
    Picker("",selection:$d.round){ForEach(1...3,id:\.self){i in Text("R"+String(i)).tag(i)}}.pickerStyle(.segmented).frame(width:130)
     .onChange(of:d.round){v in if d.live {d.send("round",["key":d.current,"round":v],"Round atualizado")}}
-   Button(d.live ? "Parar captura":d.trainingPaths.isEmpty ? "Gravar":"Iniciar treino"){
-    if d.live {d.send("stop",[:],"Captura parada")}
-    else {
-     var args:[String:Any]=["fight":d.fight,"round":d.round,"fps":d.fps,"device":d.sourceID(0)]
-     args["fullHD"]=d.fullHD;args["intra"]=d.intra;args["route"]=d.route;args["pgm"]=d.pgmInput;args["names"]=d.inputs
-     for i in 0..<d.countInputs {args["size"+String(i)]=d.sizes[i];args["rate"+String(i)]=d.rates[i]}
-     for i in 1..<d.countInputs {args[["second","third","fourth"][i-1]]=d.sourceID(i)}
-     d.send("start",args,"Captura iniciada")
-    }
-   }.buttonStyle(.borderedProminent).tint(.red).disabled(!d.watched.isEmpty).help("Desligue o acompanhamento ISO antes de gravar")
+   Button(d.live ? (d.trainingPaths.isEmpty ? "Parar captura":"Parar treino"):d.trainingPaths.isEmpty ? "Gravar":"Iniciar treino"){
+    d.toggleCapture()
+   }.buttonStyle(.borderedProminent).tint(.red).disabled(!d.live && !d.watched.isEmpty).help(d.watched.isEmpty ? "Controla a gravação das fontes em disco":"Desligue o acompanhamento ISO antes de gravar")
    Spacer()
    Picker("",selection:$d.size){ForEach([3,5,10,15],id:\.self){v in Text("\(v) s").tag(v)}}.frame(width:80)
    Button(d.watched.isEmpty ? "◆  Marcar POI":"◆  POI ISO"){d.poi()}.buttonStyle(.borderedProminent).keyboardShortcut(d.shuttle ? "m":"p",modifiers:[]).disabled(!d.live && d.watched.isEmpty)
@@ -450,13 +455,33 @@ struct Console:View {
     .confirmationDialog("Liberar o buffer em 60 minutos? Os lances salvos permanecem.",isPresented:$d.confirm,titleVisibility:.visible){Button("Encerrar luta",role:.destructive){d.send("finish",["key":d.run,"minutes":60],"Buffer expira em 60 min")}}
   }.card()
  }
+ var trainingControls:some View {
+  VStack(alignment:.leading,spacing:6){
+   Text("TREINO").labelStyleRW()
+   Button {d.trainVideos()} label:{
+    Label(d.trainingPaths.isEmpty ? "Carregar treino…":"Trocar vídeos…",systemImage:"rectangle.stack").frame(maxWidth:.infinity)
+   }.disabled(d.busy || d.live || !d.watched.isEmpty)
+   if d.trainingPaths.isEmpty {
+    Text(!d.watched.isEmpty ? "Desligue o acompanhamento ISO para treinar.":d.live ? "Pare a captura para treinar.":"1 a 4 vídeos em repetição sem áudio").foregroundStyle(.secondary)
+   } else {
+    Text(d.live ? "Gravando · veja Monitores":"Pronto · clique em Iniciar treino").bold().foregroundStyle(d.live ? Color.green:Color.mint)
+    ForEach(d.trainingPaths.indices,id:\.self){i in
+     Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle).help(d.trainingPaths[i])
+    }
+   }
+  }.font(.caption).fixedSize(horizontal:false,vertical:true)
+ }
  var library:some View{
-  VStack(alignment:.leading,spacing:12){
-   Text("LANCES    /    \(d.clips.count)").labelStyleRW()
+  VStack(alignment:.leading,spacing:7){
+   Text("VÍDEO LOCAL").labelStyleRW()
    Button {d.load()} label:{
     Label("Importar vídeo…",systemImage:"film").frame(maxWidth:.infinity)
    }.buttonStyle(.borderedProminent).disabled(d.busy).keyboardShortcut("i")
-   Text("Prévia dos primeiros 15 s").font(.caption).foregroundStyle(.secondary)
+   Text("Até 15 s do início na prévia").font(.caption).foregroundStyle(.secondary)
+   Divider()
+   trainingControls
+   Divider()
+   Text("LANCES    /    \(d.clips.count)").labelStyleRW()
    if d.clips.isEmpty {Text("Ou grave e marque um lance.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
    ScrollView{
     LazyVStack(spacing:5){
@@ -474,7 +499,7 @@ struct Console:View {
  }
  var preview:some View{
   VStack(spacing:9){
-   HStack{Text("PRÉVIA").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
+   HStack{Text("PRÉVIA DO LANCE").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
     Button("▶︎ / Ⅱ  Prévia"){
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
@@ -503,7 +528,7 @@ struct Console:View {
  }
  var program:some View{
   VStack(spacing:9){
-   HStack{Text(d.playing ? "● REPLAY":"PROGRAMA").font(.caption.bold()).foregroundStyle(d.playing ? Color.red:Color.secondary)
+   HStack{Text(d.playing ? "● PROGRAMA":"PROGRAMA · SAÍDA").font(.caption.bold()).foregroundStyle(d.playing ? Color.red:Color.secondary)
     Picker("Ritmo",selection:$d.programRate){
      Text("¼×").tag(0.25);Text("½×").tag(0.5);Text("1×").tag(1.0)
     }.labelsHidden().pickerStyle(.segmented).frame(width:126).disabled(d.points.isEmpty)

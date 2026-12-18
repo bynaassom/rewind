@@ -113,11 +113,11 @@ struct InputWall:View {
      VStack(alignment:.leading,spacing:12) {
       HStack {
        VStack(alignment:.leading,spacing:3) {
-        Text("MONITOR DE ENTRADAS").font(.headline)
+        Text(d.trainingPaths.isEmpty ? "MONITOR DE ENTRADAS":"FONTES DO TREINO").font(.headline)
         Text("Prévia das fontes · sem áudio").font(.caption).foregroundStyle(Color.white.opacity(0.7))
        }
        Spacer()
-       Label(d.live ? "CAPTURA ATIVA":"CAPTURA PARADA",systemImage:d.live ? "record.circle":"pause.circle")
+       Label(d.trainingPaths.isEmpty ? (d.live ? "CAPTURA ATIVA":"CAPTURA PARADA"):(d.live ? "EM EXECUÇÃO":"AGUARDANDO INÍCIO"),systemImage:d.live ? "record.circle":"pause.circle")
         .font(.caption.bold()).foregroundStyle(d.live ? Color.green:Color.white)
       }
       LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:geometry.size.width<700 ? 1:2),spacing:12) {
@@ -249,6 +249,7 @@ extension Desk {
   let panel=NSOpenPanel()
   panel.allowsMultipleSelection=true;panel.canChooseDirectories=false
   panel.allowedFileTypes=["mov","mp4","m4v","mkv","mxf","ts"]
+  panel.prompt="Carregar treino"
   panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. A prévia cria um lance de até 15 s da câmera A. Iniciar treino grava os vídeos inteiros em repetição, sem áudio."
   guard panel.runModal() == .OK else{return}
   guard !live && !busy else{return}

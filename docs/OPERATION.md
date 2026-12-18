@@ -99,14 +99,14 @@ Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS
 
 ## Preview a file
 
-Choose **Importar vídeo…** (⌘I) under **Lances**. The first 15 seconds or less play in Preview. Use **Enviar ao programa** only when ready to replace the program. Training also creates a preview clip from source A.
+Choose **Importar vídeo…** (⌘I) under **Lances**. The first 15 seconds or less play in Preview. Use **Enviar trecho ao programa** only when ready to replace the program. Training also creates a preview clip from source A.
 
 ## Training with videos
 
-1. Stop capture on Mac. Choose **Fontes e arquivos → Configurar treino em repetição…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
+1. Stop capture on Mac. Choose **Carregar treino…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
 2. Select 30 fps and 3 seconds. Click **Iniciar treino** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
 3. After five seconds, click **Marcar POI**. Select a clip, trim it with **I** and **O**, and try slow motion and the queue.
-4. Click **Parar captura**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
+4. Click **Parar treino**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
 
 Training records to disk and keeps clips labeled **TREINO** in the session catalog. Original files remain unchanged. Clean output and OBS remain available, so check your outputs before playback.
 
