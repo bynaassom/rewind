@@ -52,7 +52,7 @@ extension Console {
    if !d.trainingPaths.isEmpty {
     Text("TREINO · vídeos em repetição contínua, sem áudio").font(.headline)
     ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
-    Text("Clique em Gravar para iniciar. A prévia aparece em Monitores.")
+    Text("Iniciar treino grava em repetição. Veja todas as fontes em Monitores.")
     Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live || d.busy)
    }
    HStack{Text("Entradas de vídeo").font(.headline);Spacer()
@@ -249,18 +249,21 @@ extension Desk {
   let panel=NSOpenPanel()
   panel.allowsMultipleSelection=true;panel.canChooseDirectories=false
   panel.allowedFileTypes=["mov","mp4","m4v","mkv","mxf","ts"]
-  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. Depois clique em Gravar. Repetição contínua, sem áudio."
+  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. A prévia cria um lance de até 15 s da câmera A. Iniciar treino grava os vídeos inteiros em repetição, sem áudio."
   guard panel.runModal() == .OK else{return}
   guard !live && !busy else{return}
   let urls=panel.urls
   guard (1...4).contains(urls.count),urls.allSatisfy({$0.isFileURL && ["mov","mp4","m4v","mkv","mxf","ts"].contains($0.pathExtension.lowercased()) && FileManager.default.isReadableFile(atPath:$0.path)}) else {
    note="Escolha de 1 a 4 vídeos locais legíveis MOV, MP4, M4V, MKV, MXF ou TS";return
   }
+  openVideo(urls[0],training:urls)
+ }
+ func configureTraining(_ urls:[URL]){
   trainingPaths=urls.map{$0.path}
   device = -6;second=urls.count>1 ? -6 : -2
   extra=[urls.count>2 ? -6 : -2,urls.count>3 ? -6 : -2]
   route="Câmera";pgmInput=false
   watched=[];fileLabels=[];lastBytes=[]
-  note="TREINO · clique em Gravar · repetição contínua sem áudio · confira Monitores"
+
  }
 }

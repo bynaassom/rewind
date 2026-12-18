@@ -40,7 +40,7 @@ On Mac select **Montagem → 60 fps → Rust GPU · beta** to enable interpolati
 
 Rust file export probes H.264 encoders before starting. It tries VideoToolbox on Mac and NVENC, Quick Sync and AMF on Windows depending on the FFmpeg build and installed drivers. It falls back to CPU encoding with libx264. The completion message identifies the encoder. This change applies only to Rust file export. Capture and OBS output keep their own encoding paths.
 
-On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Importar → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
+On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Fontes e arquivos → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
 
 ![REWIND console with clips on the left, Preview in the center, Program on the right, and the sequence along the bottom](docs/console.png)
 
@@ -86,9 +86,11 @@ The script signs the app locally and verifies the signature. Before rebuilding, 
 
 ## Your first replay without cameras
 
+**Local video** · Click **Importar vídeo…** (⌘I) to preview up to 15 seconds. **Enviar ao programa** sends the selection to Program.
+
 The interface is in Portuguese. The guides keep the labels you’ll see on screen.
 
-On Mac, choose **Importar → Treinar com vídeos…** to rehearse with one to four files, then skip to step 2. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
+On Mac, choose **Fontes e arquivos → Configurar treino em repetição…** to rehearse with one to four files, then check preview A and click **Iniciar treino**. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
 
 1. Open **Entradas** (Inputs). Select **Simulação** (Simulation) for A and B. Leave C and D off and confirm.
 2. Choose 30 fps and a 3-second interval. Click **Gravar** (Record) and wait at least five seconds.

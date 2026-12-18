@@ -97,10 +97,14 @@ Build with SRT support and choose **Rede · SRT listener**. Start recording and 
 
 Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS over unicast UDP to the Mac’s IPv4 address and the channel port. Assign distinct ports from 1024 through 65535, excluding 19736. For example, use 15100 through 15103. Send a keyframe every second. Choose 30 or 60 fps for recording. REWIND reads only the first video stream and replaces network audio with silence.
 
+## Preview a file
+
+Choose **Importar vídeo…** (⌘I) under **Lances**. The first 15 seconds or less play in Preview. Use **Enviar ao programa** only when ready to replace the program. Training also creates a preview clip from source A.
+
 ## Training with videos
 
-1. Stop capture on Mac. Choose **Importar → Treinar com vídeos…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
-2. Select 30 fps and 3 seconds. Click **Gravar** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
+1. Stop capture on Mac. Choose **Fontes e arquivos → Configurar treino em repetição…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
+2. Select 30 fps and 3 seconds. Click **Iniciar treino** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
 3. After five seconds, click **Marcar POI**. Select a clip, trim it with **I** and **O**, and try slow motion and the queue.
 4. Click **Parar captura**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
 
@@ -108,7 +112,7 @@ Training records to disk and keeps clips labeled **TREINO** in the session catal
 
 ## Import from disk or a network share
 
-Stop capture. Choose 3, 5, 10, or 15 seconds in the POI control. Under **Importar → ISO / rede**, select up to four distinct files on local storage or a share mounted in Finder. FFmpeg can attempt MOV, MP4, MXF, MKV, M4V, and TS files.
+Stop capture. Choose 3, 5, 10, or 15 seconds in the POI control. Under **Fontes e arquivos → ISO / rede**, select up to four distinct files on local storage or a share mounted in Finder. FFmpeg can attempt MOV, MP4, MXF, MKV, M4V, and TS files.
 
 Each clip ends at the last time reported by that file’s duration check. REWIND creates a local 720p60 copy and preserves the originals. Select the files again to repeat. One error blocks the entire batch.
 
@@ -116,7 +120,7 @@ Growing files must expose a duration and allow seeking. The local test used frag
 
 ### Monitor growing recordings
 
-With capture stopped, choose **Importar → Acompanhar gravações** (Monitor recordings) and select up to four videos. The **ISO** menu reports file size and whether each file is growing, stable, or unavailable. REWIND polls every two seconds. A growing file may still be undecodable.
+With capture stopped, choose **Fontes e arquivos → Acompanhar gravações** (Monitor recordings) and select up to four videos. The **ISO** menu reports file size and whether each file is growing, stable, or unavailable. REWIND polls every two seconds. A growing file may still be undecodable.
 
 **POI ISO** reads the selected interval from the current end of each file. Monitoring continues until you turn it off in the menu or quit. Turn it off before starting direct capture.
 

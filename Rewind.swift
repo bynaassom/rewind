@@ -81,6 +81,8 @@ final class Desk:ObservableObject {
  @Published var crop=Crop(); @Published var showCrop=false; @Published var quality=1; var blend:Bool {quality != 0}; @Published var exporting=false
  @Published var watched=[String](); @Published var fileLabels=[String]()
  var lastBytes=[Int64](),readingFiles=false,fileTicks=0
+ @Published var openingVideo=false
+ @Published var importError:String?
  @Published var trainingPaths=[String]()
  @Published var ndi=[String]()
  @Published var ndiNames=Array(repeating:"",count:4)
@@ -173,11 +175,18 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
- func send(_ op:String,_ args:[String:Any]=[:],_ ok:String=""){
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[]){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
+  if op=="import" {still();openingVideo=true;importError=nil;note="Preparando os primeiros 15 segundos…"}
   var body=args;body["op"]=op
   Delegate.engine.request(body){[self] r in
    if op=="status" {query=false} else {busy=false;note=ok}
+   if op=="import" {
+    openingVideo=false
+    if let problem=r.error ?? (r.clips?.contains(where:{$0.id==r.id}) == true ? nil:"O lance não apareceu na biblioteca.") {
+     importError=problem;note="Falha ao abrir · lance anterior preservado";return
+    }
+   }
    if let error=r.error {note=error;return}
    if let sources=r.ndi {ndi=sources;note=sources.isEmpty ? "Sem fontes NDI · confira a rede": "NDI · escolha a fonte e o formato"}
    if let devices=r.devices {inputs=devices;device = -1;selectInput(1,-2);pgmInput=false}
@@ -196,7 +205,14 @@ final class Desk:ObservableObject {
    if let warning=r.warning,!warning.isEmpty {note=warning}
    if let list=r.clips {
     clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
-    if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {choose(clip)}
+    if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
+     choose(clip)
+     if op=="import" {
+      if !training.isEmpty {configureTraining(training)}
+      browsing=false
+      playPreview(1)
+     }
+    }
    }
    if op=="export",let url=r.url {NSWorkspace.shared.activateFileViewerSelecting([media.appendingPathComponent((url as NSString).lastPathComponent)])}
   }
@@ -323,8 +339,14 @@ final class Desk:ObservableObject {
  }
  func load(){
   let p=NSOpenPanel();p.allowedContentTypes=[.movie,.mpeg4Movie,.quickTimeMovie]
-  p.message="Importar até 15 segundos do início do vídeo"
-  if p.runModal() == .OK,let url=p.url {send("import",["path":url.path,"fight":fight,"round":round],"Lance importado")}
+  p.prompt="Abrir na prévia"
+  p.message="Cria um lance com até 15 segundos do início. A saída de programa permanece como está."
+  if p.runModal() == .OK,let url=p.url {openVideo(url)}
+ }
+ func openVideo(_ url:URL,training:[URL]=[]){
+  guard !busy else{return}
+  let message=training.isEmpty ? "Vídeo na prévia · ⌘ Return envia ao programa" : "Prévia da câmera A · Iniciar treino grava os vídeos completos em repetição"
+  send("import",["path":url.path,"fight":fight,"round":round],message,training:training)
  }
 }
 extension View {
@@ -342,9 +364,9 @@ struct Console:View {
      .disabled(d.busy || (!d.live && d.watched.isEmpty))
    }
    Divider().frame(height:18)
-   Text(d.selected?.name ?? "Sem lance selecionado").lineLimit(1).foregroundStyle(.secondary)
+   Text(d.selected?.name ?? "Sem lance selecionado").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
    Spacer()
-   Button("▶  Exibir prévia no programa"){d.takePreview()}
+   Button("Enviar ao programa"){d.takePreview()}
     .keyboardShortcut(.return,modifiers:.command)
     .disabled(d.selected==nil || d.playing || d.busy || d.outputStarting)
     .help("⌘ Return · reproduz o trecho I/O sem alterar a montagem. Substitui o programa pausado.")
@@ -361,11 +383,11 @@ struct Console:View {
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
    Text(String(format:"%.1f GB livres",d.free)).monospacedDigit()
    Toggle("Shuttle",isOn:$d.shuttle).toggleStyle(.switch).controlSize(.small)
-   Menu(!d.trainingPaths.isEmpty ? "TREINO · "+String(d.trainingPaths.count):d.watched.isEmpty ? "Importar":"ISO · "+String(d.watched.count)){
-    Button("Treinar com vídeos…"){d.trainVideos()}.disabled(d.live)
+   Menu(!d.trainingPaths.isEmpty ? "TREINO · "+String(d.trainingPaths.count):d.watched.isEmpty ? "Fontes e arquivos":"ISO · "+String(d.watched.count)){
+    Button("Configurar treino em repetição…"){d.trainVideos()}.disabled(d.live)
     if !d.trainingPaths.isEmpty {
      ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
-     Text("Gravar inicia repetição contínua · sem áudio")
+     Text("Iniciar treino grava em repetição · sem áudio")
      Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live)
     }
     Divider()
@@ -378,7 +400,7 @@ struct Console:View {
     Button("Extrair tomada · 5 s por câmera…"){d.rustReplay(take:true)}.disabled(d.live || d.exporting)
     Button("Interpolar na GPU · 5 s a 50%…"){d.rustReplay(gpu:true)}.disabled(d.live || d.exporting || d.busy)
     Button("Exportar replay · 5 s a 50%…"){d.rustReplay()}.disabled(d.live || d.exporting)
-    Button("Início de vídeo · 15 s"){d.load()}.keyboardShortcut("i")
+    Button("Importar na prévia · até 15 s…"){d.load()}
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
    Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
@@ -397,7 +419,7 @@ struct Console:View {
    Picker("",selection:$d.fight){Text("Luta 1").tag(1);Text("Luta 2").tag(2)}.frame(width:94).disabled(d.live)
    Picker("",selection:$d.round){ForEach(1...3,id:\.self){i in Text("R"+String(i)).tag(i)}}.pickerStyle(.segmented).frame(width:130)
     .onChange(of:d.round){v in if d.live {d.send("round",["key":d.current,"round":v],"Round atualizado")}}
-   Button(d.live ? "Parar captura":"Gravar"){
+   Button(d.live ? "Parar captura":d.trainingPaths.isEmpty ? "Gravar":"Iniciar treino"){
     if d.live {d.send("stop",[:],"Captura parada")}
     else {
      var args:[String:Any]=["fight":d.fight,"round":d.round,"fps":d.fps,"device":d.sourceID(0)]
@@ -431,13 +453,17 @@ struct Console:View {
  var library:some View{
   VStack(alignment:.leading,spacing:12){
    Text("LANCES    /    \(d.clips.count)").labelStyleRW()
-   if d.clips.isEmpty {Text("Importe um vídeo ou grave e marque um POI.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
+   Button {d.load()} label:{
+    Label("Importar vídeo…",systemImage:"film").frame(maxWidth:.infinity)
+   }.buttonStyle(.borderedProminent).disabled(d.busy).keyboardShortcut("i")
+   Text("Prévia dos primeiros 15 s").font(.caption).foregroundStyle(.secondary)
+   if d.clips.isEmpty {Text("Ou grave e marque um lance.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
    ScrollView{
     LazyVStack(spacing:5){
      ForEach(d.clips.reversed()){c in
       Button{d.choose(c)}label:{
        VStack(alignment:.leading,spacing:5){
-        Text(c.name).bold().lineLimit(1)
+        Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
         Text("L\(c.fight)   R\(c.round)    ·    \(c.frames) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
        }.frame(maxWidth:.infinity,alignment:.leading).padding(10).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:7))
       }.buttonStyle(.plain)
@@ -449,12 +475,19 @@ struct Console:View {
  var preview:some View{
   VStack(spacing:9){
    HStack{Text("PRÉVIA").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
-    Button("▶︎ / Ⅱ"){
+    Button("▶︎ / Ⅱ  Prévia"){
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
     }
     Spacer();Text("Q \(d.frame)  /  \(d.selected?.frames ?? 0)").monospacedDigit()}
    Color.black.overlay{Monitor(player:d.preview).aspectRatio(16/9,contentMode:.fit).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
+    .overlay {
+     if d.openingVideo {
+      ZStack {Color.black.opacity(0.85);ProgressView("Preparando vídeo…").controlSize(.small)}
+     } else if d.selected == nil {
+      Text("Importe um vídeo para começar").foregroundStyle(.secondary)
+     }
+    }
    Slider(value:Binding(get:{Double(d.frame)},set:{d.seek(Int($0))}),in:0...Double(max(1,(d.selected?.frames ?? 1)-1)),step:1)
    HStack{
     Button("◀"){d.still();d.seek(d.frame-1)}.keyboardShortcut(.leftArrow,modifiers:[])
@@ -527,13 +560,16 @@ struct Console:View {
   VStack(spacing:7){
    top;capture
    if d.browsing {history}else{instant}
-   HStack(spacing:10){library;preview;program}
+   HStack(spacing:10){library;preview.disabled(d.openingVideo || d.selected==nil);program}
    timeline
    queue
    HStack{Text(d.note).lineLimit(1);Spacer();if d.live {ForEach(Array(d.health.enumerated()),id:\.offset){i,h in
      Text(["A","B","C","D"][i]+" "+h.label).font(.caption.monospacedDigit()).foregroundStyle(h.alarm ? Color.orange : Color.green)
     }}else{Text("\(d.shuttle ? "M":"P")   POI      /      ← →   QUADRO      /      ESPAÇO   PROGRAMA").labelStyleRW()}}.foregroundStyle(.secondary)
   }.padding(16).frame(minWidth:1190,minHeight:720).background(Color(white:0.055)).preferredColorScheme(.dark).tint(violet)
+   .alert("Não foi possível abrir o vídeo",isPresented:Binding(get:{d.importError != nil},set:{if !$0 {d.importError=nil}})){
+    Button("OK"){d.importError=nil}
+   } message:{Text(d.importError ?? "")}
  }
 }
 @main struct Rewind:App {

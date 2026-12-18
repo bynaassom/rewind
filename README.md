@@ -40,7 +40,7 @@ No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a inter
 
 Na exportação de arquivo pelo Rust, o REWIND testa o codificador H.264 antes de iniciar. No Mac usa VideoToolbox. No Windows tenta NVENC, Quick Sync e AMF, conforme o FFmpeg e os drivers disponíveis. Se nenhum funcionar, tenta libx264 na CPU. O aviso final identifica o codificador utilizado. A aceleração de codificação desta opção não muda a captura ou a saída OBS.
 
-No Windows, coloque um `ffmpeg.exe` recente com libx264 e suporte a `scale=reset_sar=1` ao lado do executável. Abra **RWND.exe → Sim → Amostra.mp4 → Sim**. No Mac, pare a captura e escolha **Importar → Interpolar na GPU · 5 s a 50%…**. Na linha de comando, use `rwnd --gpu video.mp4`. A mensagem final identifica a GPU e a interface usada. Se falhar, escolha a exportação sem interpolação.
+No Windows, coloque um `ffmpeg.exe` recente com libx264 e suporte a `scale=reset_sar=1` ao lado do executável. Abra **RWND.exe → Sim → Amostra.mp4 → Sim**. No Mac, pare a captura e escolha **Fontes e arquivos → Interpolar na GPU · 5 s a 50%…**. Na linha de comando, use `rwnd --gpu video.mp4`. A mensagem final identifica a GPU e a interface usada. Se falhar, escolha a exportação sem interpolação.
 
 ![Console do REWIND com lances à esquerda, prévia ao centro, programa à direita e montagem na faixa inferior](docs/console.png)
 
@@ -86,7 +86,9 @@ O script gera e verifica uma assinatura local. Para recompilar, feche e mova o a
 
 ## Primeiro replay sem câmera
 
-Para usar suas próprias imagens no Mac, escolha **Importar → Treinar com vídeos…** e selecione de um a quatro arquivos. Pule para o passo 2. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
+**Vídeo local** · Clique em **Importar vídeo…** (⌘I) para ver até 15 segundos na prévia. **Enviar ao programa** reproduz o trecho na saída.
+
+Para usar suas próprias imagens no Mac, escolha **Fontes e arquivos → Configurar treino em repetição…** e selecione de um a quatro arquivos. Confira a prévia A e clique em **Iniciar treino**. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
 
 1. Em **Entradas**, selecione **Simulação** para A e B. Deixe C e D desligadas e confirme.
 2. Selecione 30 fps, um intervalo de 3 segundos e clique em **Gravar**. Aguarde pelo menos cinco segundos.
