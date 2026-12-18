@@ -41,11 +41,11 @@ private final class ProgramEncoder {
   let done=DispatchSemaphore(value:0)
   var sample:CMSampleBuffer?
  }
- func encode(_ image:CVPixelBuffer?)throws->Data {
+ func encode(_ image:CVPixelBuffer?,key:Bool=false)throws->Data {
   let result=Result(),failure=CocoaError(.fileWriteUnknown)
   let status=VTCompressionSessionEncodeFrame(session,imageBuffer:image ?? black,
    presentationTimeStamp:CMTime(value:index,timescale:fps),duration:CMTime(value:1,timescale:fps),
-   frameProperties:nil,infoFlagsOut:nil){status,_,sample in
+   frameProperties:key ? [kVTEncodeFrameOptionKey_ForceKeyFrame:true] as CFDictionary:nil,infoFlagsOut:nil){status,_,sample in
     if status==0 {result.sample=sample}
     result.done.signal()
   }
@@ -141,7 +141,7 @@ final class LocalFeed {
  private let sampling=NSLock()
  private var refreshPending=false
  private var preparedAt:TimeInterval=0
- // Only accessed under sampling. At most four future slots plus up to twelve overdue during writer stalls.
+ // Only accessed under sampling. At most four future slots plus up to sixteen overdue during writer stalls.
  private var reserve:[(slot:Int,time:CMTime,buffer:CVPixelBuffer,stamp:Double)]=[]
  private var maxAge:TimeInterval=0
  private(set) var peakAgeMS=0
@@ -157,6 +157,9 @@ final class LocalFeed {
  var skipped:Int {lateIntervals+queueFull}
  private let lock=NSLock()
  private var latest:CVPixelBuffer?
+ // Lock protects cut requests and generation.
+ private var cutPending=false,cutToBlack=false
+ private var generation=0
  private var resetFrame=false
  private var discarded=0
  private var completed=0
@@ -303,6 +306,7 @@ final class LocalFeed {
   let buffered = route == .obs && nativeActive && fps==60
   let requested=Int(ProcessInfo.processInfo.environment["RW_PLAYOUT_FRAMES"] ?? "0") ?? 0
   let depth=buffered ? min(16,max(0,requested)):0
+  playoutDepth=depth
   var recoveryStart:Int?
   var sentSlot=0
   var slot=0
@@ -311,13 +315,13 @@ final class LocalFeed {
    let ticks=max(1,Int(source.data))
    slot+=ticks
    if buffered {
-    // A stalled writer leaves sampling active. Retain up to 200 ms of
+    // A stalled writer leaves sampling active. Retain up to 267 ms of
     // overdue slots only until the backlog drains. Timer stalls alone
     // cannot recover beyond the four samples collected in advance.
     // Fall back to the normal bound after half a second even if the
     // writer stays busy. Rearm only once the sender catches up.
     let recovering=recoveryStart.map {slot-$0<=self.fps/2} ?? false
-    let oldest=slot-1-(recovering ? 12:4)
+    let oldest=slot-1-(recovering ? max(12,depth):4)
     self.lock.lock()
     if sentSlot<oldest {
      self.expired+=oldest-sentSlot
@@ -328,7 +332,7 @@ final class LocalFeed {
     for index in 0..<count {
      self.selectSample(slot:sentSlot+1,origin:origin,interval:interval)
      let due=depth==0 ? nil:origin+Double(sentSlot+1+depth)*interval
-     if !self.sendFrame(missed:index==0 ? ticks-1:0,due:due) {
+     if !self.sendFrame(missed:index==0 ? ticks-1:0,due:due,depth:depth) {
       if recoveryStart==nil {recoveryStart=slot}
       break
      }
@@ -349,6 +353,24 @@ final class LocalFeed {
   clock=source
   source.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(250))
   source.resume()
+ }
+ private(set) var playoutDepth=0
+ // Main queue only. Bind the new tap while paused and allow the worker
+ // to prime the opening picture before advancing the media clock.
+ func cue(_ player:AVPlayer,item:AVPlayerItem,ready:@escaping ()->Void){
+  player.pause()
+  player.replaceCurrentItem(with:item)
+  tick(player)
+  let deadline=CACurrentMediaTime()+0.75
+  func check(){
+   guard player.currentItem === item else{return}
+   lock.lock()
+   let primed = !cutPending && pending==0
+   lock.unlock()
+   if primed || stopped || CACurrentMediaTime()>=deadline {ready();return}
+   DispatchQueue.main.asyncAfter(deadline:.now()+0.005){check()}
+  }
+  check()
  }
  private func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
@@ -371,7 +393,11 @@ final class LocalFeed {
   if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
    sampling.lock();defer {sampling.unlock()}
    if let tap {attached?.remove(tap)}
-   lock.lock();latest=nil;resetFrame=true;lock.unlock()
+   lock.lock()
+   latest=nil;resetFrame=true
+   cutPending=clock != nil
+   cutToBlack=player.currentItem==nil
+   lock.unlock()
    reserve.removeAll();tap=nil;attached=player.currentItem
    if let attached {
     let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA])
@@ -387,9 +413,17 @@ final class LocalFeed {
    let expected=tap.itemTime(forHostTime:origin+Double(sample.slot)*interval)
    // A seek, pause or speed change can invalidate predictions.
    if !expected.isNumeric || abs(expected.seconds-sample.time.seconds)>0.001 {
-    reserve.removeAll()
-    lock.lock();latest=nil;lock.unlock()
-    return
+    // At natural end the player clock clamps to duration. A predicted
+    // sample inside the final output interval is still valid there.
+    let duration=attached?.duration.seconds ?? .nan
+    let finalSample=expected.isNumeric && duration.isFinite &&
+     abs(expected.seconds-duration)<0.001 && sample.time.seconds<duration &&
+     sample.time.seconds>=duration-interval
+    if !finalSample {
+     reserve.removeAll()
+     lock.lock();latest=nil;lock.unlock()
+     return
+    }
    }
   }
   reserve.removeFirst(index+1)
@@ -424,7 +458,7 @@ final class LocalFeed {
   latest=buffer;preparedAt=now
   lock.unlock()
  }
- @discardableResult private func sendFrame(missed:Int,due:Double?=nil)->Bool{
+ @discardableResult private func sendFrame(missed:Int,due:Double?=nil,depth:Int=0)->Bool{
   lock.lock()
   guard !closing else {lock.unlock();return false}
   late+=missed
@@ -446,9 +480,12 @@ final class LocalFeed {
    stable+=1
    if stable>=fps*2 {limit=max(2,limit-1);stable=0}
   } else {stable=0}
-  let buffer=latest,clear=resetFrame
+  // Hold the last picture until the new item actually has a sample.
+  let cut=depth>0 && cutPending && (cutToBlack || latest != nil)
+  let buffer=latest,clear=resetFrame && (depth==0 || !cutPending || cut)
+  if cut {cutPending=false}
   let stamp=preparedAt
-  latest=nil;resetFrame=false
+  latest=nil;if clear {resetFrame=false}
   worker.async { [self] in
    defer {lock.lock();pending-=1;lock.unlock()}
    if clear {last=nil}
@@ -456,31 +493,48 @@ final class LocalFeed {
    do {
     guard let writer else {throw CocoaError(.fileWriteUnknown)}
     if let native {
-     let packet=try native.encode(last)
      if let due {
-      guard space.wait(timeout:.now()+0.5) == .success else{throw CocoaError(.fileWriteUnknown)}
-      let sampled=buffer == nil ? nil:stamp
-      lock.lock()
-      queuedPackets+=1
-      peakPackets=max(peakPackets,queuedPackets)
-      lock.unlock()
-      delivery.async { [self] in
-       defer {
-        lock.lock();queuedPackets-=1;lock.unlock()
-        space.signal()
-       }
-       let delay=due-CACurrentMediaTime()
-       if delay>0 {Thread.sleep(forTimeInterval:delay)}
-       do {
-        try writer.write(contentsOf:packet)
-        recordWrite(sampled)
-       } catch {
-        lock.lock();failedPackets+=1;lock.unlock()
-        writeFailed(error)
+      // Prime the new H.264 chain with the opening still only.
+      let extra=cut ? depth:0
+      for index in 0...extra {
+       let restart=cut && index==0
+       let packet=try native.encode(last,key:restart)
+       let deadline=due-Double(extra-index)/Double(fps)
+       guard space.wait(timeout:.now()+0.5) == .success else{throw CocoaError(.fileWriteUnknown)}
+       let sampled=buffer == nil ? nil:stamp
+       lock.lock()
+       if restart {generation &+= 1}
+       let token=generation
+       queuedPackets+=1
+       peakPackets=max(peakPackets,queuedPackets)
+       lock.unlock()
+       delivery.async { [self] in
+        defer {
+         lock.lock();queuedPackets-=1;lock.unlock()
+         space.signal()
+        }
+        lock.lock()
+        let stale=token != generation
+        lock.unlock()
+        if stale {return}
+        let delay=deadline-CACurrentMediaTime()
+        if delay>0 {Thread.sleep(forTimeInterval:delay)}
+        lock.lock()
+        let valid=token==generation
+        lock.unlock()
+        guard valid else{return}
+        do {
+         try writer.write(contentsOf:packet)
+         recordWrite(sampled)
+        } catch {
+         lock.lock();failedPackets+=1;lock.unlock()
+         writeFailed(error)
+        }
        }
       }
       return
      }
+     let packet=try native.encode(last)
      try writer.write(contentsOf:packet)
     } else {
      let sent=try last.map {try writeFrame($0,to:writer)} ?? false

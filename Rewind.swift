@@ -272,8 +272,15 @@ final class Desk:ObservableObject {
    let level=feed?.critical==true ? 0:feed?.overloaded==true ? min(quality,1):quality
    let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD,dipFrames:dipFrames)
    if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
-   let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times;program.replaceCurrentItem(with:item)
-   programRate=1;remaining=Int(ceil(comp.duration.seconds));resume()
+   let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times
+   programRate=1;remaining=Int(ceil(comp.duration.seconds))
+   if let feed,feed.playoutDepth>0 {
+    playing=true;pgm="Preparando"
+    feed.cue(program,item:item){[weak self] in
+     guard let self,self.playing,self.pgm=="Preparando" else{return}
+     self.resume()
+    }
+   } else {program.replaceCurrentItem(with:item);resume()}
   }catch{note="Não foi possível abrir um dos lances"}
  }
  func resume(){playing=true;pgm="Em reprodução";if programRate==1 {program.play()}else{program.rate=Float(programRate)}}
@@ -467,7 +474,7 @@ struct Console:View {
     Picker("Ritmo",selection:$d.programRate){
      Text("¼×").tag(0.25);Text("½×").tag(0.5);Text("1×").tag(1.0)
     }.labelsHidden().pickerStyle(.segmented).frame(width:126).disabled(d.points.isEmpty)
-     .onChange(of:d.programRate){v in if d.playing {d.program.rate=Float(v)}}
+     .onChange(of:d.programRate){v in if d.playing && d.pgm != "Preparando" {d.program.rate=Float(v)}}
      .help("Multiplica a velocidade do programa sem áudio. Não altera a exportação.");Spacer();Text(d.pgm).lineLimit(1);Text(stamp(d.remaining)).monospacedDigit()}
    Monitor(player:d.program).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).clipped()
    HStack{

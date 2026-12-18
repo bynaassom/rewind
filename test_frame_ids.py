@@ -29,17 +29,24 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.S
     (root/'Feed.swift').write_text(feed_source)
     (root/'main.swift').write_text("""
 import AVFoundation
-let player=AVPlayer(url:URL(fileURLWithPath:CommandLine.arguments[1]))
+let player=ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" ? AVPlayer():AVPlayer(url:URL(fileURLWithPath:CommandLine.arguments[1]))
 let feed=LocalFeed(fullHD:true)
 try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
 RunLoop.main.run(until:Date().addingTimeInterval(1))
 precondition(!feed.starting && feed.nativeActive)
+if ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="1" {
+ player.replaceCurrentItem(with:AVPlayerItem(url:URL(fileURLWithPath:CommandLine.arguments[1])))
+ RunLoop.main.run(until:Date().addingTimeInterval(0.55))
+ precondition(feed.deliveryStats.pending>=12)
+}
 let baseline=feed.skipped, initialFull=feed.queueFull, initialLate=feed.lateIntervals
 // Block only the test writer. The pacing timer and receiver keep running.
 let stall=Int(ProcessInfo.processInfo.environment["RW_QUEUE_STALL_MS"] ?? "0") ?? -1
 precondition([0,115,250].contains(stall))
 var injected=false
-player.play()
+if ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" {
+ feed.cue(player,item:AVPlayerItem(url:URL(fileURLWithPath:CommandLine.arguments[1]))){player.play()}
+} else {player.play()}
 let deadline=Date().addingTimeInterval(7)
 while player.currentTime().seconds<3.99 && Date()<deadline {
  RunLoop.main.run(until:Date().addingTimeInterval(0.01))

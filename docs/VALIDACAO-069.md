@@ -230,3 +230,49 @@ entre IDs de 46,3 e 258,8 ms e p95 de 311,9 e 188,5 ms, respectivamente.
 Os oito cenários de falha passaram. A drenagem não cancela conteúdo já
 codificado em uma troca de lance. A latência continua sendo medida sem
 limiar de aprovação. O indicador visual não foi verificado na interface.
+
+### Corte de item com reserva de 16 quadros
+
+Mac, H.264 nativo, UDP local, 1080p60. Em `python3 test_playout_cut.py`,
+três substituições de item pausado e retirada do item. Com
+`RW_LIVE_CUT=1`, reprodução ativa. Vídeos sintéticos de um segundo.
+Tempo do pedido até o primeiro pacote da nova cor, identificado após
+decodificação, sem medir a tela do OBS. Referência 48bcbcb com o mesmo
+estímulo, sem exigir quadro-chave para medir a versão antiga.
+
+| Cenário | Antes (ms) | Depois (ms) | Preto final antes/depois (ms) |
+| --- | --- | --- | --- |
+| Pausado | 351,2 / 348,2 / 346,5 | 85,6 / 83,0 / 83,4 | 326,7 / 64,6 |
+| Tocando | 425,8 / 339,8 / 371,8 | 102,6 / 93,3 / 86,1 | 333,2 / 65,0 |
+
+Antes, preto a cada troca. Depois, transições diretas com quadros-chave,
+15 ou 16 pacotes antes de cada comando. Maior intervalo entre pacotes
+25,7 ms em pausa e 43,4 ms tocando. Limite experimental local de 150 ms
+para intervalo entre pacotes e primeira imagem em ambos os casos.
+
+O primeiro protótipo perdeu a reserva ao tocar. Outro chegou a segurar
+o segundo quadro por 16 ciclos. Agora o console vincula o item pausado
+e aguarda a preparação antes de tocar (limite de 750 ms). A saída mantém
+a imagem inicial durante a pré-reprodução (~267 ms), sem antecipar o
+movimento pelo mesmo valor do corte. A nova cadeia H.264 começa com
+quadro-chave. Pacotes antigos na fila são invalidados quando a imagem
+nova fica disponível. Bytes já enviados não podem ser cancelados.
+
+Com bloqueio de 250 ms após troca, uma rodada intermediária perdeu o ID 97
+por expiração e outra perdeu o 240. A recuperação considera a profundidade
+até 16 posições e preserva a previsão do último intervalo quando o relógio
+para no fim. Duas rodadas após preparação, trocando do mesmo vídeo pausado
+para novo item, receberam 240/240 cada, sem preto ou repetição interna.
+Picos entre IDs de 76,7 e 31,7 ms, p95 estimado de 317,7 e 319,4 ms do
+relógio de mídia ao pacote. A segunda teve sete eventos de partida.
+Sem expiração, 13 filas cheias em cada e drenagem completa.
+
+Não cobre busca no mesmo item, falha de abertura, corte durante bloqueio,
+composições reais, NDI, SRT ou Windows. Reserva segue opcional.
+
+Controle final com origem preta para impedir que o item anterior forneça
+o ID 1 (`RW_REPLACE_TEST=live RW_PLAYOUT_FRAMES=16 RW_QUEUE_STALL_MS=250 python3 test_frame_ids.py`):
+240/240, sem repetição interna ou preto, 13 filas cheias, zero atrasos
+e expirações, 24,4 ms de intervalo máximo entre IDs e p95 de 308,1 ms.
+Nova rodada tocando com cores distintas 89,7 / 86,9 / 79,7 ms e preto
+em 63,3 ms. Oito cenários de test_output_failure.py passaram.
