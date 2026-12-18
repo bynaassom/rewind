@@ -18,6 +18,10 @@ function Launch([string]$exe, [string[]]$arguments) {
  foreach ($arg in $arguments) { if ($arg.Contains('"') -or $arg.EndsWith('\')) { throw 'Argumento inválido.' } }
  $info = New-Object System.Diagnostics.ProcessStartInfo
  $info.FileName = $path
+ if ($exe -eq 'Test-Hardware.ps1') {
+  $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+  $arguments = @('-NoProfile','-File',$path)
+ }
  $info.WorkingDirectory = $PSScriptRoot
  $info.UseShellExecute = $false
  $info.Arguments = (($arguments | ForEach-Object { '"' + $_ + '"' }) -join ' ')
@@ -26,7 +30,7 @@ function Launch([string]$exe, [string[]]$arguments) {
 }
 function Action([scriptblock]$block) { try { & $block } catch { $status.Text = $_.Exception.Message } }
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'REWIND · Console Windows inicial'
+$form.Text = 'REWIND · Windows · 0.5.0-rc1'
 $form.Size = New-Object System.Drawing.Size(1000,720)
 $form.MinimumSize = New-Object System.Drawing.Size(760,520)
 $bar = New-Object System.Windows.Forms.FlowLayoutPanel
@@ -154,6 +158,7 @@ Button 'Marcar 5 s · GPU 30 fps' { Action {
  if ($ms -lt 5000) {throw 'Avance até pelo menos 5 segundos.'}
  Launch 'RWND.exe' @('--gpu-at',$script:inputFile,$ms.ToString())
 } }
+Button 'Estabilidade GPU · 10 ciclos' { Action { Launch 'Test-Hardware.ps1' @() } }
 Button 'Diagnóstico GPU' { Action { Launch 'GPU-Check.exe' @() } }
 Button 'Captura de bancada…' { Action { Launch 'RWND.exe' @() } }
 $timer=New-Object System.Windows.Forms.Timer

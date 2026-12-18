@@ -21,3 +21,12 @@ Respeite a política de execução da máquina. Nenhum componente é instalado.
 Segurança: executáveis adjacentes, argumentos em ProcessStartInfo sem shell, sem Invoke-Expression, sem concatenação de comandos. Caminhos com aspas ou barra final recusados. Não há downloads nem instalação.
 
 Validação neste Mac: contratos conferidos no código Rust (main.rs, lib.rs e motion.rs); análise estática de sintaxe com Tree-sitter. Não há PowerShell/WinForms no ambiente: COM, codecs e execução Windows ainda precisam ser testados em Windows. Não foi aberta GUI nem usada mídia real.
+
+## 0.5.0-rc1: teste Windows acionável
+
+Botão **Estabilidade GPU · 10 ciclos**, ou `powershell.exe -NoProfile -File .\Test-Hardware.ps1 -Iterations 10`.
+Cada ciclo executa GPU-Check real: valida pixels sintéticos em 720p/1080p e mede 120 quadros por resolução. Falha ou timeout interrompe a sequência com código 1. O timeout encerra somente o processo de teste criado pelo script. Relatórios exclusivos ficam em `%LOCALAPPDATA%\REWIND\Diagnostics` com adaptadores/drivers, stdout, stderr e resultados por ciclo. Erros de inventário também interrompem o teste.
+
+Confirme nos logs que o adaptador é a GPU física esperada: execução em software/CPU não comprova hardware. Compare p95 com o orçamento exibido de 16,67 ms. Dez ciclos bem-sucedidos são evidência limitada de estabilidade sintética, não homologação de captura, encoder, áudio ou operação ao vivo. Teste os fluxos reais separadamente em bancada no Windows.
+
+Para pacote completo, forneça uma pasta exclusiva de distribuição do motor com RWND.exe, GPU-Check.exe, rwnd.dll e todas as dependências: `powershell.exe -NoProfile -File .\Package.ps1 -EngineDirectory C:\dist\engine`. Cria pasta/ZIP exclusivos e hashes SHA256 sem sobrescrever pacotes anteriores. O ZIP de fontes criado no Mac não contém executáveis e não é operacional sozinho.
