@@ -80,14 +80,25 @@ pub fn sync_cut(
     start: u32,
     end: u32,
 ) -> Result<serde_json::Value, String> {
-    plan_range(path, cameras, Some((start, end)))
+    plan_range(path, cameras, Some(Cut::Local(start, end)))
 }
 
-fn plan_range(
+/// Use absolute frame numbers from the original take.
+pub fn source_cut(
     path: &Path,
     cameras: &str,
-    cut: Option<(u32, u32)>,
+    start: u64,
+    end: u64,
 ) -> Result<serde_json::Value, String> {
+    plan_range(path, cameras, Some(Cut::Source(start, end)))
+}
+
+enum Cut {
+    Local(u32, u32),
+    Source(u64, u64),
+}
+
+fn plan_range(path: &Path, cameras: &str, cut: Option<Cut>) -> Result<serde_json::Value, String> {
     let (catalog, len) = load(path)?;
     let mut seen = HashSet::new();
     let mut offsets = Vec::new();
@@ -120,7 +131,17 @@ fn plan_range(
     if start >= end {
         return Err("Sem quadros em comum".into());
     }
-    if let Some((first, limit)) = cut {
+    if let Some(cut) = cut {
+        let relative = |frame: u64| {
+            frame
+                .checked_sub(catalog.start_frame)
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or("Quadro da tomada fora do replay")
+        };
+        let (first, limit) = match cut {
+            Cut::Local(a, b) => (a, b),
+            Cut::Source(a, b) => (relative(a)?, relative(b)?),
+        };
         if first >= limit || first < start as u32 || limit > end as u32 {
             return Err(format!(
                 "Corte inválido para o intervalo comum [{start}, {end})"

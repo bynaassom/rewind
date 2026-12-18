@@ -91,3 +91,13 @@ rwnd --sync-cut replay.json CD 30 90
 Escolha o início e o fim exclusivo em quadros de A, contando a partir de zero. Com os ajustes acima, o corte de 60 quadros usa [27, 87) em C e [39, 99) em D. A resposta segue o formato de `--sync-window`. O comando rejeita cortes vazios, invertidos ou fora do trecho comum. Apenas calcula os pontos de corte, sem alterar os arquivos.
 
 Choose the start and exclusive end in zero-based frames on A. With the offsets above, this 60-frame cut uses [27, 87) on C and [39, 99) on D. The response follows the `--sync-window` format. Empty, reversed or partially unavailable cuts fail. The command only calculates edit points and leaves all files unchanged.
+
+### Usar marcas da tomada original · Use original take markers
+
+```sh
+rwnd --source-cut replay.json CD 90 150
+```
+
+Se o replay começa no quadro 60 da tomada, o intervalo original [90, 150) equivale a `--sync-cut replay.json CD 30 90`. Use quadros absolutos da referência A, com fim exclusivo. Todo o corte precisa caber no trecho comum. O JSON é o mesmo nos dois comandos.
+
+If the replay starts at take frame 60, the original range [90, 150) is equivalent to `--sync-cut replay.json CD 30 90`. Use absolute reference A frames with an exclusive end. The entire cut must fit the shared window. Both commands return the same JSON.

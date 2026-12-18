@@ -56,7 +56,7 @@ fn main() {
     let Some(input) = input else { return };
     if matches!(
         input.to_str(),
-        Some("--resolve" | "--sync-window" | "--sync-cut")
+        Some("--resolve" | "--sync-window" | "--sync-cut" | "--source-cut")
     ) {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         let [path, value, extra @ ..] = args.as_slice() else {
@@ -74,6 +74,14 @@ fn main() {
         let result = match (input.to_str(), extra) {
             (Some("--resolve"), []) => rwnd::catalog::resolve(path, frame(value.as_ref())),
             (Some("--sync-window"), []) => rwnd::catalog::sync_window(path, value),
+            (Some("--source-cut"), [first, limit]) => {
+                let absolute = |arg: &std::ffi::OsStr| {
+                    arg.to_str()
+                        .and_then(|s| s.parse::<u64>().ok())
+                        .unwrap_or_else(|| std::process::exit(2))
+                };
+                rwnd::catalog::source_cut(path, value, absolute(first), absolute(limit))
+            }
             (Some("--sync-cut"), [first, limit]) => {
                 rwnd::catalog::sync_cut(path, value, frame(first), frame(limit))
             }

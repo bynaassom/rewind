@@ -85,9 +85,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (w["source_start_frame"], w["source_end_frame_exclusive"]) == (63,201)
     assert [(a["camera"], a["start_frame"], a["end_frame_exclusive"])
             for a in w["angles"]] == [("C",0,138), ("D",12,150)]
-    def cut(first, limit, code=0):
+    def cut(first, limit, code=0, option="--sync-cut"):
         manifest = folder / "RWND-R1-7-CD" / "replay.json"
-        job = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--sync-cut",
+        job = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), option,
                       manifest, "CD", str(first), str(limit)], capture_output=True, text=True)
         assert job.returncode == code, job
         if code:
@@ -96,6 +96,11 @@ with tempfile.TemporaryDirectory() as tmp:
         return json.loads(job.stdout)
 
     assert cut(3, 141) == w
+    assert cut(63, 201, option="--source-cut") == w
+    assert cut(90, 150, option="--source-cut") == cut(30, 90)
+    for a, b in [(59, 90), (62, 90), (90, 202), (90, 90), (90, 2**32 + 150)]:
+        cut(a, b, 1, "--source-cut")
+    cut(90, 2**64, 2, "--source-cut")
     for first, limit in [(3, 4), (30, 90), (140, 141)]:
         plan = cut(first, limit)
         assert plan["frame_count"] == limit - first
