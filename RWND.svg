@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+ <title>RWND</title>
+ <rect width="1024" height="1024" rx="210" fill="#101114"/>
+ <g stroke-linejoin="round" stroke-width="34">
+  <path d="M470 164 215 365 470 566Z" stroke="#936BFF" fill="#936BFF"/>
+  <path d="M810 164 555 365 810 566Z" stroke="#C0A6FF" fill="#C0A6FF"/>
+ </g>
+ <g fill="#F5F5F7" fill-rule="evenodd">
+  <path d="M119 838V662H201C285 662 289 750 242 773L282 838H226L193 781H168V838ZM168 703V741H199C230 741 230 703 199 703Z"/>
+  <path d="M286 662H336L362 770 390 662H433L461 770 487 662H537L487 838H438L411 739 384 838H336Z"/>
+  <path d="M560 838V662H605L675 756V662H722V838H678L607 744V838Z"/>
+  <path d="M757 662H824C942 662 942 838 824 838H757ZM806 704V796H824C879 796 879 704 824 704Z"/>
+ </g>
+</svg>

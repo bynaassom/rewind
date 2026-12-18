@@ -205,6 +205,31 @@ final class Desk:ObservableObject {
   }
   clean?.makeKeyAndOrderFront(nil)
  }
+ func rustReplay(){
+  let panel=NSOpenPanel()
+  panel.allowedContentTypes=[.movie,.mpeg4Movie,.quickTimeMovie]
+  panel.message="Salvar os últimos 5 s a 50% ao lado do vídeo, sem áudio"
+  guard panel.runModal() == .OK, let url=panel.url else{return}
+  let job=Process()
+  job.executableURL=Bundle.main.resourceURL!.appendingPathComponent("runtime/rwnd")
+  job.arguments=[url.path]
+  let pipe=Pipe()
+  job.standardOutput=pipe
+  busy=true
+  note="Preparando replay…"
+  job.terminationHandler={ [weak self] task in
+   let message=String(decoding:pipe.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+   DispatchQueue.main.async{
+    self?.busy=false
+    self?.note=message.isEmpty ? "Falha na exportação" : message
+    if task.terminationStatus==0{
+     let out=url.deletingPathExtension().path+"-RWND.mp4"
+     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:out)])
+    }
+   }
+  }
+  do{try job.run()}catch{busy=false;note=error.localizedDescription}
+ }
  func load(){
   let p=NSOpenPanel();p.allowedContentTypes=[.movie,.mpeg4Movie,.quickTimeMovie]
   p.message="Importar até 15 segundos do início do vídeo"
@@ -221,7 +246,7 @@ struct Console:View {
   HStack(spacing:14){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.3.8").labelStyleRW()
+   Text("MAC   /   0.3.9").labelStyleRW()
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
@@ -234,6 +259,7 @@ struct Console:View {
      Divider()
     }
     Button("Acompanhar gravações…"){d.watchISO()}.disabled(d.live)
+    Button("Exportar replay · 5 s a 50%…"){d.rustReplay()}.disabled(d.live || d.exporting)
     Button("Início de vídeo · 15 s"){d.load()}.keyboardShortcut("i")
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)

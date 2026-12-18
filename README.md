@@ -6,13 +6,15 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.3.8 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.3.9 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 ![Console do REWIND com lances à esquerda, prévia ao centro, programa à direita e montagem na faixa inferior](docs/console.png)
 
 *Renderização de bancada com dados simulados. A versão pública contém o código-fonte. Ainda falta validar capturadoras físicas, saída HDMI, recepção no OBS e estabilidade em eventos.*
 
 ## Compilar no Mac
+
+Instale [Rust e Cargo](https://rustup.rs/) antes de compilar. Veja o [replay em Rust e o protótipo Windows](replay-core/README.md).
 
 Ambiente de referência: Mac M1, ferramentas de linha de comando do Xcode, Homebrew em `/opt/homebrew`, Python 3.15 e FFmpeg com ffprobe e libx264. O empacotador depende da estrutura do Python do Homebrew. Use uma pasta limpa.
 

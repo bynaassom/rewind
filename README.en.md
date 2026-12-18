@@ -6,13 +6,15 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.3.8 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.3.9 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 ![REWIND console with clips on the left, Preview in the center, Program on the right, and the sequence along the bottom](docs/console.png)
 
 *Console rendered with simulated data. This repository provides source code. Physical capture devices, HDMI output, OBS reception, and stability during live events still need testing.*
 
 ## Build on a Mac
+
+Install [Rust and Cargo](https://rustup.rs/) first. See [Rust replay and the Windows prototype](replay-core/README.md).
 
 The reference setup uses an M1 Mac, Xcode Command Line Tools, Homebrew under `/opt/homebrew`, Python 3.15, and FFmpeg with ffprobe and libx264. The packaging script expects Homebrew’s Python directory layout. Start with a clean directory.
 
