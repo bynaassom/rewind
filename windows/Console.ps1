@@ -30,15 +30,15 @@ function Launch([string]$exe, [string[]]$arguments) {
 }
 function Action([scriptblock]$block) { try { & $block } catch { $status.Text = $_.Exception.Message } }
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'REWIND · Windows · 0.5.0-rc1'
+$form.Text = 'REWIND · Windows · 0.6.2-rc1'
 $form.Size = New-Object System.Drawing.Size(1000,720)
 $form.MinimumSize = New-Object System.Drawing.Size(760,520)
 $bar = New-Object System.Windows.Forms.FlowLayoutPanel
-$bar.Dock = 'Top'; $bar.Height = 132
+$bar.Dock = 'Top'; $bar.Height = 215; $bar.AutoScroll=$true
 $form.Controls.Add($bar)
 $status = New-Object System.Windows.Forms.Label
 $status.Dock = 'Bottom'; $status.Height = 54
-$status.Text = 'Abra de 1 a 4 vídeos para treinar. Prévia local sem áudio. Exportação: últimos 5 s a 50%.'
+$status.Text = 'Abra de 1 a 4 vídeos para treinar. Prévia local sem áudio. Fila: Alt+1, Alt+2 ou Alt+3 para 5, 10 ou 15 s.'
 $form.Controls.Add($status)
 $script:player = $null
 $script:players=@()
@@ -161,6 +161,72 @@ Button 'Marcar 5 s · GPU 30 fps' { Action {
 Button 'Estabilidade GPU · 10 ciclos' { Action { Launch 'Test-Hardware.ps1' @() } }
 Button 'Diagnóstico GPU' { Action { Launch 'GPU-Check.exe' @() } }
 Button 'Captura de bancada…' { Action { Launch 'RWND.exe' @() } }
+# Queue stores immutable source/time/speed snapshots, independently of the open views.
+$script:clips=New-Object System.Collections.ArrayList
+$speed=New-Object Windows.Forms.ComboBox
+$speed.DropDownStyle='DropDownList'; $speed.Width=115
+[void]$speed.Items.AddRange([object[]]@('25%','50%','100%')); $speed.SelectedIndex=1
+$bar.Controls.Add($speed)
+$height=New-Object Windows.Forms.ComboBox
+$height.DropDownStyle='DropDownList'; $height.Width=90
+[void]$height.Items.AddRange([object[]]@('720','1080')); $height.SelectedIndex=0
+$bar.Controls.Add($height)
+$transition=New-Object Windows.Forms.ComboBox
+$transition.DropDownStyle='DropDownList'; $transition.Width=130
+[void]$transition.Items.AddRange([object[]]@('Corte','Dip · 0,2 s','Dip · 0,4 s')); $transition.SelectedIndex=0
+$bar.Controls.Add($transition)
+function Queue-Ready {
+ if ($script:job -and !$script:job.HasExited) { throw 'Aguarde o motor antes de alterar a fila.' }
+}
+function Mark-Clip([int]$seconds) {
+ Queue-Ready
+ if ($script:clips.Count -ge 12) { throw 'Fila cheia: máximo de 12 lances.' }
+ if (!$script:player -or !$script:inputFile) { throw 'Abra um ângulo com prévia.' }
+ $position=[double]$script:player.controls.currentPosition
+ if ([double]::IsNaN($position) -or [double]::IsInfinity($position)) { throw 'Posição de prévia inválida.' }
+ $ms=[long][Math]::Floor(1000*$position)
+ if ($ms -lt $seconds*1000) { throw "Avance até pelo menos $seconds segundos." }
+ $source=[IO.Path]::GetFullPath($script:inputFile)
+ if (!(Test-Path -LiteralPath $source -PathType Leaf)) { throw 'Vídeo não encontrado.' }
+ [void]$script:clips.Add([pscustomobject]@{Source=$source;EndMs=$ms;Seconds=$seconds;Speed=([string]$speed.SelectedItem).TrimEnd('%');Angle=$angle.SelectedIndex})
+ $status.Text="Fila: $($script:clips.Count)/12 · último: $seconds s · $($speed.SelectedItem). Velocidade aplicada ao marcar."
+}
+Button 'Fila +5 s · Alt+1' { Action { Mark-Clip 5 } }
+Button 'Fila +10 s · Alt+2' { Action { Mark-Clip 10 } }
+Button 'Fila +15 s · Alt+3' { Action { Mark-Clip 15 } }
+Button 'Retirar último' { Action {
+ Queue-Ready
+ if ($script:clips.Count) { $script:clips.RemoveAt($script:clips.Count-1) }
+ $status.Text="Fila: $($script:clips.Count)/12"
+} }
+Button 'Limpar fila' { Action { Queue-Ready; $script:clips.Clear(); $status.Text='Fila vazia.' } }
+Button 'Ver fila' { Action {
+ $lines=@('Fila em memória · velocidade escolhida ao marcar · saída MP4 sem áudio ao lado do primeiro vídeo.')
+ for ($i=0;$i -lt $script:clips.Count;$i++) {
+  $c=$script:clips[$i]
+  $lines+= ('{0}. {1} · {2} · fim {3} ms · {4} s · {5}%' -f ($i+1),('ABCD'[$c.Angle]),$c.Source,$c.EndMs,$c.Seconds,$c.Speed)
+ }
+ [void][Windows.Forms.MessageBox]::Show(($lines -join "`r`n"),'Fila de montagem')
+} }
+Button 'Exportar fila · MP4 sem áudio' { Action {
+ Queue-Ready
+ if (!$script:clips.Count) { throw 'Marque ao menos um lance.' }
+ $dip=@('0','6','12')[$transition.SelectedIndex]
+ $arguments=@('--montagem',[string]$height.SelectedItem,$dip)
+ foreach ($c in $script:clips) {
+  if (!(Test-Path -LiteralPath $c.Source -PathType Leaf)) { throw "Vídeo não encontrado: $($c.Source)" }
+  $arguments+=@($c.Source,$c.EndMs.ToString([Globalization.CultureInfo]::InvariantCulture),$c.Seconds.ToString(),$c.Speed)
+ }
+ Launch 'RWND.exe' $arguments
+} }
+$form.KeyPreview=$true
+$form.Add_KeyDown({param($sender,$event)
+ if ($event.Alt -and $event.KeyCode -in @([Windows.Forms.Keys]::D1,[Windows.Forms.Keys]::D2,[Windows.Forms.Keys]::D3)) {
+  $duration=switch ($event.KeyCode) { 'D1' {5}; 'D2' {10}; 'D3' {15} }
+  $event.SuppressKeyPress=$true; $event.Handled=$true
+  Action { Mark-Clip $duration }
+ }
+})
 $timer=New-Object System.Windows.Forms.Timer
 $timer.Interval=500
 $timer.Add_Tick({

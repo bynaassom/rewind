@@ -7,7 +7,7 @@ $root=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('REWIND\
 [void][IO.Directory]::CreateDirectory($root)
 $rows=@()
 try {
- Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion,Status | ConvertTo-Json | Set-Content (Join-Path $root 'adapters.json') -Encoding UTF8
+ Get-CimInstance Win32_VideoController | Select-Object -Property @('Name','DriverVersion','Status') | ConvertTo-Json | Set-Content (Join-Path $root 'adapters.json') -Encoding UTF8
  for ($i=1;$i -le $Iterations;$i++) {
   $info=New-Object Diagnostics.ProcessStartInfo
   $info.FileName=$exe; $info.WorkingDirectory=$root; $info.UseShellExecute=$false

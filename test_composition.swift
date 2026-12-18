@@ -4,6 +4,31 @@ import AVFoundation
 // frame and the cut boundary. A fourth bright source frame is outside the cut.
 @main struct CompositionCheck {
  static func main() throws {
+  // Fusion at 30fps: different source ranges, curve, zoom, 1080p dip.
+  for curved in [false,true] {
+   let clip=Clip(id:1,name:"30fps",fps:30,frames:12,url:"white30.mov",fight:"1",round:"1")
+   let cuts=[Cut(id:1,start:0,end:6,speed:0.5,curve:curved ? [100,25,100]:nil,crop:Crop(zoom:1.5)),Cut(id:1,start:8,end:12,speed:0.5)]
+   let (asset,points,video)=try renderPlan(cuts,[clip],blend:true,fullHD:true,dipFrames:6)
+   let duration=Double(cuts.flatMap{$0.ranges(30)}.reduce(Int64(0)){$0+$1.1})/60000
+   precondition(abs(asset.duration.seconds-duration)<0.0001)
+   let reader=try AVAssetReader(asset:asset)
+   let output=AVAssetReaderVideoCompositionOutput(videoTracks:asset.tracks(withMediaType:.video),videoSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
+   output.videoComposition=video;reader.add(output);precondition(reader.startReading())
+   var count=0,minimum=255
+   while let sample=output.copyNextSampleBuffer(){
+    let image=CMSampleBufferGetImageBuffer(sample)!
+    precondition(CVPixelBufferGetWidth(image)==1920 && CVPixelBufferGetHeight(image)==1080)
+    CVPixelBufferLockBaseAddress(image,.readOnly)
+    let value=Int(CVPixelBufferGetBaseAddress(image)!.assumingMemoryBound(to:UInt8.self)[540*CVPixelBufferGetBytesPerRow(image)+960*4])
+    CVPixelBufferUnlockBaseAddress(image,.readOnly)
+    let time=CMSampleBufferGetPresentationTimeStamp(sample).seconds
+    let expected=255*min(1,abs(time-points[1].seconds)/0.1)
+    precondition(abs(Double(value)-expected)<5,"30fps dip brightness")
+    minimum=min(minimum,value);count+=1
+   }
+   precondition(reader.status == .completed && abs(Double(count)-duration*60)<1.01 && minimum<45)
+   print("Fusion30 curve",curved,"duration",duration,"frames",count,"minimum",minimum)
+  }
   for hd in [false,true] {
    let w=hd ? 1920:1280,h=hd ? 1080:720
    let clip=Clip(id:1,name:"levels",fps:60,frames:4,url:"\(w).mov",fight:"1",round:"1")

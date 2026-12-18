@@ -33,7 +33,7 @@ fn main() {
     let input = if input.is_none() {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         match unsafe {
-            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.4.6"),MB_YESNOCANCEL)
+            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.6.2 RC1"),MB_YESNOCANCEL)
         } {
             IDYES => pick(),
             IDNO => {
@@ -147,7 +147,11 @@ fn main() {
         gpu
     };
     let mut mode = String::new();
-    let result = if gpu {
+    let batch = input.as_os_str()=="--montagem-cli";
+    let result = if batch || input.as_os_str()=="--montagem" {
+        mode = " · montagem sem áudio".into();
+        rwnd::montage::export(&std::env::args_os().skip(2).collect::<Vec<_>>())
+    } else if gpu {
         rwnd::motion::export_profile(&input,hd,end_ms).map(|(path, adapter)| {
             mode = format!(" · GPU {adapter}");
             path
@@ -164,6 +168,10 @@ fn main() {
         Ok(p) => format!("Replay salvo em {}{mode}", p.display()),
         Err(e) => e.clone(),
     };
+    if batch {
+        println!("{msg}");
+        std::process::exit(if result.is_ok(){0}else{1});
+    }
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;

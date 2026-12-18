@@ -1,4 +1,14 @@
-# Console Windows inicial
+# REWIND Windows x64 · 0.6.2 RC1 experimental
+
+Extraia a pasta inteira. Para exportar, coloque uma cópia confiável de `ffmpeg.exe` com libx264 ao lado de `RWND.exe`. FFmpeg é uma dependência externa e não acompanha o ZIP. Use uma pasta gravável em NTFS para os vídeos.
+
+1. Abra Console.cmd e escolha os vídeos. Selecione o ângulo e avance até o fim do lance.
+2. Escolha 25%, 50% ou 100% e marque com Alt+1, Alt+2 ou Alt+3 (5, 10 ou 15 segundos). A fila guarda até 12 lances na ordem marcada, inclusive de arquivos diferentes. Ela se perde ao fechar.
+3. Confira em Ver fila. Escolha 720p ou 1080p e corte direto ou passagem pelo preto de 0,2 ou 0,4 s. Exporte a fila para MP4 sem áudio a 60 fps ao lado do primeiro vídeo. A câmera lenta da fila repete quadros. A velocidade fica definida na marcação.
+4. Para testar sem câmera, abra o Windows PowerShell na pasta e execute `powershell.exe -NoProfile -File .\Test-Montagem.ps1`. Ele analisa a sintaxe do console, usa uma cópia temporária de Amostra.mp4, verifica 900 quadros e limpa a pasta de teste. Para testar a GPU uma vez, use Testar-GPU.cmd.
+
+## Outros controles
+
 
 Abra Console.cmd na pasta extraída. Para uma cópia manual, coloque Console.ps1 ao lado de RWND.exe e GPU-Check.exe do mesmo pacote, com as dependências do motor preservadas. Execute em Windows PowerShell 5.1:
 
@@ -13,7 +23,7 @@ Respeite a política de execução da máquina. Nenhum componente é instalado.
 - A lista de ângulos escolhe o arquivo de marcação e exportação. Clicar no vídeo não muda essa seleção. Só o ângulo selecionado é exportado.
 - Original / GPU: contratos existentes `RWND.exe <arquivo>` e `RWND.exe --gpu <arquivo>`, últimos 5 segundos a 50%. GPU experimental para fontes de 30 fps, produz imagens sintéticas. O motor escolhe o destino e recusa destino existente; não há sobrescrita pelo console.
 - Marcar 5 s · GPU 30 fps usa os cinco segundos anteriores à posição da prévia (mínimo 5 s), gera arquivo independente com posição em milissegundos. A marca é aproximada e depende do relógio do player. CLI `RWND.exe --gpu-at video.mp4 5500`.
-- GPU · 1080p60 usa os últimos 5 s de um arquivo de 60 fps com interpolação 2× (CLI `--gpu-hd`). Os demais botões continuam com saída 720p.
+- GPU · 1080p60 usa os últimos 5 s de um arquivo de 60 fps com interpolação 2× (CLI `--gpu-hd`). Os outros modos individuais usam 720p.
 - Diagnóstico: GPU-Check.exe sem argumentos, resultado apresentado pelo próprio executável.
 - Captura: RWND.exe sem argumentos abre o assistente existente, que permite câmera ou simulação, até 60 segundos sem áudio. A captura continua limitada a uma fonte.
 - Uma tarefa do motor por vez. Fechar é bloqueado enquanto ela roda; conclua/cancele no assistente do motor. O console não mata capturas.

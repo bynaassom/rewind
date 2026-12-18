@@ -73,3 +73,4 @@ fn ffmpeg() -> Result<Command, String> {
     Ok(cmd)
 }
 pub mod live;
+pub mod montage;

@@ -20,4 +20,5 @@ with tempfile.TemporaryDirectory() as tmp:
     data=b"".join(b"".join((bytes([a+i])*1920+bytes([b+i])*1920)*360 for a,b in [(20,68),(116,164)]) for i in [0,24,48,72])
     sp.run([rt/"ffmpeg","-v","error","-f","rawvideo","-pix_fmt","rgb24","-s","1280x720","-r","60","-i","-","-c:v","libx264","-pix_fmt","yuv420p","-crf","1","-bf","0",src],input=data,check=True)
     sp.run([rt/"ffmpeg","-v","error","-display_rotation:v:0","90","-i",src,"-c","copy",src.with_name("rotated.mov")],check=True)
-    sp.run([root/"check"],check=True,timeout=30)
+    sp.run([rt/"ffmpeg","-v","error","-f","lavfi","-i","color=white:s=1920x1080:r=30","-frames:v","12","-c:v","libx264","-threads","1","-bf","0",root/"sessao"/"white30.mov"],check=True)
+    sp.run([root/"check"],check=True,timeout=90)
