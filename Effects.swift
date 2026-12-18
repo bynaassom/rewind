@@ -19,7 +19,10 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
  for (j,cut) in cuts.enumerated(){
   let clip=clips.first{$0.id==cut.id}!
   let src=AVURLAsset(url:clip.file).tracks(withMediaType:.video)[0]
-  let matrix=(cut.crop ?? Crop()).transform(src.naturalSize,video.renderSize)
+  let orientation=src.preferredTransform
+  let bounds=CGRect(origin:.zero,size:src.naturalSize).applying(orientation)
+  let upright=orientation.concatenating(CGAffineTransform(translationX:-bounds.minX,y:-bounds.minY))
+  let matrix=upright.concatenating((cut.crop ?? Crop()).transform(bounds.size,video.renderSize))
   let main=AVMutableVideoCompositionLayerInstruction(assetTrack:base)
   main.setTransform(matrix,at:points[j])
   let ins=AVMutableVideoCompositionInstruction()

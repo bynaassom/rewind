@@ -5,10 +5,14 @@ class MotionRenderer:NSObject,AVVideoCompositing {
  class var shader:String {"""
  #include <metal_stdlib>
  using namespace metal;
+ inline float2 sourcePoint(float2 p,float4 affine,float2 offset) {
+   return float2(dot(p,affine.xy),dot(p,affine.zw))+offset;
+ }
  kernel void warp(texture2d<float,access::sample> a [[texture(0)]],
                   texture2d<float,access::sample> b [[texture(1)]],
                   texture2d<float,access::write> dst [[texture(2)]],
                   constant float4 &params [[buffer(0)]],
+                  constant float4 &affine [[buffer(1)]],
                   uint2 block [[threadgroup_position_in_grid]],
                   uint k [[thread_index_in_threadgroup]]) {
    constexpr sampler s(coord::pixel,address::clamp_to_edge,filter::linear);
@@ -17,7 +21,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
      for(uint i=k;i<1024;i+=320){
        uint2 p=block*32+uint2(i%32,i/32);
        if(p.x>=dst.get_width() || p.y>=dst.get_height())continue;
-       float2 q=(float2(p)+0.5)*params.x+params.yz;
+       float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
        dst.write(params.w<=0.001 ? a.sample(s,q) : b.sample(s,q),p);
      }
      return;
@@ -29,7 +33,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
    float2 origin=float2(block*32);
    threadgroup float ref[49];
    if(t>0.001 && k<49){
-     float2 q=(origin+float2((k%7+1)*4,(k/7+1)*4)+0.5)*params.x+params.yz;
+     float2 q=sourcePoint(origin+float2((k%7+1)*4,(k/7+1)*4)+0.5,affine,params.yz);
      ref[k]=dot(a.sample(s,q).rgb,float3(.2126,.7152,.0722));
    }
    threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -38,7 +42,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
      float score=0;
      if(t>0.001){
        for(int y=4;y<=28;y+=4) for(int x=4;x<=28;x+=4){
-         float2 q=(origin+float2(x,y)+0.5)*params.x+params.yz;
+         float2 q=sourcePoint(origin+float2(x,y)+0.5,affine,params.yz);
          float v=ref[(y/4-1)*7+x/4-1]-dot(b.sample(s,q+d).rgb,float3(.2126,.7152,.0722));
          score+=v*v;
        }
@@ -55,7 +59,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
    for(uint i=k;i<1024;i+=320){
      uint2 p=block*32+uint2(i%32,i/32);
      if(p.y>=dst.get_height()||p.x>=dst.get_width())continue;
-     float2 q=(float2(p)+0.5)*params.x+params.yz;
+     float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
      dst.write(mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t),p);
    }
  }
@@ -117,6 +121,8 @@ class MotionRenderer:NSObject,AVVideoCompositing {
   var params=SIMD4<Float>(Float(inv.a),Float(inv.tx),Float(inv.ty),min(1,max(0,t)))
   enc.setComputePipelineState(pipe)
   enc.setBytes(&params,length:16,index:0)
+  var affine=SIMD4<Float>(Float(inv.a),Float(inv.c),Float(inv.b),Float(inv.d))
+  enc.setBytes(&affine,length:16,index:1)
   for (i,v) in [x,y,z].enumerated(){enc.setTexture(CVMetalTextureGetTexture(v),index:i)}
   enc.dispatchThreadgroups(MTLSize(width:(CVPixelBufferGetWidth(out)+31)/32,height:(CVPixelBufferGetHeight(out)+31)/32,depth:1),threadsPerThreadgroup:MTLSize(width:Self.threads,height:1,depth:1))
   enc.endEncoding();cmd.commit()
@@ -131,10 +137,14 @@ class FastMotionRenderer:MotionRenderer {
  override class var shader:String {"""
  #include <metal_stdlib>
  using namespace metal;
+ inline float2 sourcePoint(float2 p,float4 affine,float2 offset) {
+   return float2(dot(p,affine.xy),dot(p,affine.zw))+offset;
+ }
  kernel void warp(texture2d<float,access::sample> a [[texture(0)]],
                   texture2d<float,access::sample> b [[texture(1)]],
                   texture2d<float,access::write> dst [[texture(2)]],
                   constant float4 &params [[buffer(0)]],
+                  constant float4 &affine [[buffer(1)]],
                   uint2 block [[threadgroup_position_in_grid]],
                   uint k [[thread_index_in_threadgroup]]) {
    constexpr sampler s(coord::pixel,address::clamp_to_edge,filter::linear);
@@ -143,7 +153,7 @@ class FastMotionRenderer:MotionRenderer {
      for(uint i=k;i<1024;i+=128){
        uint2 p=block*32+uint2(i%32,i/32);
        if(p.x>=dst.get_width() || p.y>=dst.get_height())continue;
-       float2 q=(float2(p)+0.5)*params.x+params.yz;
+       float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
        dst.write(params.w<=0.001 ? a.sample(s,q) : b.sample(s,q),p);
      }
      return;
@@ -158,7 +168,7 @@ class FastMotionRenderer:MotionRenderer {
      float score=0;
      if(t>0.001){
        for(int y=4;y<=28;y+=4) for(int x=4;x<=28;x+=4){
-         float2 q=(origin+float2(x,y)+0.5)*params.x+params.yz;
+         float2 q=sourcePoint(origin+float2(x,y)+0.5,affine,params.yz);
          float v=dot(a.sample(s,q).rgb-b.sample(s,q+d).rgb,float3(.2126,.7152,.0722));
          score+=v*v;
        }
@@ -175,7 +185,7 @@ class FastMotionRenderer:MotionRenderer {
    for(uint i=k;i<1024;i+=128){
      uint2 p=block*32+uint2(i%32,i/32);
      if(p.y>=dst.get_height()||p.x>=dst.get_width())continue;
-     float2 q=(float2(p)+0.5)*params.x+params.yz;
+     float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
      dst.write(mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t),p);
    }
  }

@@ -41,6 +41,8 @@ import Metal
           var p = SIMD4<Float>(1, 0, 0, t)
           e.setComputePipelineState(pipe)
           e.setBytes(&p, length: 16, index: 0)
+          var affine = SIMD4<Float>(1,0,0,1)
+          e.setBytes(&affine,length:16,index:1)
           for (i, tex) in [a, b, out].enumerated() { e.setTexture(tex, index: i) }
           e.dispatchThreadgroups(
             MTLSize(width: (w + 31) / 32, height: (h + 31) / 32, depth: 1),

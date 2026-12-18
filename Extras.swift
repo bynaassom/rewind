@@ -90,6 +90,7 @@ extension Desk {
  func thumbs(_ c:Clip){
   strip=[];generator?.cancelAllCGImageGeneration()
   let g=AVAssetImageGenerator(asset:AVURLAsset(url:c.file))
+  g.appliesPreferredTrackTransform=true
   g.maximumSize=CGSize(width:192,height:108)
   g.requestedTimeToleranceBefore = .zero;g.requestedTimeToleranceAfter = .zero
   generator=g
