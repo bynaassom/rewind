@@ -33,12 +33,7 @@ def guard():
         with lock:
             try:
                 if proc:
-                    for i in health.expired():
-                        child=proc.children[i]
-                        if child.poll() is None:
-                            child.terminate()
-                            try:child.wait(timeout=.6)
-                            except subprocess.TimeoutExpired:child.kill();child.wait()
+                    proc.expire(health.expired())
                 if proc and shutil.disk_usage(DATA).free<3_000_000_000:
                     buffer.warning='Captura interrompida · verifique a fonte e o espaço livre'
                     stop()
@@ -61,7 +56,23 @@ def guard():
 
 monitor=None
 class Recorders:
-    def __init__(self): self.children=[]; self.pending={}; self.recovered={}
+    def __init__(self): self.children=[]; self.pending={}; self.recovered={}; self.terminating={}
+    def expire(self,indices):
+        now=time.monotonic()
+        for i in set(indices) | set(self.terminating):
+            child=self.children[i]
+            pending=self.terminating.get(i)
+            if pending and pending[0] is not child:
+                self.terminating.pop(i,None)
+                if i not in indices:continue
+                pending=None
+            if child.poll() is not None:
+                self.terminating.pop(i,None)
+            elif pending is None:
+                child.terminate()
+                self.terminating[i]=(child,now+1)
+            elif now>=pending[1]:
+                child.kill()
     def reconnect(self,run):
         now=time.monotonic()
         for i,child in enumerate(self.children):
@@ -99,8 +110,9 @@ class Recorders:
             run.setdefault('breaks',{}).setdefault(str(i),[]).append([before,at])
             self.pending[i]=at
             run['simulated']=False
+            self.terminating.pop(i,None)
             self.children[i]=replacement
-            threading.Thread(target=health.read,args=(replacement.stderr,),daemon=True).start()
+            threading.Thread(target=health.read,args=(replacement.stderr,health.generations()),daemon=True).start()
             buffer.save(buffer.current)
     def poll(self):
         return None if any(p.poll() is None for p in self.children) else 1
@@ -251,7 +263,7 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         for command in commands:
             child=launch(command,stderr=subprocess.PIPE)
             proc.children.append(child)
-            threading.Thread(target=health.read,args=(child.stderr,),daemon=True).start()
+            threading.Thread(target=health.read,args=(child.stderr,health.generations()),daemon=True).start()
     except Exception:
         stop()
         raise
