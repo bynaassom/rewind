@@ -1,4 +1,5 @@
 pub mod buffer;
+pub mod catalog;
 use std::{
     fs,
     path::{Path, PathBuf},

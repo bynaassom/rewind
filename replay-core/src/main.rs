@@ -54,6 +54,24 @@ fn main() {
         input
     };
     let Some(input) = input else { return };
+    if input.as_os_str() == "--resolve" {
+        let args: Vec<_> = std::env::args_os().skip(2).collect();
+        let (path, frame) = match args.as_slice() {
+            [path, index] => (path, index.to_string_lossy().parse::<u32>().ok()),
+            _ => std::process::exit(2),
+        };
+        let Some(frame) = frame else {
+            std::process::exit(2)
+        };
+        match rwnd::catalog::resolve(std::path::Path::new(path), frame) {
+            Ok(result) => println!("{result}"),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1)
+            }
+        }
+        return;
+    }
     if input.as_os_str() == "--plan" {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         if args.len() != 3 {

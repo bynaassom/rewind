@@ -149,13 +149,22 @@ fn catalog(take: &Take, plan: &Plan, fps: u32) -> Result<Vec<u8>, String> {
             .as_ref()
             .map(|v| v[i])
             .or_else(|| (take.simulated || i == 0).then_some(0));
-        angles.push(serde_json::json!({"camera": name, "file": format!("{name}.mp4"), "delta_frames": delta}));
+        angles.push(crate::catalog::Angle {
+            camera: name.into(),
+            file: format!("{name}.mp4"),
+            delta_frames: delta,
+        });
     }
-    serde_json::to_vec_pretty(&serde_json::json!({
-        "schema":1,"fight":take.fight,"round":plan.round,"fps":fps,
-        "start_frame":plan.start*fps,"end_frame_exclusive":plan.end*fps,
-        "reference":"A","angles":angles
-    }))
+    serde_json::to_vec_pretty(&crate::catalog::Catalog {
+        schema: 1,
+        fight: take.fight,
+        round: plan.round,
+        fps,
+        start_frame: u64::from(plan.start) * u64::from(fps),
+        end_frame_exclusive: u64::from(plan.end) * u64::from(fps),
+        reference: "A".into(),
+        angles,
+    })
     .map_err(|_| "Erro ao gerar catálogo".into())
 }
 pub fn export(path: &Path) -> Result<PathBuf, String> {

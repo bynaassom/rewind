@@ -57,3 +57,17 @@ Use an indexed source at least five seconds long in a writable NTFS or APFS fold
 Ao extrair cinco segundos de uma tomada com o executável Rust, mantenha `replay.json` junto dos MP4. O esquema 1 guarda luta (se disponível), round, taxa de quadros, início inclusivo e fim exclusivo na tomada. Cada ângulo indica um arquivo relativo. Some `delta_frames` ao índice da câmera A para localizar o mesmo instante na outra câmera. O valor nulo indica ausência de calibração. A referência continua sendo A mesmo se ela faltar. Os vídeos permanecem sem corte de sincronização. A reabertura no console ainda está pendente.
 
 When extracting five seconds from a take with the Rust executable, keep `replay.json` beside the MP4 files. Schema 1 stores the fight if available, round, frame rate and the inclusive start and exclusive end in source frames. Each angle uses a relative filename. Add `delta_frames` to the camera A frame index to find the matching frame in another angle. Null means uncalibrated. A remains the reference even when missing. Videos are not trimmed for sync. Console import is pending.
+
+### Consultar um quadro · Resolve a frame
+
+Com o motor recompilado, execute na pasta do replay. Use o caminho do executável local. No Windows, capture a saída padrão por redirecionamento ou por um processo que aguarde o término do programa.
+
+With a rebuilt engine, run from the replay folder using the path to your local executable. On Windows, redirect standard output or use a calling process that waits for the program to exit.
+
+```sh
+rwnd --resolve replay.json 30
+```
+
+O índice começa em zero na linha do tempo de A, mesmo sem o arquivo A. Para 5 s a 30 ou 60 fps, use 0 a 149 ou 0 a 299. A resposta JSON inclui o quadro da tomada (`source_frame`) e o quadro local de cada MP4 (`angles[].frame`). Com ajuste de −3, o quadro 30 corresponde ao 27. O estado `ok` indica arquivo regular não vazio e índice válido, sem verificar a decodificação. O quadro é nulo se o arquivo estiver indisponível (`unavailable`), faltar calibração (`uncalibrated`) ou o ajuste ultrapassar o trecho (`out_of_range`). Não altera os arquivos.
+
+The index starts at zero on A’s timeline even without A's file. For 5 s at 30 or 60 fps, use 0 through 149 or 0 through 299. The JSON response includes the take frame (`source_frame`) and the local frame per MP4 (`angles[].frame`). With an offset of −3, frame 30 maps to 27. Status `ok` means a nonempty regular file and valid index, without checking decoding. The frame is null for missing or unusable files (`unavailable`), missing calibration (`uncalibrated`) or offsets beyond the clip (`out_of_range`). Files remain unchanged.

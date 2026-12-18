@@ -39,7 +39,23 @@ with tempfile.TemporaryDirectory() as tmp:
             assert frames.strip() == "150", frames
         print(letters, "150 frames each")
 
+    def resolve(letters, frame, expected):
+        manifest = folder / ("RWND-R1-7-"+letters) / "replay.json"
+        job = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--resolve", manifest,
+                      str(frame)], capture_output=True, text=True)
+        if expected is None:
+            assert job.returncode == 1 and not job.stdout, job
+            return
+        assert job.returncode == 0, job
+        result = json.loads(job.stdout)
+        assert result["reference_frame"] == frame and result["source_frame"] == frame + 60
+        assert {a["camera"]: a["frame"] if a["status"] == "ok" else a["status"]
+                for a in result["angles"]} == expected, result
+        assert all(a["frame"] is None for a in result["angles"] if a["status"] != "ok")
+
     export("ABCD")
+    resolve("ABCD", 0, dict(A=0, B="uncalibrated", C="uncalibrated", D="uncalibrated"))
+    resolve("ABCD", 150, None)
     export(None)  # no replacement
     data["breaks"] = {"1": [[2, 4]]}
     data["sync"] = [0,6]
@@ -48,6 +64,12 @@ with tempfile.TemporaryDirectory() as tmp:
     export("ACD")
     data["breaks"]["0"] = [[2,4]]
     export("CD")
+    resolve("CD", 0, dict(C="out_of_range", D=9))
+    resolve("CD", 149, dict(C=146, D="out_of_range"))
+    resolve("CD", 3, dict(C=0, D=12))
+    clip = folder / "RWND-R1-7-CD" / "D.mp4"
+    clip.rename(clip.with_suffix(".offline"))
+    resolve("CD", 3, dict(C=0, D="unavailable"))
     del data["breaks"]["0"]
     data["gaps"] = [[3, 5]]
     export(None)

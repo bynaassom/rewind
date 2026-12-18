@@ -1,0 +1,125 @@
+//! Portable schema 1. Resolve a zero-based reference frame without decoding media.
+use serde::{Deserialize, Serialize};
+use std::{collections::HashSet, fs, path::Path};
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Catalog {
+    pub schema: u32,
+    pub fight: Option<u32>,
+    pub round: u32,
+    pub fps: u32,
+    pub start_frame: u64,
+    pub end_frame_exclusive: u64,
+    pub reference: String,
+    pub angles: Vec<Angle>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Angle {
+    pub camera: String,
+    pub file: String,
+    pub delta_frames: Option<i32>,
+}
+
+impl Catalog {
+    fn validate(&self) -> Result<u32, String> {
+        let len = 5 * u64::from(self.fps);
+        if self.schema != 1
+            || self.reference != "A"
+            || !matches!(self.fps, 30 | 60)
+            || self.end_frame_exclusive.checked_sub(self.start_frame) != Some(len)
+            || !(1..=4).contains(&self.angles.len())
+        {
+            return Err("Catálogo incompatível".into());
+        }
+        let mut seen = HashSet::new();
+        for a in &self.angles {
+            if !matches!(a.camera.as_str(), "A" | "B" | "C" | "D")
+                || !seen.insert(&a.camera)
+                || a.file != format!("{}.mp4", a.camera)
+                || (a.camera == "A" && a.delta_frames != Some(0))
+                || a.delta_frames
+                    .is_some_and(|d| u64::from(d.unsigned_abs()) >= len)
+            {
+                return Err("Ângulo ou calibração inválida".into());
+            }
+        }
+        Ok(len as u32)
+    }
+}
+
+pub fn resolve(path: &Path, frame: u32) -> Result<serde_json::Value, String> {
+    let meta = path
+        .symlink_metadata()
+        .map_err(|_| "Catálogo indisponível")?;
+    if !meta.is_file() || meta.len() > 65536 {
+        return Err("Arquivo de catálogo inválido".into());
+    }
+    let catalog: Catalog =
+        serde_json::from_reader(fs::File::open(path).map_err(|_| "Erro de leitura")?)
+            .map_err(|_| "Catálogo inválido")?;
+    let len = catalog.validate()?;
+    if frame >= len {
+        return Err("Quadro fora do replay".into());
+    }
+    let mut result = serde_json::to_value(&catalog).map_err(|_| "Erro ao gerar resposta")?;
+    result["reference_frame"] = frame.into();
+    result["source_frame"] = (catalog.start_frame + u64::from(frame)).into();
+    for (i, a) in catalog.angles.iter().enumerate() {
+        let available = path
+            .with_file_name(&a.file)
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() > 0);
+        let target = a
+            .delta_frames
+            .and_then(|d| frame.checked_add_signed(d))
+            .filter(|f| *f < len);
+        let status = match (available, a.delta_frames, target) {
+            (false, _, _) => "unavailable",
+            (_, None, _) => "uncalibrated",
+            (_, _, None) => "out_of_range",
+            _ => "ok",
+        };
+        result["angles"][i]["status"] = status.into();
+        result["angles"][i]["frame"] = target.filter(|_| available).into();
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn validate_schema_and_paths() {
+        let mut c = Catalog {
+            schema: 1,
+            fight: None,
+            round: 1,
+            fps: 60,
+            start_frame: 5_000_000_000,
+            end_frame_exclusive: 5_000_000_300,
+            reference: "A".into(),
+            angles: vec![Angle {
+                camera: "B".into(),
+                file: "B.mp4".into(),
+                delta_frames: Some(-299),
+            }],
+        };
+        assert_eq!(c.validate(), Ok(300));
+        c.angles[0].delta_frames = Some(i32::MIN);
+        assert!(c.validate().is_err());
+        c.angles[0].delta_frames = None;
+        c.angles[0].file = "../B.mp4".into();
+        assert!(c.validate().is_err());
+        c.angles[0].file = "B.mp4".into();
+        c.angles.push(Angle {
+            camera: "B".into(),
+            file: "B.mp4".into(),
+            delta_frames: None,
+        });
+        assert!(c.validate().is_err());
+        c.angles.pop();
+        c.end_frame_exclusive = 0;
+        assert!(c.validate().is_err());
+    }
+}
