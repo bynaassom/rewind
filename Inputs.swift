@@ -47,16 +47,9 @@ extension Console {
    }
   }
  }
- var routing:some View {
+ var outputSettings:some View {
   VStack(alignment:.leading,spacing:14){
-   if !d.trainingPaths.isEmpty {
-    Text("TREINO · vídeos em repetição contínua, sem áudio").font(.headline)
-    ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
-    Text("Iniciar treino grava em repetição. Veja todas as fontes em Monitores.")
-    Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live || d.busy)
-   }
-   HStack{Text("Entradas de vídeo").font(.headline);Spacer()
-    Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}.disabled(d.live || !d.trainingPaths.isEmpty)}
+   Text("Saída de programa").font(.headline)
    HStack{
     Picker("Saída",selection:$d.programRoute){
      ForEach(ProgramRoute.allCases,id:\.self){route in Text(route.rawValue).tag(route)}
@@ -67,11 +60,28 @@ extension Console {
     }
    }.disabled(d.feed != nil)
    Text(d.programRoute == .ndi ? "REWIND PGM · visível na rede ao ligar":d.programRoute == .srt ? "Caller · sem criptografia · use rede confiável":"UDP local · porta 19736").font(.caption)
-   Toggle("Full HD · captura 1080p e programa 1080p60",isOn:$d.fullHD)
-    .disabled(d.live || d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
-    .onChange(of:d.fullHD){ enabled in
+   Toggle("Programa Full HD · 1080p60",isOn:$d.fullHD)
+    .disabled(d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
+    .onChange(of:d.fullHD){_ in d.refreshCutPreview()}
+   Button(d.feed==nil ? "Ligar saída":"Desligar saída"){d.toggleFeed()}
+   Button("Concluir"){d.showOutput=false}.keyboardShortcut(.defaultAction)
+  }.padding(20).frame(width:440)
+ }
+ var routing:some View {
+  VStack(alignment:.leading,spacing:14){
+   if !d.trainingPaths.isEmpty {
+    Text("TREINO · vídeos em repetição contínua, sem áudio").font(.headline)
+    ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
+    Text("Iniciar treino grava em repetição. Veja todas as fontes em Monitores.")
+    Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live || d.busy)
+   }
+   HStack{Text("Entradas de vídeo").font(.headline);Spacer()
+    Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}.disabled(d.live || !d.trainingPaths.isEmpty)}
+   Toggle("Captura Full HD · 1080p",isOn:$d.captureHD)
+    .disabled(d.live || d.busy)
+    .onChange(of:d.captureHD){ enabled in
      if enabled {d.fps=60}
-     d.refreshCutPreview()
+
     }
    Toggle("Quadros independentes · câmera lenta (mais disco)",isOn:$d.intra)
    Text("Buscar dispositivos redefine as entradas para simulação e desliga B, C e D.").foregroundStyle(.secondary)

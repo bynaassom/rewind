@@ -324,7 +324,7 @@ def action(c, op, body):
         r,number,end,files=buffer.window(key,body.get('end'),body.get('size',3))
         fight=r['fight']
         row = c.db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(fight,number)).fetchone()
-        if not row: raise ValueError('Luta ou round inválido')
+        if not row: raise ValueError('Sessão inválida')
         from concurrent.futures import ThreadPoolExecutor
         labels=['','B','C','D'][:r.get('cameras',2 if r.get('dual') else 1)]
         total=len(labels)
@@ -353,7 +353,7 @@ def action(c, op, body):
         ids=[]
         with c.db:
             for j,path in enumerate(paths):
-                title=('PGM ' if r.get('pgm') and not labels[j] else '')+f"POI {end//60:02}:{end%60:02} · R{number} "+((labels[j] or 'A') if total>1 else '')
+                title=('PGM ' if r.get('pgm') and not labels[j] else '')+f"POI {end//60:02}:{end%60:02} "+((labels[j] or 'A') if total>1 else '')
                 if r.get('training'):
                     title='TREINO · '+title
                 frames=len(files)*r['fps']
@@ -376,7 +376,7 @@ def action(c, op, body):
                 if item['id'] in linked:
                     row=c.db.execute('SELECT fight_id,number FROM round JOIN clip ON clip.round_id=round.id WHERE clip.id=?',(item['id'],)).fetchone()
                     if (row[0],row[1])!=(int(item['fight']),int(item['round'])):
-                        raise ValueError('Câmera vinculada à luta e round originais')
+                        raise ValueError('Câmera vinculada à sessão original')
                 a,b = item['start'],item['end']
                 if type(a)!=int or type(b)!=int or not 0<=a<b<=9223372036854775807:
                     raise ValueError('Corte inválido')

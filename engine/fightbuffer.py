@@ -53,7 +53,7 @@ class Buffer:
 
     def begin(self,fight,number,fps):
         if self.current or fight not in (1,2) or number not in (1,2,3):
-            raise ValueError('Verifique a luta ativa')
+            raise ValueError('Verifique a sessão ativa')
         key = uuid.uuid4().hex
         (self.root/key).mkdir()
         self.runs[key] = dict(fight=fight,fps=fps,started=time.time(),expires=None,
@@ -86,7 +86,7 @@ class Buffer:
 
     def change(self,key,number):
         if key!=self.current or number not in (1,2,3):
-            raise ValueError('Tomada ou round inválido')
+            raise ValueError('Sessão inválida')
         self.runs[key]['rounds'].append([self.length(key)+1,number])
         self.save(key)
 

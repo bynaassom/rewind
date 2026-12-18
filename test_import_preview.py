@@ -11,6 +11,7 @@ with tempfile.TemporaryDirectory() as folder:
     text = Path('Rewind.swift').read_text().split('@main struct Rewind:App')[0]
     text = text.replace('FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REWIND")','URL(fileURLWithPath:CommandLine.arguments[1])')
     assert 'let home = URL(fileURLWithPath:CommandLine.arguments[1])' in text
+    text=text.replace('@StateObject var d=Desk()', '@ObservedObject var d:Desk')
     harness.write_text(text + '''
 @main struct Check {
  @MainActor static func main(){
@@ -51,6 +52,13 @@ with tempfile.TemporaryDirectory() as folder:
   wait{d.program.currentTime().seconds>0}
   precondition(abs(d.program.currentItem!.duration.seconds-3)<0.01)
   d.stop()
+  d.send("rename",["id":marker.id,"title":"Câmera geral"])
+  wait{!d.busy}
+  precondition(d.selected?.name=="Câmera geral" && d.a==840 && d.b==930)
+  let console=Console(d:d)
+  console.changeCurve(0,[100,50,100])
+  wait{!d.busy}
+  precondition(d.cuts.first?.curve==[100,50,100])
   d.save([])
   wait{!d.busy}
   print("OK 960/960 frames, two POIs, IN 840 OUT 930, 3s program")

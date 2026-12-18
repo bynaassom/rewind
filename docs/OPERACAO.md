@@ -18,7 +18,7 @@ A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pa
 
 No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
 
-Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+Configure a resolução do programa e o destino em **Saídas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 **Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
 
@@ -84,7 +84,13 @@ Com a captura parada, use Fontes e arquivos → Acompanhar gravações e escolha
 ## Montagem
 Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar o vídeo completo em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste e adicione uma nova ocorrência. × retira a anterior da fila. A seta move para a esquerda.
 
-Em Curva escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Conclua e use + Fila. A prévia usa velocidade fixa. O programa aplica as curvas em blocos de até três quadros.
+Use + Fila. Na faixa V1, arraste o título para reordenar os clipes. Em Curva, no próprio clipe, escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Clique em Aplicar ao clipe. A prévia usa velocidade fixa. O programa aplica as curvas em blocos de até três quadros.
+
+## Área de trabalho no Mac
+
+Use **Área de trabalho** para alternar entre Edição e Replay, mover a biblioteca, inverter os monitores, mudar a largura da lista e ajustar a altura da faixa, das linhas e das miniaturas. **Atalhos** configura I, O, POI, programa e avanço ou recuo por quadro. Para renomear, selecione o clipe e clique em **Renomear**. O arquivo original mantém seu nome.
+
+Em **Transição**, escolha Dissolver para misturar o último quadro do clipe anterior com o início do seguinte. A duração da montagem é preservada. Esse modo usa o compositor padrão do Mac, mesmo com interpolação experimental selecionada.
 
 ## Zoom e saída
 Abra Zoom, ajuste a ampliação de 1 a 4× e desloque o quadro na horizontal e vertical. Confira na prévia e use + Fila. As miniaturas mostram o original. Cada ocorrência guarda seus ajustes. Pare o programa antes de trocar a opção Fusão. Ela mistura quadros vizinhos via composição do AVFoundation e pode produzir contornos duplos. Não há estimação de movimento nesse modo. A cadência real depende do Mac e da carga.

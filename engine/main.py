@@ -19,6 +19,9 @@ def invoke(op,b):
         except (OSError,UnicodeError,subprocess.SubprocessError):
             raise ValueError('NDI indisponível · confira o runtime NDI para Mac')
     if op=='devices':return dict(devices=c.devices_list())
+    if op=='rename':
+        db.edit(b['id'],title=b['title'].strip())
+        return {}
     if op=='preview_poi':
         if c.proc: raise ValueError('Captura em andamento')
         db.preview_poi(b['source'],b['end'],b['size'])

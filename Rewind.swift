@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REWIND")
 let media = home.appendingPathComponent("sessao")
-let violet = Color(red:0.65,green:0.51,blue:1)
-let panel = Color(red:0.105,green:0.108,blue:0.13)
+let violet = Color(red:0.33,green:0.60,blue:0.78)
+let panel = Color(white:0.135)
 func stamp(_ s:Int)->String {String(format:"%02d:%02d",s/60,s%60)}
 struct Clip:Decodable,Identifiable {
  let id:Int,name:String,fps:Int,frames:Int,url:String,fight:String,round:String
@@ -74,7 +74,7 @@ class Delegate:NSObject,NSApplicationDelegate {
 struct Monitor:NSViewRepresentable {
  let player:AVPlayer
  func makeNSView(context:Context)->AVPlayerView{
-  let v=AVPlayerView();v.controlsStyle = .none;v.player=player;return v
+  let v=AVPlayerView();v.controlsStyle = .none;v.videoGravity = .resizeAspect;v.player=player;return v
  }
  func updateNSView(_ v:AVPlayerView,context:Context){}
 }
@@ -120,6 +120,9 @@ final class Desk:ObservableObject {
  @Published var pgmInput=false
  @Published var programRoute=ProgramRoute.obs
  @Published var srtHost="127.0.0.1"; @Published var srtPort="9000"
+ let dragKey=UUID().uuidString
+ @Published var queuePlayback=false
+ @Published var captureHD=false
  @Published var fullHD=false
  @Published var outputStarting=false
  @Published var skippedOutput=0
@@ -129,6 +132,9 @@ final class Desk:ObservableObject {
    skippedOutput=feed?.skipped ?? 0
   }
  }
+ @Published var showLayout=false; @Published var showKeys=false; @Published var showOutput=false
+ @Published var editID:Int?; @Published var title=""; @Published var renaming=false
+ @Published var laneIndex:Int?; @Published var shape=[100,50,100]
  @Published var showInputs=false
  @Published var sizes=Array(repeating:"1280x720",count:4)
  @Published var rates=Array(repeating:"60",count:4)
@@ -138,7 +144,6 @@ final class Desk:ObservableObject {
  @Published var reference:(Clip,Int)?
  @Published var strip=[(Int,NSImage)]()
  @Published var shuttle=UserDefaults.standard.bool(forKey:"shuttle") {didSet{UserDefaults.standard.set(shuttle,forKey:"shuttle")}}
- @Published var showCurve=false
  var generator:AVAssetImageGenerator?,keyMonitor:Any?
 
  @Published var clips=[Clip](); @Published var cuts=[Cut](); @Published var runs=[Run]()
@@ -205,6 +210,7 @@ final class Desk:ObservableObject {
    if follow && end != (active?.seconds ?? 0) {end=active?.seconds ?? 0}
    if let warning=r.warning,!warning.isEmpty {note=warning}
    if let list=r.clips {
+    if op=="rename",let id=selected?.id {selected=list.first{$0.id==id}}
     clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
     if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
      choose(clip)
@@ -275,6 +281,7 @@ final class Desk:ObservableObject {
   preview.seek(to:CMTime(value:Int64(frame)*Int64((1/previewSpeed).rounded()),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
  }
  func save(_ list:[Cut]){
+  queuePlayback=false
   send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
  }
  @Published var programRate=1.0
@@ -284,11 +291,16 @@ final class Desk:ObservableObject {
     if live {send("stop",[:],trainingPaths.isEmpty ? "Captura parada":"Treino parado · fontes mantidas")}
     else {
      var args:[String:Any]=["fight":fight,"round":round,"fps":fps,"device":sourceID(0)]
-     args["fullHD"]=fullHD;args["intra"]=intra;args["route"]=route;args["pgm"]=pgmInput;args["names"]=inputs
+     args["fullHD"]=captureHD;args["intra"]=intra;args["route"]=route;args["pgm"]=pgmInput;args["names"]=inputs
      for i in 0..<countInputs {args["size"+String(i)]=sizes[i];args["rate"+String(i)]=rates[i]}
      for i in 1..<countInputs {args[["second","third","fourth"][i-1]]=sourceID(i)}
      send("start",args,trainingPaths.isEmpty ? "Captura iniciada":"Treino em execução · confira as fontes em Monitores")
     }
+ }
+ func toggleProgram(){
+  if points.isEmpty {if !outputStarting {play()}}
+  else if playing {program.pause();playing=false;pgm="Congelado"}
+  else if pgm=="Fim da fila" {jump(.zero)} else {resume()}
  }
  func takePreview(){
   guard let c=selected,a>=0,b>a,b<=c.frames,!playing,!busy else{return}
@@ -303,7 +315,7 @@ final class Desk:ObservableObject {
    let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD,dipFrames:dipFrames)
    if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times
-   programRate=1;remaining=Int(ceil(comp.duration.seconds))
+   queuePlayback=selection==nil;programRate=1;remaining=Int(ceil(comp.duration.seconds))
    if let feed,feed.playoutDepth>0 {
     playing=true;pgm="Preparando"
     feed.cue(program,item:item){[weak self] in
@@ -366,11 +378,150 @@ final class Desk:ObservableObject {
  }
 }
 extension View {
- func card()->some View {padding(13).background(panel,in:RoundedRectangle(cornerRadius:12))}
+ func card()->some View {padding(8).background(panel,in:RoundedRectangle(cornerRadius:3))}
  func labelStyleRW()->some View {font(.system(size:11,weight:.bold)).tracking(1.4).foregroundStyle(.secondary)}
 }
 struct Console:View {
  @StateObject var d=Desk()
+ @AppStorage("layout.library") var sidebar=235.0
+ @AppStorage("layout.row") var rowPadding=6.0
+ @AppStorage("layout.right") var rightBin=false
+ @AppStorage("layout.strip") var showStrip=true
+ @AppStorage("layout.track") var trackHeight=78.0
+ @AppStorage("layout.zoom") var scale=52.0
+ @AppStorage("layout.stripHeight") var stripHeight=45.0
+ @AppStorage("layout.swap") var reverse=false
+ @AppStorage("layout.full") var wideTrack=false
+ func rename(_ c:Clip){d.editID=c.id;d.title=c.name;d.renaming=true}
+ func preset(_ edit:Bool){
+  sidebar=edit ? 260:210;rowPadding=edit ? 5:7;rightBin=false
+  showStrip=edit;trackHeight=edit ? 94:60;wideTrack=edit;reverse=false;scale=edit ? 64:32;stripHeight=edit ? 55:36
+ }
+ var layoutControls:some View{
+  VStack(alignment:.leading,spacing:14){
+   Text("Área de trabalho").font(.headline)
+   HStack{Button("Edição"){preset(true)};Button("Replay"){preset(false)}}
+   Toggle("Biblioteca à direita",isOn:$rightBin)
+   Toggle("PGM à esquerda",isOn:$reverse)
+   Toggle("Miniaturas da fonte",isOn:$showStrip)
+   Toggle("Timeline em toda a largura",isOn:$wideTrack)
+   Slider(value:$sidebar,in:190...320){Text("Largura da biblioteca")}
+   Slider(value:$rowPadding,in:3...14){Text("Altura dos clipes")}
+   if showStrip {Slider(value:$stripHeight,in:30...80){Text("Altura das miniaturas")}}
+   Slider(value:$trackHeight,in:56...140){Text("Altura da faixa")}
+   Button("Concluir"){d.showLayout=false}.keyboardShortcut(.defaultAction)
+  }.padding(22).frame(width:420)
+ }
+ func changeCurve(_ index:Int,_ values:[Int]?){
+  guard d.cuts.indices.contains(index),!d.busy else{return}
+  var q=d.cuts
+  let x=q[index]
+  q[index]=Cut(id:x.id,start:x.start,end:x.end,speed:values==nil ? x.speed:1,curve:values,crop:x.crop)
+  d.save(q);d.laneIndex=nil
+ }
+ func curvePanel(_ i:Int)->some View{
+  VStack(alignment:.leading,spacing:12){
+   Text("Velocidade · clipe "+String(i+1)).font(.headline)
+   HStack{Button("Impacto"){d.shape=[100,25,100]};Button("Final"){d.shape=[100,50,25]};Button("Constante"){changeCurve(i,nil)}}
+   graph(d.shape).frame(height:55).background(Color.black.opacity(0.3))
+   ForEach(0..<3,id:\.self){k in
+    HStack{
+     Text(["Início","Meio","Fim"][k]).frame(width:45)
+     Slider(value:Binding(get:{Double(d.shape[k])},set:{d.shape[k]=Int($0)}),in:25...100,step:1)
+     Text("\(d.shape[k])%").monospacedDigit().frame(width:45)
+    }
+   }
+   Button("Aplicar ao clipe"){changeCurve(i,d.shape)}.buttonStyle(.borderedProminent)
+  }.padding().frame(width:330)
+ }
+ func graph(_ values:[Int])->some View{
+  GeometryReader{g in
+   Path{p in
+    let w=g.size.width/2
+    func y(_ i:Int)->CGFloat{(1-Double(values[i])/100)*(g.size.height-4)+2}
+    p.move(to:CGPoint(x:0,y:y(0)))
+    for k in 1...2{
+     let mid=w*(CGFloat(k)-0.5)
+     p.addCurve(to:CGPoint(x:w*CGFloat(k),y:y(k)),control1:CGPoint(x:mid,y:y(k-1)),control2:CGPoint(x:mid,y:y(k)))
+    }
+   }.stroke(Color.yellow,lineWidth:1.5)
+  }
+ }
+ func seconds(_ x:Cut)->Double{
+  let fps=d.clips.first{$0.id==x.id}?.fps ?? 60
+  if x.curve==nil {return Double(x.end-x.start)/Double(fps)/x.speed}
+  return Double(x.ranges(fps).reduce(Int64(0)){$0+$1.1})/60000
+ }
+ func segment(_ i:Int,_ x:Cut,_ c:Clip,_ offset:Double,_ duration:Double)->some View{
+  let width=max(145,min(5000,duration*scale))
+  return VStack(alignment:.leading,spacing:2){
+   Text(stamp(Int(offset))+"   ┊   "+String(format:"%.2f s",duration)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+   VStack(alignment:.leading,spacing:2){
+    Button{d.choose(c,x)} label:{Text("\(i+1)  "+c.name).bold().lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)}.buttonStyle(.plain).draggable(d.dragKey+String(i)).help("Arraste o título para mover o clipe")
+    if trackHeight>70 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
+    graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
+     .contentShape(Rectangle())
+     .gesture(DragGesture(minimumDistance:0).onChanged{v in
+      if d.selected?.id != c.id || d.a != x.start || d.b != x.end {d.choose(c,x)}
+      let fraction=max(0,min(1,v.location.x/max(1,width-10)))
+      d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
+     }).help("Arraste para navegar na fonte")
+    HStack(spacing:4){
+     Button("↶"){var q=d.cuts;q.swapAt(i,i-1);d.save(q)}.disabled(i==0).help("Mover à esquerda")
+     Button("Curva"){d.shape=x.curve ?? [100,50,100];d.laneIndex=i}
+      .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0 {d.laneIndex=nil}})){curvePanel(i)}
+     Button("＋"){var q=d.cuts;q.insert(x,at:i);d.save(q)}.help("Duplicar")
+     Button("×"){var q=d.cuts;q.remove(at:i);d.save(q)}.help("Remover da montagem")
+    }.controlSize(.mini).disabled(d.busy)
+   }.padding(5).frame(width:width,height:trackHeight,alignment:.leading).background(Color(red:0.15,green:0.31,blue:0.43))
+  }.frame(width:width,alignment:.leading)
+   .overlay(alignment:.leading){
+    if d.queuePlayback && d.points.indices.contains(i) {
+     TimelineView(.periodic(from:.now,by:1/20.0)){_ in
+      let t=d.program.currentTime().seconds-offset
+      if t>=0 && t<duration {Rectangle().fill(.red).frame(width:2).offset(x:width*t/duration)}
+     }.allowsHitTesting(false)
+    }
+   }
+   .dropDestination(for:String.self){items,_ in
+    guard !d.busy,let key=items.first,key.hasPrefix(d.dragKey),let from=Int(key.dropFirst(d.dragKey.count)),d.cuts.indices.contains(from),d.cuts.indices.contains(i),from != i else{return false}
+    var q=d.cuts
+    let moving=q.remove(at:from);q.insert(moving,at:i);d.save(q);return true
+   }
+ }
+ var track:some View{
+  let lengths=d.cuts.map{seconds($0)}
+  return ScrollView(.horizontal){
+   HStack(spacing:2){
+    ForEach(d.cuts.indices,id:\.self){i in
+     let x=d.cuts[i]
+     if let c=d.clips.first(where:{$0.id==x.id}){
+      segment(i,x,c,lengths.prefix(i).reduce(0,+),lengths[i])
+     }
+    }
+   }
+  }.frame(height:trackHeight+26)
+ }
+ var screens:some View {
+  HStack(spacing:3){
+   if reverse {program}
+   preview.disabled(d.openingVideo || d.selected==nil)
+   if !reverse {program}
+  }.frame(maxWidth:.infinity,maxHeight:.infinity).background(panel)
+ }
+ var workspace:some View {
+  HStack(spacing:4){
+   if !rightBin {library}
+   VStack(spacing:4){
+    if d.browsing {history}else{instant}
+    screens
+    if showStrip {timeline}
+    if !wideTrack {queue}
+   }
+   if rightBin {library}
+  }
+ }
+
  var instant:some View {
   HStack(spacing:10){
    Text("ÚLTIMOS").labelStyleRW()
@@ -383,7 +534,7 @@ struct Console:View {
    Text(d.selected.map{"Prévia · "+$0.name} ?? "Importe ou marque um lance").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
    Spacer()
    Button("Enviar trecho ao programa"){d.takePreview()}
-    .buttonStyle(.borderedProminent).tint(.indigo)
+    .buttonStyle(.borderedProminent).tint(violet)
     .keyboardShortcut(.return,modifiers:.command)
     .disabled(d.selected==nil || d.b<=d.a || d.playing || d.busy || d.outputStarting)
     .help("⌘ Return · reproduz o trecho I/O sem alterar a montagem. Substitui o programa pausado.")
@@ -391,10 +542,10 @@ struct Console:View {
   }.card()
  }
  var top:some View {
-  HStack(spacing:14){
+  HStack(spacing:8){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.6.9 RC1").labelStyleRW()
+   Button("Área de trabalho"){d.showLayout=true};Button("Atalhos"){d.showKeys=true}
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
@@ -420,7 +571,7 @@ struct Console:View {
     Button("Importar vídeo completo…"){d.load()}
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
-   Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
+   Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Saídas")
    if let feed=d.feed {Text(feed.status).font(.caption).foregroundStyle(feed.overloaded ? Color.orange:Color.secondary).help(feed.lossSummary+" · Pico da fila: \(feed.peak) · pico da coleta à escrita: \(feed.peakAgeMS) ms · proteção aplicada ao iniciar uma nova fila")}
    if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Partida: \(d.feed?.startupSkipped ?? 0) · após partida: \(max(0,d.skippedOutput-(d.feed?.startupSkipped ?? 0))) · total por causa · temporizador atrasado: \(d.feed?.lateIntervals ?? 0) · fila cheia: \(d.feed?.queueFull ?? 0) · imagens substituídas (à parte): \(d.feed?.replaced ?? 0)")}
    Button("Saída limpa"){d.output()}
@@ -428,20 +579,19 @@ struct Console:View {
  }
  var capture:some View {
   HStack(spacing:10){
-   Button(d.fullHD ? "Entradas · 1080p":"Entradas…"){d.showInputs=true}.popover(isPresented:$d.showInputs){routing}.disabled(d.live)
+   Button(d.captureHD ? "Entradas · 1080p":"Entradas…"){d.showInputs=true}.disabled(d.live)
    Text((d.device == -6 ? "TREINO · sem áudio":d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A"))+(d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route))).foregroundStyle(violet)
    if d.live && d.countInputs>1 && d.route != "Multiview" {syncMenu}
    Button("Monitores"){d.openInputs()}
    Picker("",selection:$d.fps){Text("30 fps").tag(30);Text("60 fps").tag(60)}.frame(width:88).disabled(d.live)
-   Picker("",selection:$d.fight){Text("Luta 1").tag(1);Text("Luta 2").tag(2)}.frame(width:94).disabled(d.live)
-   Picker("",selection:$d.round){ForEach(1...3,id:\.self){i in Text("R"+String(i)).tag(i)}}.pickerStyle(.segmented).frame(width:130)
-    .onChange(of:d.round){v in if d.live {d.send("round",["key":d.current,"round":v],"Round atualizado")}}
+   Button("Saídas…"){d.showOutput=true}
+   Spacer()
    Button(d.live ? (d.trainingPaths.isEmpty ? "Parar captura":"Parar treino"):d.trainingPaths.isEmpty ? "Gravar":"Iniciar treino"){
     d.toggleCapture()
    }.buttonStyle(.borderedProminent).tint(.red).disabled(!d.live && !d.watched.isEmpty).help(d.watched.isEmpty ? "Controla a gravação das fontes em disco":"Desligue o acompanhamento ISO antes de gravar")
    Spacer()
    Picker("",selection:$d.size){ForEach([3,5,10,15],id:\.self){v in Text("\(v) s").tag(v)}}.frame(width:80)
-   Button(!d.watched.isEmpty ? "◆  POI ISO":d.live ? "◆  Marcar POI":"◆  POI na prévia"){d.poi()}.buttonStyle(.borderedProminent).keyboardShortcut(d.shuttle ? "m":"p",modifiers:[]).disabled(!d.live && d.watched.isEmpty && d.selected==nil)
+   Button(!d.watched.isEmpty ? "◆  POI ISO":d.live ? "◆  Marcar POI":"◆  POI na prévia"){d.poi()}.buttonStyle(.borderedProminent).disabled(!d.live && d.watched.isEmpty && d.selected==nil)
   }.disabled(d.busy).card()
  }
  var history:some View{
@@ -449,7 +599,7 @@ struct Console:View {
    Button("‹ Voltar"){d.browsing=false};Text("HISTÓRICO").labelStyleRW()
    Picker("",selection:$d.run){
     if d.runs.isEmpty {Text("Sem captura").tag("")}
-    ForEach(d.runs,id:\.key){r in Text("L\(r.fight) · "+Date(timeIntervalSince1970:r.started).formatted(date:.numeric,time:.standard)+(r.expires==nil ? "":" · expira")).tag(r.key)}
+    ForEach(d.runs,id:\.key){r in Text(""+Date(timeIntervalSince1970:r.started).formatted(date:.numeric,time:.standard)+(r.expires==nil ? "":" · expira")).tag(r.key)}
    }.frame(width:228).onChange(of:d.run){_ in d.follow=true;d.end=d.active?.seconds ?? 0}
    let n=d.active?.seconds ?? 0
    Slider(value:Binding(get:{Double(min(n,d.end))},set:{d.follow=false;d.end=Int($0)}),in:0...Double(max(n,1)),step:1).disabled(n==0)
@@ -457,7 +607,7 @@ struct Console:View {
    Button("Fim"){d.follow=true;d.end=n}
    Button("Salvar trecho"){d.send("mark",["key":d.run,"end":d.end,"size":d.size],"Trecho salvo")}.disabled(d.busy || d.end<d.size)
    Button("Encerrar"){d.confirm=true}.disabled(d.busy || d.run==d.current || d.active?.expires != nil)
-    .confirmationDialog("Liberar o buffer em 60 minutos? Os lances salvos permanecem.",isPresented:$d.confirm,titleVisibility:.visible){Button("Encerrar luta",role:.destructive){d.send("finish",["key":d.run,"minutes":60],"Buffer expira em 60 min")}}
+    .confirmationDialog("Liberar o buffer em 60 minutos? Os lances salvos permanecem.",isPresented:$d.confirm,titleVisibility:.visible){Button("Encerrar sessão",role:.destructive){d.send("finish",["key":d.run,"minutes":60],"Buffer expira em 60 min")}}
   }.card()
  }
  var trainingControls:some View {
@@ -486,7 +636,11 @@ struct Console:View {
    Divider()
    trainingControls
    Divider()
-   Text("LANCES    /    \(d.clips.count)").labelStyleRW()
+   HStack{
+    Text("CLIPES   /   \(d.clips.count)").labelStyleRW()
+    Spacer()
+    Button("Renomear"){if let c=d.selected {rename(c)}}.disabled(d.selected==nil || d.busy)
+   }
    if d.clips.isEmpty {Text("Ou grave e marque um lance.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
    ScrollView{
     LazyVStack(spacing:5){
@@ -494,23 +648,23 @@ struct Console:View {
       Button{d.choose(c)}label:{
        VStack(alignment:.leading,spacing:5){
         Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
-        Text("L\(c.fight)   R\(c.round)    ·    \((c.end ?? c.frames)-(c.start ?? 0)) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
-       }.frame(maxWidth:.infinity,alignment:.leading).padding(10).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:7))
-      }.buttonStyle(.plain)
+        Text("\((c.end ?? c.frames)-(c.start ?? 0)) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
+       }.frame(maxWidth:.infinity,alignment:.leading).padding(rowPadding).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:2))
+      }.buttonStyle(.plain).contextMenu{Button("Renomear…"){rename(c)}}
      }
     }
    }
-  }.frame(width:193).card()
+  }.frame(width:sidebar).card()
  }
  var preview:some View{
-  VStack(spacing:9){
-   HStack{Text("PRÉVIA DO LANCE").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
+  VStack(spacing:5){
+   HStack{Text("PVW").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
     Button("▶︎ / Ⅱ  Prévia"){
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
     }
     Spacer();if let c=d.selected {Text(stamp(d.frame/c.fps)+" / "+stamp(c.frames/c.fps)).monospacedDigit().help("Quadro "+String(d.frame))}}
-   Color.black.overlay{Monitor(player:d.preview).aspectRatio(16/9,contentMode:.fit).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
+   Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.preview).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
     .overlay {
      if d.openingVideo {
       ZStack {Color.black.opacity(0.85);ProgressView(d.note).controlSize(.small)}
@@ -520,83 +674,80 @@ struct Console:View {
     }
    Slider(value:Binding(get:{Double(d.frame)},set:{d.seek(Int($0))}),in:0...Double(max(1,(d.selected?.frames ?? 1)-1)),step:1)
    HStack{
-    Button("◀"){d.still();d.seek(d.frame-1)}.keyboardShortcut(.leftArrow,modifiers:[])
-    Button("▶"){d.still();d.seek(d.frame+1)}.keyboardShortcut(.rightArrow,modifiers:[])
-    Button("I  \(d.a)"){d.markIn()}.keyboardShortcut("i",modifiers:[])
-    Button("O  \(d.b)"){d.markOut()}.keyboardShortcut("o",modifiers:[])
+    Button("◀"){d.still();d.seek(d.frame-1)}
+    Button("▶"){d.still();d.seek(d.frame+1)}
+    Button("I  \(d.a)"){d.markIn()}
+    Button("O  \(d.b)"){d.markOut()}
     Spacer()
-    Button(d.curve==nil ? "Curva":"Curva ✓"){d.showCurve=true}.popover(isPresented:$d.showCurve){rampControls}
+
     Picker("",selection:$d.speed){Text("1×").tag(1.0);Text("½×").tag(0.5);Text("¼×").tag(0.25)}.frame(width:65).disabled(d.curve != nil)
     Button("+ Fila"){d.add()}.disabled(d.busy).buttonStyle(.borderedProminent)
    }
   }.disabled(d.selected==nil).card()
  }
  var program:some View{
-  VStack(spacing:9){
-   HStack{Text(d.playing ? "● PROGRAMA":"PROGRAMA · SAÍDA").font(.caption.bold()).foregroundStyle(d.playing ? Color.red:Color.secondary)
+  VStack(spacing:5){
+   HStack{Text(d.playing ? "● PGM":"PGM").font(.caption.bold()).foregroundStyle(d.playing ? Color.red:Color.secondary)
     Picker("Ritmo",selection:$d.programRate){
      Text("¼×").tag(0.25);Text("½×").tag(0.5);Text("1×").tag(1.0)
     }.labelsHidden().pickerStyle(.segmented).frame(width:126).disabled(d.points.isEmpty)
      .onChange(of:d.programRate){v in if d.playing && d.pgm != "Preparando" {d.program.rate=Float(v)}}
      .help("Multiplica a velocidade do programa sem áudio. Não altera a exportação.");Spacer();Text(d.pgm).lineLimit(1);Text(stamp(d.remaining)).monospacedDigit()}
-   Monitor(player:d.program).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).clipped()
+   Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.program)}.clipped()
    HStack{
     Button(d.points.isEmpty ? "▶ Tocar fila":(d.playing ? "Congelar":"Retomar")){
-     if d.points.isEmpty {d.play()}else if d.playing {d.program.pause();d.playing=false;d.pgm="Congelado"}else if d.pgm=="Fim da fila"{d.jump(.zero)}else{d.resume()}
-    }.keyboardShortcut(.space,modifiers:[]).buttonStyle(.borderedProminent).disabled(d.points.isEmpty && (d.cuts.isEmpty || d.outputStarting))
+     d.toggleProgram()
+    }.buttonStyle(.borderedProminent).disabled(d.points.isEmpty && (d.cuts.isEmpty || d.outputStarting))
     Group{
      Button("Próximo"){if let t=d.points.first(where:{$0.seconds>d.program.currentTime().seconds+0.001}) {d.jump(t)}else{d.stop()}}
      Button("Reiniciar"){d.jump(.zero)}
      Button("■ Preto"){d.stop()}.keyboardShortcut(.escape,modifiers:[]).help("Interrompe o replay e deixa a saída em preto")
     }.disabled(d.points.isEmpty)
-   }.frame(height:44)
+   }.frame(height:43)
   }.card()
  }
  var queue:some View{
   VStack(alignment:.leading){
-   HStack{Text("MONTAGEM    /    \(d.cuts.count)").labelStyleRW();Spacer()
-    Picker("Entre lances",selection:$d.dipFrames){
-     Text("Corte").tag(0);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
-    }.fixedSize().disabled(!d.points.isEmpty).help("Saída e entrada graduais pelo preto na fila e no MP4 do programa")
+   HStack{Text("V1   /   \(d.cuts.count)").labelStyleRW();Slider(value:$scale,in:10...100).frame(width:80).help("Zoom da timeline");Spacer()
+    Picker("Transição",selection:$d.dipFrames){
+     Text("Corte").tag(0);Text("Dissolver · 0,2 s").tag(-12);Text("Dissolver · 0,4 s").tag(-24);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
+    }.fixedSize().disabled(!d.points.isEmpty).help("Transição da montagem e do MP4 de programa")
     Picker("60 fps",selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3);Text("Rust GPU · beta").tag(4)}.fixedSize().disabled(!d.points.isEmpty).onChange(of:d.quality){_ in d.refreshCutPreview()}
     Menu(d.exporting ? "Exportando…":"Exportar MP4"){
      Button("Programa · sem áudio"){d.exportProgram()}
-     Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.dipFrames>0 || d.cuts.contains{$0.curve != nil || $0.crop != nil})
+     Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.dipFrames != 0 || d.cuts.contains{$0.curve != nil || $0.crop != nil})
     }.fixedSize().disabled(d.cuts.isEmpty || d.busy || d.exporting)}
    if d.cuts.isEmpty {Text("Marque entrada e saída com I e O. Use + Fila para montar o replay.").foregroundStyle(.secondary).frame(height:72)}
-   else{
-    ScrollView(.horizontal){
-     HStack{
-      ForEach(d.cuts.indices,id:\.self){i in
-       let x=d.cuts[i]
-       if let c=d.clips.first(where:{$0.id==x.id}){
-        VStack(alignment:.leading){
-         Button("\(i+1)   "+c.name){d.choose(c,x)}.lineLimit(1).buttonStyle(.plain).bold()
-         Text("\(x.start) → \(x.end)     \(x.description)").font(.caption).monospacedDigit()
-         HStack{
-          Button("←"){var q=d.cuts;q.swapAt(i,i-1);d.save(q)}.disabled(i==0)
-          Button("Duplicar"){var q=d.cuts;q.insert(x,at:i);d.save(q)}
-          Button("×"){var q=d.cuts;q.remove(at:i);d.save(q)}
-         }.controlSize(.small).disabled(d.busy)
-        }.frame(width:150,alignment:.leading).padding(8).background(violet.opacity(0.14),in:RoundedRectangle(cornerRadius:7))
-       }
-      }
-     }
-    }.frame(height:90)
-   }
+   else{track}
   }.card()
  }
  var body:some View {
   VStack(spacing:7){
    top;capture
-   if d.browsing {history}else{instant}
-   HStack(spacing:10){library;preview.disabled(d.openingVideo || d.selected==nil);program}
-   timeline
-   queue
+   workspace
+   if wideTrack {queue}
    HStack{Text(d.note).lineLimit(1);Spacer();if d.live {ForEach(Array(d.health.enumerated()),id:\.offset){i,h in
      Text(["A","B","C","D"][i]+" "+h.label).font(.caption.monospacedDigit()).foregroundStyle(h.alarm ? Color.orange : Color.green)
-    }}else{Text("\(d.shuttle ? "M":"P")   POI      /      ← →   QUADRO      /      ESPAÇO   PROGRAMA").labelStyleRW()}}.foregroundStyle(.secondary)
-  }.padding(16).frame(minWidth:1190,minHeight:720).background(Color(white:0.055)).preferredColorScheme(.dark).tint(violet)
+    }}}.foregroundStyle(.secondary)
+  }.padding(7).controlSize(.small).frame(minWidth:1190,minHeight:720).background(Color(white:0.075)).preferredColorScheme(.dark).tint(violet)
+   .sheet(isPresented:$d.showKeys){shortcutEditor}
+   .sheet(isPresented:$d.showLayout){layoutControls}
+   .sheet(isPresented:$d.showOutput){outputSettings}
+   .sheet(isPresented:$d.showInputs){routing}
+   .onReceive(NotificationCenter.default.publisher(for:Notification.Name("RWPanel"))){n in
+    switch n.object as? String {
+    case "in":if !d.live && !d.busy {d.showInputs=true}
+    case "out":d.showOutput=true
+    case "layout":d.showLayout=true
+    case "keys":d.showKeys=true
+    default:break
+    }
+   }
+   .alert("Renomear clipe",isPresented:$d.renaming){
+    TextField("Nome",text:$d.title)
+    Button("Cancelar",role:.cancel){}
+    Button("Salvar"){if let id=d.editID {d.send("rename",["id":id,"title":d.title],"Clipe renomeado")}}.disabled(d.busy || d.title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+   }
    .alert("Não foi possível abrir o vídeo",isPresented:Binding(get:{d.importError != nil},set:{if !$0 {d.importError=nil}})){
     Button("OK"){d.importError=nil}
    } message:{Text(d.importError ?? "")}
@@ -604,5 +755,13 @@ struct Console:View {
 }
 @main struct Rewind:App {
  @NSApplicationDelegateAdaptor(Delegate.self) var delegate
- var body:some Scene {Window("REWIND",id:"console"){Console()}.defaultSize(width:1320,height:800).windowResizability(.contentMinSize)}
+ var body:some Scene {Window("REWIND",id:"console"){Console()}.defaultSize(width:1320,height:800).windowResizability(.contentMinSize).commands{
+  CommandMenu("Entradas"){Button("Configurar entradas…"){panelRequest("in")}}
+  CommandMenu("Saídas"){Button("Configurar saídas…"){panelRequest("out")}}
+  CommandMenu("Espaço de trabalho"){
+   Button("Personalizar interface…"){panelRequest("layout")}
+   Button("Editar atalhos…"){panelRequest("keys")}
+  }
+ }}
+ func panelRequest(_ key:String){NotificationCenter.default.post(name:Notification.Name("RWPanel"),object:key)}
 }

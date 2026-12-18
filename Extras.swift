@@ -111,12 +111,28 @@ extension Desk {
  }
  func watchKeys(){
   keyMonitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] event in
-   guard let self,self.shuttle,event.window?.title=="REWIND",event.modifierFlags.intersection([.command,.control,.option]).isEmpty,!(event.window?.firstResponder is NSTextView),let key=event.charactersIgnoringModifiers?.lowercased() else{return event}
+   guard let self,event.window?.title=="REWIND",event.modifierFlags.intersection([.command,.control,.option]).isEmpty,!(event.window?.firstResponder is NSTextView),let key=event.charactersIgnoringModifiers?.lowercased() else{return event}
+   guard event.window?.attachedSheet == nil else {return event}
+   let normalized=RWShortcuts.normalize(key)
+   if let action=RWShortcuts.actions.first(where:{RWShortcuts.key($0,shuttle:self.shuttle)==normalized}) {
+    if event.isARepeat && action != "left" && action != "right" {return nil}
+    switch action {
+    case "in":self.markIn()
+    case "out":self.markOut()
+    case "poi":self.poi()
+    case "program":self.toggleProgram()
+    case "left":self.still();self.seek(self.frame-1)
+    case "right":self.still();self.seek(self.frame+1)
+    default:break
+    }
+    return nil
+   }
+   guard self.shuttle else {return event}
    let row:[UInt16:Int]=[18:1,19:2,20:3,21:4,23:5,22:6,26:7]
    if let digit=row[event.keyCode] ?? Int(key),digit>=1,digit<=7 {
     self.still();self.seek(self.frame+[1,2,3,5,10,15,30][digit-1]*(event.modifierFlags.contains(.shift) ? -1:1));return nil
    }
-   guard ["m","i","o","k","a","u","p","h","l","b","0","d","n"].contains(key) else{return event}
+   guard ["k","a","u","p","h","l","b","0","d","n"].contains(key) else{return event}
    if event.isARepeat{return nil}
    switch key {
    case "m":self.poi()
@@ -140,27 +156,6 @@ extension Desk {
  }
 }
 extension Console {
- var rampControls:some View{
-  VStack(alignment:.leading,spacing:14){
-   Text("Curva de velocidade").font(.headline)
-   HStack{
-    Button("Impacto"){d.curve=[100,25,100]}
-    Button("Final"){d.curve=[100,50,25]}
-    Button("Constante"){d.curve=nil;d.showCurve=false}
-   }
-   if let values=d.curve {
-    ForEach(0..<3,id:\.self){i in
-     HStack{
-      Text(["Início","Meio","Fim"][i]).frame(width:42)
-      Slider(value:Binding(get:{Double(d.curve?[i] ?? 100)},set:{v in d.curve?[i]=Int(v)}),in:25...100,step:1)
-      Text("\(values[i])%").monospacedDigit().frame(width:46)
-     }
-    }
-    Text("A curva será aplicada na fila e no MP4 do programa.").foregroundStyle(.secondary)
-   }
-   Button("Concluir"){d.showCurve=false}.buttonStyle(.borderedProminent)
-  }.padding().frame(width:320)
- }
  var timeline:some View{
   VStack(spacing:6){
    HStack(spacing:10){
@@ -183,13 +178,72 @@ extension Console {
      ForEach(d.strip.indices,id:\.self){i in
       let entry=d.strip[i]
       Button{d.seek(entry.0)}label:{
-       Image(nsImage:entry.1).resizable().scaledToFill().frame(maxWidth:.infinity).frame(height:45).clipped()
+       Image(nsImage:entry.1).resizable().scaledToFill().frame(maxWidth:.infinity).frame(height:stripHeight).clipped()
         .overlay(alignment:.bottomLeading){Text(" Q \(entry.0) ").font(.caption2).monospacedDigit().background(.black.opacity(0.78))}
         .opacity(entry.0>=d.a && entry.0<d.b ? 1:0.42)
       }.buttonStyle(.plain).accessibilityLabel("Quadro \(entry.0)")
      }
-    }.frame(height:45)
+    }.frame(height:stripHeight)
    }
-  }.padding(.horizontal,10).padding(.vertical,6).background(panel,in:RoundedRectangle(cornerRadius:9))
+  }.padding(.horizontal,10).padding(.vertical,6).background(panel,in:RoundedRectangle(cornerRadius:3))
  }
+}
+
+// Shared preferences are read on each key event, so edits apply immediately.
+private enum RWShortcuts {
+ static let actions=["in","out","poi","program","left","right"]
+ static let labels=["Entrada","Saída","POI","Programa","Quadro anterior","Quadro seguinte"]
+ static let defaults=["i","o","p","space","left","right"]
+ static func normalize(_ value:String)->String {
+  switch value {
+  case " ":return "space"
+  case "\u{f702}":return "left"
+  case "\u{f703}":return "right"
+  default:return value.lowercased().trimmingCharacters(in:.whitespacesAndNewlines)
+  }
+ }
+ static func key(_ action:String,shuttle:Bool)->String {
+  let index=actions.firstIndex(of:action)!
+  return UserDefaults.standard.string(forKey:"rw.shortcut."+action) ?? (action=="poi" && shuttle ? "m":defaults[index])
+ }
+}
+private typealias ShortcutValue<T> = SwiftUI.State<T>
+private struct RWShortcutEditor:View {
+ @Environment(\.dismiss) private var dismiss
+ @ShortcutValue private var values=RWShortcuts.actions.map{RWShortcuts.key($0,shuttle:false)}
+ @ShortcutValue private var message=""
+ private var valid:Bool {
+  let keys=values.map{RWShortcuts.normalize($0)}
+  let reserved=["a","k","u","h","l","b","0","d","n","1","2","3","4","5","6","7"]
+  return Set(keys).count==keys.count && keys.enumerated().allSatisfy{ index,key in
+   !reserved.contains(key) && (!( ["p","m"].contains(key)) || index==2) && (key.count==1 && key.unicodeScalars.allSatisfy{CharacterSet.letters.contains($0)} || ["space","left","right"].contains(key))
+  }
+ }
+ var body:some View {
+  VStack(alignment:.leading,spacing:12){
+   Text("Atalhos do operador").font(.headline)
+   Text("Use uma letra, space, left ou right. Sem modificadores. Letras do Shuttle e números 0–7 ficam reservados.").font(.caption).foregroundStyle(.secondary)
+   ForEach(RWShortcuts.actions.indices,id:\.self){i in
+    HStack {Text(RWShortcuts.labels[i]).frame(width:140,alignment:.leading);TextField("Tecla",text:$values[i])}
+   }
+   if !valid {Text("Conflito ou tecla reservada/inválida. Escolha teclas únicas.").foregroundStyle(.red)}
+   Text("No padrão, POI usa P; com Shuttle ativo, M. Uma personalização substitui ambos.").font(.caption)
+   Text(message).font(.caption).foregroundStyle(.secondary)
+   HStack {
+    Button("Restaurar padrão"){
+     for action in RWShortcuts.actions {UserDefaults.standard.removeObject(forKey:"rw.shortcut."+action)}
+     values=RWShortcuts.defaults;message="Padrões restaurados."
+    }
+    Spacer()
+    Button("Salvar"){
+     for (i,action) in RWShortcuts.actions.enumerated(){UserDefaults.standard.set(RWShortcuts.normalize(values[i]),forKey:"rw.shortcut."+action)}
+     message="Atalhos salvos."
+    }.disabled(!valid)
+    Button("Fechar"){dismiss()}
+   }
+  }.padding(20).frame(width:480)
+ }
+}
+extension Console {
+ var shortcutEditor:some View {RWShortcutEditor()}
 }

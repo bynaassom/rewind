@@ -20,7 +20,7 @@ This experimental build uses SwiftUI and AVFoundation. The local build bundles P
 
 On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
 
-Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+Select program resolution and destination in **Saídas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
 
 **M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
 
@@ -140,7 +140,7 @@ Choose **Base** or another camera in **Fonte** (Source). Switching preserves the
 
 ### Speed curves and zoom
 
-In **Curva**, choose **Impacto** or **Final**. Set **Início**, **Meio**, and **Fim** (start, middle, and end) from 25% to 100%. Confirm and click **+ Fila**. Preview uses a fixed speed. Program applies curves in blocks of up to three frames.
+Click **+ Fila**. Drag clip titles on V1 to reorder. In the clip’s **Curva** panel, choose **Impacto** or **Final**. Set **Início**, **Meio**, and **Fim** (start, middle, and end) from 25% to 100%. Click **Aplicar ao clipe**. Preview uses a fixed speed. Program applies curves in blocks of up to three frames.
 
 Open **Zoom**, choose 1× to 4× magnification, and pan horizontally and vertically. Check Preview and click **+ Fila**. Thumbnails show the original. Each entry keeps its own settings.
 
