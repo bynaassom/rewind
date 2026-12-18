@@ -12,7 +12,7 @@ import AVFoundation
   let feed=LocalFeed(fullHD:ProcessInfo.processInfo.environment["RW_TEST_LIGHT"] != "1")
   feed.onFailure={print($0)}
   try feed.start(player,executable:URL(fileURLWithPath:args[2]),route:ProgramRoute(rawValue:args[3])!,port:Int(args[4])!)
-  defer {feed.stop();RunLoop.main.run(until:Date().addingTimeInterval(1.1));precondition(!feed.process.isRunning)}
+  defer {feed.stop();feed.stop();RunLoop.main.run(until:Date().addingTimeInterval(1.1));precondition(!feed.process.isRunning)}
   RunLoop.main.run(until:Date().addingTimeInterval(0.5))
   let start=Date()
   let warmup=feed.skipped
@@ -20,7 +20,12 @@ import AVFoundation
   while player.currentTime().seconds<5.96 && Date().timeIntervalSince(start)<9 && feed.process.isRunning {
    RunLoop.main.run(until:Date().addingTimeInterval(0.01))
   }
-  print(args[3],"playback",player.currentTime().seconds,"wall",Date().timeIntervalSince(start),"missed ticks",feed.skipped,"late",feed.lateIntervals,"queue full",feed.queueFull,"of which before play",warmup)
+  print(args[3],"playback",player.currentTime().seconds,"wall",Date().timeIntervalSince(start),"missed ticks",feed.skipped,"late",feed.lateIntervals,"queue full",feed.queueFull,"replaced",feed.replaced,"of which before play",warmup)
   precondition(feed.process.isRunning && player.currentTime().seconds>5.9)
+  player.pause()
+  RunLoop.main.run(until:Date().addingTimeInterval(1.0))
+  player.replaceCurrentItem(with:nil)
+  RunLoop.main.run(until:Date().addingTimeInterval(1.0))
+  precondition(feed.process.isRunning)
  }
 }

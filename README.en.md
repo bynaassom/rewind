@@ -20,7 +20,7 @@ Select one destination in **Entradas** and start it from the top bar. Output is 
 - **SRT** calls an IPv4 listener on the configured port. Output is unencrypted. Use a trusted network.
 - **NDI** publishes **REWIND PGM** on your network. The NDI runtime is required. Check recipients before starting.
 
-On Windows, extract the folder and open `Console.cmd` if permitted by local policy. Preview requires Windows Media Player. Place a compatible FFmpeg next to RWND.exe to export. Play at least five seconds and select **Marcar 5 s** to export a slow motion clip ending at the playhead. **GPU · 1080p60** uses the end of the file. Windows preview does not yet interpolate in real time.
+On Windows, extract the folder and open `Console.cmd` if permitted by local policy. Preview supports up to four local files with Windows Media Player. Select the export angle in the list. **Alinhar pelo ativo** pauses the players and seeks to the selected time approximately. Place a compatible FFmpeg next to RWND.exe to export. Play at least five seconds and select **Marcar 5 s** to export a slow motion clip ending at the playhead. **GPU · 1080p60** uses the end of the file. Windows preview does not yet interpolate in real time.
 
 ### Experimental GPU interpolation
 
@@ -52,7 +52,7 @@ Our goal is to run instant replay from up to four cameras on macOS and Windows u
 | 6. Slow motion and networking | Experimental | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
 | 7. Live production | Pending | Measure dropped frames, drift, latency, and disk use over extended sessions. Verify ATEM return and OBS reception before recommending live use. |
 
-**Windows prototype 0.4.6** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
+**Windows prototype 0.4.6** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. Simultaneous multi-camera recording is currently Mac-only.
 
 ## Build on a Mac
 

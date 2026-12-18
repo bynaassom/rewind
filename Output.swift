@@ -22,14 +22,21 @@ final class LocalFeed {
  private(set) var lateIntervals=0
  private(set) var queueFull=0
  var skipped:Int {lateIntervals+queueFull}
- private var origin=0.0
- private var ticks=0
+ private let lock=NSLock()
+ private var latest:CVPixelBuffer?
+ private var resetFrame=false
+ private var discarded=0
+ private var late=0
+ private var full=0
+ private var clock:DispatchSourceTimer?
+ private var closing=false
+ private let capacity=DispatchSemaphore(value:2)
+ private(set) var replaced=0
  init(fullHD:Bool=false){
   width=fullHD ? 1920:1280; height=fullHD ? 1080:720; fps=fullHD ? 60:30
   black=Data(count:width*height*4)
  }
- var last:Data?
- private var pending=0
+ private var last:Data?
  var stopped=false
  var onFailure:((String)->Void)?
  private let context=CIContext(options:[.cacheIntermediates:false])
@@ -112,21 +119,31 @@ final class LocalFeed {
    }
   }
   termination=NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main){[weak self] _ in self?.stop(quitting:true)}
-  origin=ProcessInfo.processInfo.systemUptime
+
   let interval=1/Double(fps)
+  // Keep the UI responsible only for AVPlayer access. The sender samples
+  // the newest buffer at its own cadence, with at most two writes in flight.
+  tick(player)
+  let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
+  source.setEventHandler { [weak self] in
+   guard let self,let source=self.clock else{return}
+   self.sendFrame(missed:max(0,Int(source.data)-1))
+  }
+  clock=source
+  source.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(250))
+  source.resume()
   timer=Timer(fire:Date(timeIntervalSinceNow:interval),interval:interval,repeats:true){[weak self] _ in self?.tick(player)}
   if let timer {RunLoop.main.add(timer,forMode:.common)}
  }
  func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
-  let elapsed=ProcessInfo.processInfo.systemUptime-origin
-  let slot=Int(elapsed*Double(fps))
-  lateIntervals+=max(0,slot-ticks-1)
-  ticks=max(ticks+1,slot)
-  guard pending<3 else {queueFull += 1;return}
-  if attached !== player.currentItem || player.currentItem==nil {
+  lock.lock()
+  lateIntervals=late;queueFull=full;replaced=discarded
+  lock.unlock()
+  if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
    if let tap {attached?.remove(tap)}
-   last=nil;tap=nil;attached=player.currentItem
+   lock.lock();latest=nil;resetFrame=true;lock.unlock()
+   tap=nil;attached=player.currentItem
    if let attached {
     let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA])
     attached.add(output);tap=output
@@ -134,11 +151,24 @@ final class LocalFeed {
   }
   let time=player.currentTime()
   if let tap,tap.hasNewPixelBuffer(forItemTime:time),let buffer=tap.copyPixelBuffer(forItemTime:time,itemTimeForDisplay:nil) {
-   if let data=frameData(buffer){last=data}
+   lock.lock()
+   if latest != nil {discarded+=1}
+   latest=buffer
+   lock.unlock()
   }
-  pending+=1
-  let data=last ?? black
+ }
+ private func sendFrame(missed:Int){
+  lock.lock()
+  guard !closing else {lock.unlock();return}
+  late+=missed
+  guard capacity.wait(timeout:.now()) == .success else {full+=1;lock.unlock();return}
+  let buffer=latest,clear=resetFrame
+  latest=nil;resetFrame=false
   worker.async { [self] in
+   defer {capacity.signal()}
+   if clear {last=nil}
+   if let buffer,let data=frameData(buffer){last=data}
+   let data=last ?? black
    do {try pipe.fileHandleForWriting.write(contentsOf:data)}
    catch {
     DispatchQueue.main.async {
@@ -146,8 +176,8 @@ final class LocalFeed {
      self.stop();self.onFailure?("Falha ao enviar imagem para \(self.destination): "+error.localizedDescription)
     }
    }
-   DispatchQueue.main.async { self.pending-=1 }
   }
+  lock.unlock()
  }
  private func frameData(_ source:CVPixelBuffer)->Data? {
   let format=nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA
@@ -185,7 +215,9 @@ final class LocalFeed {
   stopped=true;timer?.invalidate();timer=nil
   if let termination {NotificationCenter.default.removeObserver(termination);self.termination=nil}
   if let tap {attached?.remove(tap)}
-  tap=nil;attached=nil;last=nil
+  tap=nil;attached=nil
+  clock?.cancel()
+  lock.lock();closing=true;latest=nil;lock.unlock()
   // Drain pending writes and the encoder before disconnecting the receiver.
   worker.async{[self] in try? pipe.fileHandleForWriting.close()}
   if quitting {

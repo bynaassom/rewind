@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     raw=sp.check_output([rt/'ffmpeg','-v','error','-f','rawvideo', '-s',f"{output[0]}x{output[1]}",'-pix_fmt','bgra','-i','pipe:0','-frames:v','3','-vf','scale=32:18','-pix_fmt','gray','-f','rawvideo','-'],stdin=receiver.stdout,timeout=5)
                     assert len(raw)==3*32*18 and max(raw)>120
                     print('NDI decoded',flush=True)
-                assert player.wait(timeout=14)==0
+                assert player.wait(timeout=18)==0
             finally:
                 for child in reversed(children):end(child)
                 done.set()
@@ -83,8 +83,15 @@ with tempfile.TemporaryDirectory() as tmp:
                 payload=ts.read_bytes()
                 assert len(payload)%188==0 and all(b==0x47 for b in payload[::188]),"MPEG-TS packet alignment"
                 assert probe(ts,output)>120
-                pixels=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','fps=2,scale=32:18','-pix_fmt','gray','-f','rawvideo','-'],timeout=8)
+                pixels=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','fps=10,scale=32:18','-pix_fmt','gray','-f','rawvideo','-'],timeout=8)
                 assert max(pixels)>120 and len(set(pixels[i:i+576] for i in range(0,len(pixels),576)))>5
+                frames=[pixels[i:i+576] for i in range(0,len(pixels),576)]
+                assert max(frames[-1])<32, "Stop did not return to black"
+                edge=max(i for i,f in enumerate(frames) if max(f)>120)
+                assert edge<len(frames)-3, "Missing black tail"
+                frozen=frames[edge-4:edge+1]
+                assert len(frozen)==5 and all(sum(abs(a-b) for a,b in zip(f,frozen[-1]))/576<2 for f in frozen), "Freeze changed"
+                print(route,"freeze and stop OK",flush=True)
             assert call('status')['live']
         call('stop')
     finally:

@@ -20,7 +20,7 @@ Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra p
 - **SRT** envia em modo caller. Informe o IPv4 e a porta de um receptor listener. Esta saída não usa criptografia. Use apenas em rede confiável.
 - **NDI** anuncia **REWIND PGM** na rede. Exige o runtime NDI. Verifique os destinatários antes de ligar.
 
-No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. A prévia experimental usa Windows Media Player. Para exportar, coloque um FFmpeg compatível ao lado de RWND.exe. Em um vídeo de treino, avance pelo menos cinco segundos e use **Marcar 5 s** para gerar uma cópia em câmera lenta até a posição atual. O botão **GPU · 1080p60** usa o fim do arquivo. A prévia do Windows ainda não usa interpolação em tempo real.
+No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. A prévia experimental usa Windows Media Player para abrir até quatro vídeos locais juntos. Selecione na lista o ângulo a exportar. **Alinhar pelo ativo** aproxima os tempos dos vídeos e os deixa pausados. Para exportar, coloque um FFmpeg compatível ao lado de RWND.exe. Em um vídeo de treino, avance pelo menos cinco segundos e use **Marcar 5 s** para gerar uma cópia em câmera lenta até a posição atual. O botão **GPU · 1080p60** usa o fim do arquivo. A prévia do Windows ainda não usa interpolação em tempo real.
 
 ### Interpolação experimental por GPU
 
@@ -52,7 +52,7 @@ Na versão 0.4.3 para Mac, os dois modos Metal evitam calcular movimento nos ext
 | 6. Câmera lenta e rede | Experimental | Comparar Metal e uma implementação para GPU no Windows com os mesmos vídeos. Validar SRT, UDP, NDI e gravações ISO com fontes externas. |
 | 7. Operação ao vivo | Pendente | Medir perdas de quadros, deriva, latência e uso de disco em gravações prolongadas. Conferir retorno à ATEM e recepção no OBS antes de recomendar uso em eventos. |
 
-**Protótipo Windows 0.4.6** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
+**Protótipo Windows 0.4.6** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. A gravação simultânea de várias câmeras continua disponível apenas no Mac.
 
 ## Compilar no Mac
 
