@@ -66,7 +66,12 @@ With a rebuilt engine, run from the replay folder using the path to your local e
 
 ```sh
 rwnd --resolve replay.json 30
+rwnd --resolve-source replay.json 90
 ```
+
+Se o replay começa no quadro 60 da tomada, os dois comandos retornam o mesmo JSON. Use `--resolve-source` para consultar um marcador absoluto da tomada. O início é válido e o fim é exclusivo.
+
+If the replay starts at take frame 60, both commands return the same JSON. Use `--resolve-source` to look up an absolute take marker. The start is included and the end is excluded.
 
 O índice começa em zero na linha do tempo de A, mesmo sem o arquivo A. Para 5 s a 30 ou 60 fps, use 0 a 149 ou 0 a 299. A resposta JSON inclui o quadro da tomada (`source_frame`) e o quadro local de cada MP4 (`angles[].frame`). Com ajuste de −3, o quadro 30 corresponde ao 27. O estado `ok` indica arquivo regular não vazio e índice válido, sem verificar a decodificação. O quadro é nulo se o arquivo estiver indisponível (`unavailable`), faltar calibração (`uncalibrated`) ou o ajuste ultrapassar o trecho (`out_of_range`). Não altera os arquivos.
 

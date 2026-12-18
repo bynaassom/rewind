@@ -43,6 +43,9 @@ with tempfile.TemporaryDirectory() as tmp:
         manifest = folder / ("RWND-R1-7-"+letters) / "replay.json"
         job = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--resolve", manifest,
                       str(frame)], capture_output=True, text=True)
+        source = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--resolve-source",
+                         manifest, str(frame + 60)], capture_output=True, text=True)
+        assert (source.returncode, source.stdout) == (job.returncode, job.stdout), source
         if expected is None:
             assert job.returncode == 1 and not job.stdout, job
             return
@@ -78,6 +81,11 @@ with tempfile.TemporaryDirectory() as tmp:
     resolve("CD", 0, dict(C="out_of_range", D=9))
     resolve("CD", 149, dict(C=146, D="out_of_range"))
     resolve("CD", 3, dict(C=0, D=12))
+    manifest = folder / "RWND-R1-7-CD" / "replay.json"
+    for marker, code in [(59, 1), (210, 1), (2**32 + 60, 1), (2**64, 2)]:
+        bad = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--resolve-source",
+                      manifest, str(marker)], capture_output=True)
+        assert bad.returncode == code and not bad.stdout, bad
     for invalid in ("", "CC", "AC", "X"):
         window("CD", invalid)
     w = window("CD", "CD", True)

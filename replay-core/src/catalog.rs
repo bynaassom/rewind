@@ -22,6 +22,13 @@ pub(crate) struct Angle {
 }
 
 impl Catalog {
+    fn relative(&self, frame: u64) -> Result<u32, String> {
+        frame
+            .checked_sub(self.start_frame)
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or_else(|| "Quadro da tomada fora do replay".into())
+    }
+
     fn validate(&self) -> Result<u32, String> {
         let len = 5 * u64::from(self.fps);
         if self.schema != 1
@@ -132,15 +139,9 @@ fn plan_range(path: &Path, cameras: &str, cut: Option<Cut>) -> Result<serde_json
         return Err("Sem quadros em comum".into());
     }
     if let Some(cut) = cut {
-        let relative = |frame: u64| {
-            frame
-                .checked_sub(catalog.start_frame)
-                .and_then(|n| u32::try_from(n).ok())
-                .ok_or("Quadro da tomada fora do replay")
-        };
         let (first, limit) = match cut {
             Cut::Local(a, b) => (a, b),
-            Cut::Source(a, b) => (relative(a)?, relative(b)?),
+            Cut::Source(a, b) => (catalog.relative(a)?, catalog.relative(b)?),
         };
         if first >= limit || first < start as u32 || limit > end as u32 {
             return Err(format!(
@@ -164,6 +165,22 @@ fn plan_range(path: &Path, cameras: &str, cut: Option<Cut>) -> Result<serde_json
 
 pub fn resolve(path: &Path, frame: u32) -> Result<serde_json::Value, String> {
     let (catalog, len) = load(path)?;
+    resolve_frame(path, catalog, len, frame)
+}
+
+/// Resolve an absolute frame against the same manifest snapshot as the angles.
+pub fn resolve_source(path: &Path, source: u64) -> Result<serde_json::Value, String> {
+    let (catalog, len) = load(path)?;
+    let frame = catalog.relative(source)?;
+    resolve_frame(path, catalog, len, frame)
+}
+
+fn resolve_frame(
+    path: &Path,
+    catalog: Catalog,
+    len: u32,
+    frame: u32,
+) -> Result<serde_json::Value, String> {
     if frame >= len {
         return Err("Quadro fora do replay".into());
     }
