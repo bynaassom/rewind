@@ -7,6 +7,26 @@ import AVFoundation
   for hd in [false,true] {
    let w=hd ? 1920:1280,h=hd ? 1080:720
    let clip=Clip(id:1,name:"levels",fps:60,frames:4,url:"\(w).mov",fight:"1",round:"1")
+   if !hd {
+    for mode in 0...4 {
+     let cut=Cut(id:1,start:0,end:3,speed:0.5)
+     let (asset,points,video)=try renderPlan([cut,cut],[clip],blend:mode>0,motion:mode>1,wide:mode==3,shared:mode==4,dipFrames:6)
+     precondition(points.count==2 && points[1].seconds==0.1 && asset.duration.seconds==0.2)
+     let reader=try AVAssetReader(asset:asset)
+     let output=AVAssetReaderVideoCompositionOutput(videoTracks:asset.tracks(withMediaType:.video),videoSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
+     output.videoComposition=video;reader.add(output)
+     precondition(reader.startReading())
+     var pixels=[Int]()
+     while let sample=output.copyNextSampleBuffer(){
+      let image=CMSampleBufferGetImageBuffer(sample)!
+      CVPixelBufferLockBaseAddress(image,.readOnly)
+      pixels.append(Int(CVPixelBufferGetBaseAddress(image)!.assumingMemoryBound(to:UInt8.self)[CVPixelBufferGetBytesPerRow(image)*360+640*4]))
+      CVPixelBufferUnlockBaseAddress(image,.readOnly)
+     }
+     print("dip",mode,pixels)
+     precondition(reader.status == .completed && pixels.count==12 && pixels[6]<6 && pixels[5]<pixels[4] && pixels[7]>5 && abs(pixels[11]-192)<5,"mode \(mode) \(pixels)")
+    }
+   }
    for markers in [false,true] {
    for zoom in [1.0,1.5] {
     let cut=Cut(id:1,start:0,end:3,speed:0.5,crop:Crop(zoom:zoom))

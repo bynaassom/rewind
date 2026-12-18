@@ -1,6 +1,15 @@
-# REWIND for Mac 0.4.8 · Operator guide
+# REWIND for Mac 0.6.2 RC1 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
+
+### Quick replay
+
+1. During capture or ISO monitoring, press **⌥1**, **⌥2** or **⌥3** to save the last **5, 10 or 15 seconds** to the library. Allow enough footage to accumulate. Capture waits for the current second to close. These shortcuts preserve the P or M duration. Use **Histórico** for earlier footage.
+2. Set I and O in Preview while Program plays. With Program stopped or frozen, **⌘ Return** plays the selection without changing the queue. It replaces a frozen program. **Esc** cuts to black and clears Program. Use the switcher to return to live video.
+3. **¼×**, **½×** and **1×** multiply the clip speed. A half-speed clip at half Program speed plays at quarter speed. Loading another program resets the multiplier. MP4 export ignores it.
+4. **Entre lances** selects a cut or a 0.2 or 0.4 second dip to black within the adjacent clips. Short clips shorten the dip. This session setting applies to the next queue and silent Program export.
+
+**Sem referência** means relative input progress is unavailable. After an interruption, check sync against a shared visual event. Milliseconds alone cannot confirm optical alignment.
 
 This experimental build uses SwiftUI and AVFoundation. The local build bundles Python, FFmpeg, and ffprobe and signs the app locally on Apple Silicon. No browser is required.
 

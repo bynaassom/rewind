@@ -1,6 +1,15 @@
-# REWIND Mac 0.4.8 · versão de bancada
+# REWIND Mac 0.6.2 RC1 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
+
+### Replay rápido
+
+1. Durante a captura ou o acompanhamento ISO, use **⌥1**, **⌥2** ou **⌥3** para salvar os últimos **5, 10 ou 15 segundos** na biblioteca. Espere haver material suficiente. A captura fecha o segundo em andamento. Os botões rápidos preservam a duração configurada para P ou M. Abra **Histórico** para buscar um trecho anterior.
+2. Ajuste I e O na prévia enquanto o programa toca. Com o programa parado ou congelado, **⌘ Return** reproduz a seleção sem alterar a montagem. Isso substitui o programa congelado. **Esc** corta para preto e libera o programa. Para voltar ao vivo, use a mesa de corte.
+3. **¼×**, **½×** e **1×** multiplicam a velocidade já aplicada ao trecho. Um trecho em ½× com programa em ½× toca a ¼×. O multiplicador volta a 1× ao carregar outro programa e não afeta o MP4.
+4. Em **Entre lances**, escolha corte ou passagem pelo preto de 0,2 ou 0,4 s. A passagem ocupa os extremos dos trechos e encurta em cortes breves. Vale para a próxima fila e a exportação do programa sem áudio. A seleção dura até fechar o aplicativo.
+
+**Sem referência** indica que o progresso relativo das fontes está indisponível. Após uma interrupção, confira a sincronia com um evento visual comum. O indicador em milissegundos não comprova alinhamento óptico.
 
 A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pacote. Compilado para o Mac Apple Silicon de desenvolvimento com assinatura local. Não requer navegador. Mantém o catálogo anterior em ~/Library/Application Support/REWIND/sessao. Use apenas uma instância.
 

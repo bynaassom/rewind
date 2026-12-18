@@ -208,7 +208,9 @@ extension Desk {
    }
   }
  }
- func poi(){
+ func poi(_ duration:Int?=nil){
+  guard !busy else{return}
+  let size=duration ?? self.size
   if live {send("mark",["size":size],"Lance salvo")}
   else if !watched.isEmpty {
    send("tails",["paths":watched,"size":size,"fight":fight,"round":round],"POI dos arquivos · confira os ângulos")

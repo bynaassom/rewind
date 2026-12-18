@@ -8,7 +8,7 @@ struct Crop:Codable {
   return CGAffineTransform(a:s,b:0,c:0,d:s,tx:(output.width-source.width*s)*x,ty:(output.height-source.height*s)*y)
  }
 }
-func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  let (asset,points)=try movie(cuts,clips)
  let base=asset.tracks(withMediaType:.video)[0]
  let video=AVMutableVideoComposition()
@@ -27,6 +27,18 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
   main.setTransform(matrix,at:points[j])
   let ins=AVMutableVideoCompositionInstruction()
   ins.timeRange=CMTimeRange(start:points[j],end:j+1<points.count ? points[j+1]:asset.duration)
+  // Fit each half of a dip inside its cut. Preserve all source timestamps.
+  let span=ins.timeRange
+  let frames=min(max(0,dipFrames),Int((span.duration.seconds*60).rounded())/2)
+  let fade=CMTime(value:Int64(frames),timescale:60)
+  let entering=frames>0 && j>0,leaving=frames>0 && j+1<cuts.count
+  if entering {main.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:span.start,duration:fade))}
+  if leaving {main.setOpacityRamp(fromStartOpacity:1,toEndOpacity:0,timeRange:CMTimeRange(start:span.end-fade,duration:fade))}
+  func intensity(_ time:CMTime)->Float {
+   if entering && time<span.start+fade {return Float((time-span.start).seconds/fade.seconds)}
+   if leaving && time>span.end-fade {return Float((span.end-time).seconds/fade.seconds)}
+   return 1
+  }
   ins.layerInstructions=[main]
   if let next {
    let top=AVMutableVideoCompositionLayerInstruction(assetTrack:next)
@@ -43,7 +55,7 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
     if n>0 {
      shifted.append(AVCompositionTrackSegment(url:clip.file,trackID:src.trackID,sourceTimeRange:CMTimeRange(start:range.start+one,duration:CMTimeMultiply(one,multiplier:Int32(n))),targetTimeRange:CMTimeRange(start:at(0),end:at(n))))
      for k in 0..<n {
-      top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:1,timeRange:CMTimeRange(start:at(k),end:at(k+1)))
+      top.setOpacityRamp(fromStartOpacity:0,toEndOpacity:motion ? 1:intensity(at(k+1)),timeRange:CMTimeRange(start:at(k),end:at(k+1)))
      }
     }
     if n<count {
@@ -64,7 +76,7 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
 extension Desk {
  func exportProgram(){
   do {
-   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4,fullHD:fullHD)
+   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4,fullHD:fullHD,dipFrames:dipFrames)
    guard let job=AVAssetExportSession(asset:asset,presetName:AVAssetExportPresetHighestQuality) else{throw CocoaError(.fileWriteUnknown)}
    let url=media.appendingPathComponent(UUID().uuidString+".mp4")
    job.outputURL=url;job.outputFileType = .mp4;job.videoComposition=video

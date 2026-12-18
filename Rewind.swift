@@ -15,11 +15,12 @@ struct Clip:Decodable,Identifiable {
 struct Run:Decodable {let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
 struct FeedHealth:Decodable {
  let gaps:Int,ms:Int?,stale:Bool,waiting:Bool
- var alarm:Bool {stale || gaps>0 || abs(ms ?? 0)>150}
+ var alarm:Bool {stale || (!waiting && ms==nil) || gaps>0 || abs(ms ?? 0)>150}
  var label:String {
   if stale {return "SEM QUADROS"}
   if waiting {return "AGUARDANDO"}
-  return String(format:"%+d ms",ms ?? 0)+" · "+String(gaps)+" lacunas"
+  guard let ms else{return "SEM REFERÊNCIA"}
+  return String(format:"%+d ms",ms)+" · "+String(gaps)+" lacunas"
  }
 }
 struct Reply:Decodable {
@@ -156,8 +157,9 @@ final class Desk:ObservableObject {
  }
  func tick(){
   fileTicks+=1;if fileTicks%4==0 {pollFiles()}
-  outputStarting=feed?.starting ?? false
-  skippedOutput=feed?.skipped ?? 0
+  let warming=feed?.starting ?? false
+  if outputStarting != warming {outputStarting=warming}
+  if skippedOutput != (feed?.skipped ?? 0) {skippedOutput=feed?.skipped ?? 0}
   if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída de programa"}
   if let item=preview.currentItem,item.status == .failed {recoverPreview(item)}
   if let c=selected,preview.rate>0 {
@@ -167,9 +169,9 @@ final class Desk:ObservableObject {
   if playing,let item=program.currentItem {
    let seconds=item.duration.seconds-program.currentTime().seconds
    if item.status == .failed {pgm="Falha de reprodução";playing=false}
-   else if seconds.isFinite {remaining=max(0,Int(ceil(seconds)));if seconds<0.005 && program.rate==0 {pgm="Fim da fila";playing=false}}
+   else if seconds.isFinite {remaining=max(0,Int(ceil(seconds/programRate)));if seconds<0.005 && program.rate==0 {pgm="Fim da fila";playing=false}}
   }
-  if !busy && !query {send("status")}
+  if !busy && !query && (live || feed != nil || fileTicks%10==0) {send("status")}
  }
  func send(_ op:String,_ args:[String:Any]=[:],_ ok:String=""){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
@@ -248,20 +250,27 @@ final class Desk:ObservableObject {
  func save(_ list:[Cut]){
   send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
  }
- func play(){
+ @Published var programRate=1.0
+ @Published var dipFrames=0; @Published var browsing=false
+ func takePreview(){
+  guard let c=selected,a>=0,b>a,b<=c.frames,!playing,!busy else{return}
+  play([Cut(id:c.id,start:a,end:b,speed:curve==nil ? speed:1,curve:curve,crop:crop.zoom>1 ? crop:nil)])
+ }
+ func play(_ selection:[Cut]?=nil){
+  let cuts=selection ?? self.cuts
   guard !cuts.isEmpty else{return}
   guard feed?.starting != true else {note="Aguarde o aquecimento da saída";return}
   do{
    let level=feed?.critical==true ? 0:feed?.overloaded==true ? min(quality,1):quality
-   let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD)
+   let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD,dipFrames:dipFrames)
    if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times;program.replaceCurrentItem(with:item)
-   remaining=Int(ceil(comp.duration.seconds));resume()
+   programRate=1;remaining=Int(ceil(comp.duration.seconds));resume()
   }catch{note="Não foi possível abrir um dos lances"}
  }
- func resume(){playing=true;pgm="Em reprodução";program.play()}
+ func resume(){playing=true;pgm="Em reprodução";if programRate==1 {program.play()}else{program.rate=Float(programRate)}}
  func jump(_ t:CMTime){program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
- func stop(){program.pause();program.replaceCurrentItem(with:nil);points=[];playing=false;remaining=0;pgm="Em espera"}
+ func stop(){program.pause();program.replaceCurrentItem(with:nil);points=[];programRate=1;playing=false;remaining=0;pgm="Em espera"}
  func output(){
   if clean==nil {
    let w=NSWindow(contentRect:NSRect(x:0,y:0,width:960,height:540),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
@@ -309,11 +318,29 @@ extension View {
 }
 struct Console:View {
  @StateObject var d=Desk()
+ var instant:some View {
+  HStack(spacing:10){
+   Text("ÚLTIMOS").labelStyleRW()
+   ForEach([5,10,15],id:\.self){n in
+    Button(String(n)+" s   ⌥"+String(n/5)){d.poi(n)}
+     .keyboardShortcut(KeyEquivalent(Character(String(n/5))),modifiers:.option)
+     .disabled(d.busy || (!d.live && d.watched.isEmpty))
+   }
+   Divider().frame(height:18)
+   Text(d.selected?.name ?? "Sem lance selecionado").lineLimit(1).foregroundStyle(.secondary)
+   Spacer()
+   Button("▶  Exibir prévia no programa"){d.takePreview()}
+    .keyboardShortcut(.return,modifiers:.command)
+    .disabled(d.selected==nil || d.playing || d.busy || d.outputStarting)
+    .help("⌘ Return · reproduz o trecho I/O sem alterar a montagem. Substitui o programa pausado.")
+   Button("Histórico"){d.browsing=true}
+  }.card()
+ }
  var top:some View {
   HStack(spacing:14){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.4.5").labelStyleRW()
+   Text("MAC   /   0.6.2 RC1").labelStyleRW()
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
@@ -372,7 +399,7 @@ struct Console:View {
  }
  var history:some View{
   HStack{
-   Text("FIGHT BUFFER").labelStyleRW()
+   Button("‹ Voltar"){d.browsing=false};Text("HISTÓRICO").labelStyleRW()
    Picker("",selection:$d.run){
     if d.runs.isEmpty {Text("Sem captura").tag("")}
     ForEach(d.runs,id:\.key){r in Text("L\(r.fight) · "+Date(timeIntervalSince1970:r.started).formatted(date:.numeric,time:.standard)+(r.expires==nil ? "":" · expira")).tag(r.key)}
@@ -406,7 +433,7 @@ struct Console:View {
  }
  var preview:some View{
   VStack(spacing:9){
-   HStack{Text("PRÉVIA").labelStyleRW();Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
+   HStack{Text("PRÉVIA").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
     Button("▶︎ / Ⅱ"){
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
@@ -428,7 +455,12 @@ struct Console:View {
  }
  var program:some View{
   VStack(spacing:9){
-   HStack{Text("PROGRAMA").labelStyleRW();Text("• SEM ÁUDIO").font(.caption).foregroundStyle(violet);Spacer();Text(d.pgm);Text(stamp(d.remaining)).monospacedDigit()}
+   HStack{Text(d.playing ? "● REPLAY":"PROGRAMA").font(.caption.bold()).foregroundStyle(d.playing ? Color.red:Color.secondary)
+    Picker("Ritmo",selection:$d.programRate){
+     Text("¼×").tag(0.25);Text("½×").tag(0.5);Text("1×").tag(1.0)
+    }.labelsHidden().pickerStyle(.segmented).frame(width:126).disabled(d.points.isEmpty)
+     .onChange(of:d.programRate){v in if d.playing {d.program.rate=Float(v)}}
+     .help("Multiplica a velocidade do programa sem áudio. Não altera a exportação.");Spacer();Text(d.pgm).lineLimit(1);Text(stamp(d.remaining)).monospacedDigit()}
    Monitor(player:d.program).frame(maxWidth:.infinity,maxHeight:.infinity).background(.black).clipped()
    HStack{
     Button(d.points.isEmpty ? "▶ Tocar fila":(d.playing ? "Congelar":"Retomar")){
@@ -437,7 +469,7 @@ struct Console:View {
     Group{
      Button("Próximo"){if let t=d.points.first(where:{$0.seconds>d.program.currentTime().seconds+0.001}) {d.jump(t)}else{d.stop()}}
      Button("Reiniciar"){d.jump(.zero)}
-     Button("■ Parar"){d.stop()}
+     Button("■ Preto"){d.stop()}.keyboardShortcut(.escape,modifiers:[]).help("Interrompe o replay e deixa a saída em preto")
     }.disabled(d.points.isEmpty)
    }.frame(height:44)
   }.card()
@@ -445,10 +477,13 @@ struct Console:View {
  var queue:some View{
   VStack(alignment:.leading){
    HStack{Text("MONTAGEM    /    \(d.cuts.count)").labelStyleRW();Spacer()
+    Picker("Entre lances",selection:$d.dipFrames){
+     Text("Corte").tag(0);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
+    }.fixedSize().disabled(!d.points.isEmpty).help("Saída e entrada graduais pelo preto na fila e no MP4 do programa")
     Picker("60 fps",selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3);Text("Rust GPU · beta").tag(4)}.fixedSize().disabled(!d.points.isEmpty).onChange(of:d.quality){_ in d.refreshCutPreview()}
     Menu(d.exporting ? "Exportando…":"Exportar MP4"){
      Button("Programa · sem áudio"){d.exportProgram()}
-     Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.cuts.contains{$0.curve != nil || $0.crop != nil})
+     Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.dipFrames>0 || d.cuts.contains{$0.curve != nil || $0.crop != nil})
     }.fixedSize().disabled(d.cuts.isEmpty || d.busy || d.exporting)}
    if d.cuts.isEmpty {Text("Marque entrada e saída com I e O. Use + Fila para montar o replay.").foregroundStyle(.secondary).frame(height:72)}
    else{
@@ -475,7 +510,8 @@ struct Console:View {
  }
  var body:some View {
   VStack(spacing:7){
-   top;capture;history
+   top;capture
+   if d.browsing {history}else{instant}
    HStack(spacing:10){library;preview;program}
    timeline
    queue

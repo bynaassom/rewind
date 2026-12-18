@@ -22,7 +22,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
        uint2 p=block*32+uint2(i%32,i/32);
        if(p.x>=dst.get_width() || p.y>=dst.get_height())continue;
        float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
-       dst.write(params.w<=0.001 ? a.sample(s,q) : b.sample(s,q),p);
+       dst.write((params.w<=0.001 ? a.sample(s,q) : b.sample(s,q))*float4(params.xxx,1.0),p);
      }
      return;
    }
@@ -64,7 +64,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
      float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
      // Unmatched tiles (occlusion or out-of-range motion) use an unwarped blend.
      float4 warped=mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t);
-     dst.write(mix(mix(a.sample(s,q),b.sample(s,q),t),warped,confidence),p);
+     dst.write((mix(mix(a.sample(s,q),b.sample(s,q),t),warped,confidence))*float4(params.xxx,1.0),p);
    }
  }
  """}
@@ -102,12 +102,18 @@ class MotionRenderer:NSObject,AVVideoCompositing {
   main.getTransformRamp(for:r.compositionTime,start:&m,end:nil,timeRange:nil)
   top.getOpacityRamp(for:r.compositionTime,startOpacity:&lo,endOpacity:&hi,timeRange:&range)
   let t=range.duration.seconds>0 ? lo+(hi-lo)*Float((r.compositionTime-range.start).seconds/range.duration.seconds):lo
-  if let source=Self.original(a,b,t,m,r.renderContext.size) {
+  var start:Float=1,end:Float=1,fade=CMTimeRange.zero
+  var gain:Float=1
+  if main.getOpacityRamp(for:r.compositionTime,startOpacity:&start,endOpacity:&end,timeRange:&fade) {
+   gain=fade.duration.seconds>0 ? start+(end-start)*Float((r.compositionTime-fade.start).seconds/fade.duration.seconds):start
+   gain=max(0,min(1,gain))
+  }
+  if gain==1,let source=Self.original(a,b,t,m,r.renderContext.size) {
    r.finish(withComposedVideoFrame:source)
    return
   }
   guard let out=r.renderContext.newPixelBuffer() else{return fail()}
-  if m.isIdentity, let shared=self as? SharedMotionRenderer,
+  if gain==1,m.isIdentity, let shared=self as? SharedMotionRenderer,
      shared.render(a,b,out,min(1,max(0,t))) {
    r.finish(withComposedVideoFrame:out)
    return
@@ -122,7 +128,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
   }
   guard let x=tex(a),let y=tex(b),let z=tex(out),let enc=cmd.makeComputeCommandEncoder() else{return fail()}
   let inv=m.inverted()
-  var params=SIMD4<Float>(Float(inv.a),Float(inv.tx),Float(inv.ty),min(1,max(0,t)))
+  var params=SIMD4<Float>(gain,Float(inv.tx),Float(inv.ty),min(1,max(0,t)))
   enc.setComputePipelineState(pipe)
   enc.setBytes(&params,length:16,index:0)
   var affine=SIMD4<Float>(Float(inv.a),Float(inv.c),Float(inv.b),Float(inv.d))
@@ -158,7 +164,7 @@ class FastMotionRenderer:MotionRenderer {
        uint2 p=block*32+uint2(i%32,i/32);
        if(p.x>=dst.get_width() || p.y>=dst.get_height())continue;
        float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
-       dst.write(params.w<=0.001 ? a.sample(s,q) : b.sample(s,q),p);
+       dst.write((params.w<=0.001 ? a.sample(s,q) : b.sample(s,q))*float4(params.xxx,1.0),p);
      }
      return;
    }
@@ -201,7 +207,7 @@ class FastMotionRenderer:MotionRenderer {
      float2 q=sourcePoint(float2(p)+0.5,affine,params.yz);
      // Unmatched tiles (occlusion or out-of-range motion) use an unwarped blend.
      float4 warped=mix(a.sample(s,q-t*vector),b.sample(s,q+(1-t)*vector),t);
-     dst.write(mix(mix(a.sample(s,q),b.sample(s,q),t),warped,confidence),p);
+     dst.write((mix(mix(a.sample(s,q),b.sample(s,q),t),warped,confidence))*float4(params.xxx,1.0),p);
    }
  }
  """
