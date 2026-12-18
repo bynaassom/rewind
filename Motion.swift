@@ -163,13 +163,20 @@ class FastMotionRenderer:MotionRenderer {
    threadgroup float2 vector;
    float t=params.w;
    float2 origin=float2(block*32);
+   // Cache the reference tile once instead of sampling it for all 81 candidates.
+   threadgroup float ref[49];
+   if(k<49){
+     float2 q=sourcePoint(origin+float2((k%7+1)*4,(k/7+1)*4)+0.5,affine,params.yz);
+     ref[k]=dot(a.sample(s,q).rgb,float3(.2126,.7152,.0722));
+   }
+   threadgroup_barrier(mem_flags::mem_threadgroup);
    if(k<81){
      float2 d=float2(int(k%9)*2-8,int(k/9)*2-8);
      float score=0;
      if(t>0.001){
        for(int y=4;y<=28;y+=4) for(int x=4;x<=28;x+=4){
          float2 q=sourcePoint(origin+float2(x,y)+0.5,affine,params.yz);
-         float v=dot(a.sample(s,q).rgb-b.sample(s,q+d).rgb,float3(.2126,.7152,.0722));
+         float v=ref[(y/4-1)*7+x/4-1]-dot(b.sample(s,q+d).rgb,float3(.2126,.7152,.0722));
          score+=v*v;
        }
      }
