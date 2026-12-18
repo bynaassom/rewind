@@ -6,9 +6,13 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.4.4 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.4.5 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 ### Interpolação experimental por GPU
+
+No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a interpolação na prévia, na fila e na exportação de programa. A saída do console permanece em 720p60. O motor compartilhado processa quadros BGRA sem redimensionamento e com linhas contíguas. O compositor Metal nativo assume cortes com zoom, conversões de tamanho e falhas do motor compartilhado. Use **Original** para avaliar contato.
+
+Na exportação de arquivo pelo Rust, o REWIND testa o codificador H.264 antes de iniciar. No Mac usa VideoToolbox. No Windows tenta NVENC, Quick Sync e AMF, conforme o FFmpeg e os drivers disponíveis. Se nenhum funcionar, tenta libx264 na CPU. O aviso final identifica o codificador utilizado. A aceleração de codificação desta opção não muda a captura ou a saída OBS.
 
 No Windows, coloque um `ffmpeg.exe` recente com libx264 e suporte a `scale=reset_sar=1` ao lado do executável. Abra **RWND.exe → Sim → Amostra.mp4 → Sim**. No Mac, pare a captura e escolha **Importar → Interpolar na GPU · 5 s a 50%…**. Na linha de comando, use `rwnd --gpu video.mp4`. A mensagem final identifica a GPU e a interface usada. Se falhar, escolha a exportação sem interpolação.
 
@@ -34,7 +38,7 @@ Na versão 0.4.3 para Mac, os dois modos Metal evitam calcular movimento nos ext
 | 6. Câmera lenta e rede | Experimental | Comparar Metal e uma implementação para GPU no Windows com os mesmos vídeos. Validar SRT, UDP, NDI e gravações ISO com fontes externas. |
 | 7. Operação ao vivo | Pendente | Medir perdas de quadros, deriva, latência e uso de disco em gravações prolongadas. Conferir retorno à ATEM e recepção no OBS antes de recomendar uso em eventos. |
 
-**Protótipo Windows 0.4.4** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
+**Protótipo Windows 0.4.5** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
 
 ## Compilar no Mac
 

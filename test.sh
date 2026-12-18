@@ -5,7 +5,15 @@ D=$(mktemp -d)
 sed '/@main struct Rewind/,$d' Rewind.swift >"$D/Core.swift"
 sed -i '' "s|^let home = .*|let home = URL(fileURLWithPath:\"$D\")|" "$D/Core.swift"
 mkdir "$D/sessao"
-ffmpeg -v error -f lavfi -i "color=black:s=640x360:r=60,drawbox=x=0:y=0:w=320:h=360:color=white:t=fill:enable=mod(n\,2)" -t 5 -c:v libx264 -preset ultrafast "$D/sessao/demo.mp4"
+size=640x360
+if [ "${RW_SHARED:-0}" = 1 ]; then
+ size=1280x720
+ mkdir "$D/runtime"
+ cp REWIND.app/Contents/Resources/runtime/librwnd.dylib "$D/runtime/"
+ swiftc -O -suppress-warnings Motion.swift test_shared_gpu.swift -o "$D/shared"
+ "$D/shared"
+fi
+ffmpeg -v error -f lavfi -i "color=black:s=$size:r=60,drawbox=x=0:y=0:w=iw/2:h=ih:color=white:t=fill:enable=mod(n\,2)" -t 5 -c:v libx264 -preset ultrafast "$D/sessao/demo.mp4"
 swiftc -suppress-warnings "$D/Core.swift" Extras.swift Effects.swift Motion.swift Inputs.swift Output.swift Test.swift -o "$D/test"
 "$D/test" demo.mp4
 ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames,duration "$D/sessao/check.mp4"

@@ -33,7 +33,7 @@ fn main() {
     let input = if input.is_none() {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         match unsafe {
-            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.4.4"),MB_YESNOCANCEL)
+            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.4.5"),MB_YESNOCANCEL)
         } {
             IDYES => pick(),
             IDNO => {

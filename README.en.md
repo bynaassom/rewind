@@ -6,9 +6,13 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.4.4 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.4.5 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 ### Experimental GPU interpolation
+
+On Mac select **Montagem → 60 fps → Rust GPU · beta** to enable interpolation for preview, queue playback and program export. Console output remains 720p60. The shared renderer accepts unscaled tightly packed BGRA frames. Native Metal handles zoom, resizing and shared renderer failures. Choose **Original** to judge contact.
+
+Rust file export probes H.264 encoders before starting. It tries VideoToolbox on Mac and NVENC, Quick Sync and AMF on Windows depending on the FFmpeg build and installed drivers. It falls back to CPU encoding with libx264. The completion message identifies the encoder. This change applies only to Rust file export. Capture and OBS output keep their own encoding paths.
 
 On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Importar → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
 
@@ -34,7 +38,7 @@ Our goal is to run instant replay from up to four cameras on macOS and Windows u
 | 6. Slow motion and networking | Experimental | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
 | 7. Live production | Pending | Measure dropped frames, drift, latency, and disk use over extended sessions. Verify ATEM return and OBS reception before recommending live use. |
 
-**Windows prototype 0.4.4** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
+**Windows prototype 0.4.5** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
 
 ## Build on a Mac
 

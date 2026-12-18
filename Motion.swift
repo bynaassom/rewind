@@ -77,11 +77,20 @@ class MotionRenderer:NSObject,AVVideoCompositing {
  func startRequest(_ r:AVAsynchronousVideoCompositionRequest){
   lock.lock();defer{lock.unlock()}
   func fail(){r.finish(with:NSError(domain:"REWIND",code:7,userInfo:[NSLocalizedDescriptionKey:"Metal indisponível. Use Fusão."]))}
-  guard let d=device,let pipe=pipeline,let cmd=queue?.makeCommandBuffer(),
-        let ins=r.videoCompositionInstruction as? AVVideoCompositionInstruction,
+  guard let ins=r.videoCompositionInstruction as? AVVideoCompositionInstruction,
         let main=ins.layerInstructions.last,let top=ins.layerInstructions.first,
         let a=r.sourceFrame(byTrackID:main.trackID),let out=r.renderContext.newPixelBuffer() else{return fail()}
   let b=r.sourceFrame(byTrackID:top.trackID) ?? a
+  var m=CGAffineTransform.identity,lo:Float=0,hi:Float=0,range=CMTimeRange.zero
+  main.getTransformRamp(for:r.compositionTime,start:&m,end:nil,timeRange:nil)
+  top.getOpacityRamp(for:r.compositionTime,startOpacity:&lo,endOpacity:&hi,timeRange:&range)
+  let t=range.duration.seconds>0 ? lo+(hi-lo)*Float((r.compositionTime-range.start).seconds/range.duration.seconds):lo
+  if m.isIdentity, let shared=self as? SharedMotionRenderer,
+     shared.render(a,b,out,min(1,max(0,t))) {
+   r.finish(withComposedVideoFrame:out)
+   return
+  }
+  guard let d=device,let pipe=pipeline,let cmd=queue?.makeCommandBuffer() else{return fail()}
   if cache==nil {CVMetalTextureCacheCreate(nil,nil,d,nil,&cache)}
   guard let cache else{return fail()}
   func tex(_ frame:CVPixelBuffer)->CVMetalTexture? {
@@ -90,10 +99,6 @@ class MotionRenderer:NSObject,AVVideoCompositing {
    return result
   }
   guard let x=tex(a),let y=tex(b),let z=tex(out),let enc=cmd.makeComputeCommandEncoder() else{return fail()}
-  var m=CGAffineTransform.identity,lo:Float=0,hi:Float=0,range=CMTimeRange.zero
-  main.getTransformRamp(for:r.compositionTime,start:&m,end:nil,timeRange:nil)
-  top.getOpacityRamp(for:r.compositionTime,startOpacity:&lo,endOpacity:&hi,timeRange:&range)
-  let t=range.duration.seconds>0 ? lo+(hi-lo)*Float((r.compositionTime-range.start).seconds/range.duration.seconds):lo
   let inv=m.inverted()
   var params=SIMD4<Float>(Float(inv.a),Float(inv.tx),Float(inv.ty),min(1,max(0,t)))
   enc.setComputePipelineState(pipe)
@@ -107,7 +112,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
  }
 }
 
-final class FastMotionRenderer:MotionRenderer {
+class FastMotionRenderer:MotionRenderer {
  override class var threads:Int {128}
  override class var shader:String {"""
  #include <metal_stdlib>
@@ -162,4 +167,51 @@ final class FastMotionRenderer:MotionRenderer {
  }
  """
 }
+}
+
+// Keep the bundled library resident while wgpu owns background resources.
+private enum SharedGPU {
+ typealias Create = @convention(c) (UInt32,UInt32)->UnsafeMutableRawPointer?
+ typealias Render = @convention(c) (UnsafeMutableRawPointer,UnsafeRawPointer,UnsafeRawPointer,UnsafeMutableRawPointer,Int,Float)->Int32
+ typealias Free = @convention(c) (UnsafeMutableRawPointer)->Void
+ static let api:(Create,Render,Free)? = {
+  guard let url=Bundle.main.resourceURL?.appendingPathComponent("runtime/librwnd.dylib"),
+        let lib=dlopen(url.path,RTLD_NOW | RTLD_LOCAL),
+        let make=dlsym(lib,"rwnd_motion_create"),
+        let frame=dlsym(lib,"rwnd_motion_frame"),
+        let release=dlsym(lib,"rwnd_motion_free") else{return nil}
+  return (unsafeBitCast(make,to:Create.self),unsafeBitCast(frame,to:Render.self),unsafeBitCast(release,to:Free.self))
+ }()
+}
+
+// Accessed only under MotionRenderer.lock. Fall back to native Metal for
+// crop/scale, padded rows, unsupported sizes or a lost GPU context.
+final class SharedMotionRenderer:FastMotionRenderer {
+ private var ctx:UnsafeMutableRawPointer?
+ private var width=0
+ private var failed=false
+ deinit { if let ctx {SharedGPU.api?.2(ctx)} }
+ func render(_ a:CVPixelBuffer,_ b:CVPixelBuffer,_ out:CVPixelBuffer,_ t:Float)->Bool {
+  guard !failed, let api=SharedGPU.api else{return false}
+  let w=CVPixelBufferGetWidth(out),h=CVPixelBufferGetHeight(out)
+  guard (w==1280 && h==720)||(w==1920 && h==1080),
+        [a,b,out].allSatisfy({CVPixelBufferGetWidth($0)==w && CVPixelBufferGetHeight($0)==h &&
+          CVPixelBufferGetBytesPerRow($0)==w*4 && CVPixelBufferGetPixelFormatType($0)==kCVPixelFormatType_32BGRA}),
+        a !== out,b !== out else{return false}
+  if width != w {
+   if let ctx {api.2(ctx)}
+   ctx=api.0(UInt32(w),UInt32(h))
+   width=w
+  }
+  guard let ctx,CVPixelBufferLockBaseAddress(a,.readOnly)==kCVReturnSuccess else{return false}
+  defer {CVPixelBufferUnlockBaseAddress(a,.readOnly)}
+  if a !== b && CVPixelBufferLockBaseAddress(b,.readOnly) != kCVReturnSuccess {return false}
+  defer {if a !== b {CVPixelBufferUnlockBaseAddress(b,.readOnly)}}
+  guard CVPixelBufferLockBaseAddress(out,[])==kCVReturnSuccess else{return false}
+  defer {CVPixelBufferUnlockBaseAddress(out,[])}
+  guard let x=CVPixelBufferGetBaseAddress(a),let y=CVPixelBufferGetBaseAddress(b),
+        let z=CVPixelBufferGetBaseAddress(out) else{return false}
+  failed=api.1(ctx,x,y,z,w*h*4,t) != 1
+  return !failed
+ }
 }

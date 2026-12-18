@@ -148,7 +148,7 @@ final class Desk:ObservableObject {
   fileTicks+=1;if fileTicks%4==0 {pollFiles()}
   if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída OBS"}
   if let c=selected,preview.rate>0 {
-   let pos=preview.currentTime().seconds
+   let pos=preview.currentTime().seconds*previewSpeed
    if pos.isFinite {frame=min(c.frames-1,Int(pos*Double(c.fps)))}
   }
   if playing,let item=program.currentItem {
@@ -180,12 +180,37 @@ final class Desk:ObservableObject {
  }
  func choose(_ clip:Clip,_ cut:Cut?=nil){
   crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? 0;b=cut?.end ?? clip.frames;speed=cut?.speed ?? 1
-  preview.pause();preview.replaceCurrentItem(with:AVPlayerItem(url:clip.file));seek(a)
+  frame=a;refreshCutPreview()
+ }
+ var previewSpeed=1.0
+ func playPreview(_ rate:Double){
+  if quality==4 && previewSpeed != rate {still();refreshCutPreview(rate)}
+  preview.playImmediately(atRate:Float(rate/previewSpeed))
+ }
+ func refreshCutPreview(_ rate:Double=1){
+  guard let clip=selected else{return}
+  let position=frame
+  preview.pause()
+  previewSpeed=1
+  do {
+   if quality==4 {
+    // Stretch the timeline so a 60 fps source also gets intermediate frames.
+    let whole=Cut(id:clip.id,start:0,end:clip.frames,speed:rate)
+    let (asset,_,video)=try renderPlan([whole],[clip],blend:true,motion:true,shared:true)
+    let item=AVPlayerItem(asset:asset);item.videoComposition=video
+    previewSpeed=rate
+    preview.replaceCurrentItem(with:item)
+   }else{preview.replaceCurrentItem(with:AVPlayerItem(url:clip.file))}
+   seek(position)
+  }catch{
+   preview.replaceCurrentItem(with:AVPlayerItem(url:clip.file));seek(position)
+   note="Prévia Rust GPU indisponível: "+error.localizedDescription
+  }
  }
  func seek(_ n:Int){
   guard let clip=selected else{return}
   preview.pause();frame=max(0,min(n,clip.frames-1))
-  preview.seek(to:CMTime(value:Int64(frame),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
+  preview.seek(to:CMTime(value:Int64(frame)*Int64((1/previewSpeed).rounded()),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
  }
  func save(_ list:[Cut]){
   send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
@@ -193,7 +218,7 @@ final class Desk:ObservableObject {
  func play(){
   guard !cuts.isEmpty else{return}
   do{
-   let (comp,times,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3)
+   let (comp,times,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4)
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times;program.replaceCurrentItem(with:item)
    remaining=Int(ceil(comp.duration.seconds));resume()
   }catch{note="Não foi possível abrir um dos lances"}
@@ -252,7 +277,7 @@ struct Console:View {
   HStack(spacing:14){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.4.4").labelStyleRW()
+   Text("MAC   /   0.4.5").labelStyleRW()
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
@@ -346,7 +371,7 @@ struct Console:View {
    HStack{Text("PRÉVIA").labelStyleRW();Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
     Button("▶︎ / Ⅱ"){
      if d.preview.rate>0 {d.still()}
-     else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.preview.playImmediately(atRate:Float(d.speed))}
+     else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
     }
     Spacer();Text("Q \(d.frame)  /  \(d.selected?.frames ?? 0)").monospacedDigit()}
    Color.black.overlay{Monitor(player:d.preview).aspectRatio(16/9,contentMode:.fit).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
@@ -382,7 +407,7 @@ struct Console:View {
  var queue:some View{
   VStack(alignment:.leading){
    HStack{Text("MONTAGEM    /    \(d.cuts.count)").labelStyleRW();Spacer()
-    Picker("60 fps",selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3)}.fixedSize().disabled(!d.points.isEmpty)
+    Picker("60 fps",selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3);Text("Rust GPU · beta").tag(4)}.fixedSize().disabled(!d.points.isEmpty).onChange(of:d.quality){_ in d.refreshCutPreview()}
     Menu(d.exporting ? "Exportando…":"Exportar MP4"){
      Button("Programa · sem áudio"){d.exportProgram()}
      Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.cuts.contains{$0.curve != nil || $0.crop != nil})

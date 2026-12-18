@@ -1,4 +1,4 @@
-//! Offline 30 fps replay export. No GPU work runs on the capture thread.
+//! Shared interpolation for live composition and offline export. No GPU work runs on the capture thread.
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -15,21 +15,30 @@ struct Motion {
     b: Buffer,
     out: Buffer,
     readback: Buffer,
+    params: Buffer,
+    width: u32,
+    height: u32,
     name: String,
 }
 impl Motion {
     fn new() -> Result<Self, String> {
+        Self::sized(1280, 720)
+    }
+    fn sized(width: u32, height: u32) -> Result<Self, String> {
+        if !matches!((width, height), (1280, 720) | (1920, 1080)) {
+            return Err("Formato inválido".into());
+        }
         for backend in [Backends::METAL, Backends::DX12, Backends::VULKAN] {
             if !Instance::enabled_backend_features().contains(backend) {
                 continue;
             }
-            if let Ok(Ok(gpu)) = std::panic::catch_unwind(|| Self::open(backend)) {
+            if let Ok(Ok(gpu)) = std::panic::catch_unwind(|| Self::open(backend, width, height)) {
                 return Ok(gpu);
             }
         }
         Err("GPU indisponível. Use a exportação original.".into())
     }
-    fn open(backends: Backends) -> Result<Self, String> {
+    fn open(backends: Backends, width: u32, height: u32) -> Result<Self, String> {
         let instance = Instance::new(&InstanceDescriptor {
             backends,
             ..Default::default()
@@ -63,7 +72,7 @@ impl Motion {
         let buffer = |usage| {
             device.create_buffer(&BufferDescriptor {
                 label: None,
-                size: SIZE as u64,
+                size: (width * height * 4) as u64,
                 usage,
                 mapped_at_creation: false,
             })
@@ -72,6 +81,12 @@ impl Motion {
         let b = buffer(BufferUsages::STORAGE | BufferUsages::COPY_DST);
         let out = buffer(BufferUsages::STORAGE | BufferUsages::COPY_SRC);
         let readback = buffer(BufferUsages::MAP_READ | BufferUsages::COPY_DST);
+        let params = device.create_buffer(&BufferDescriptor {
+            label: None,
+            size: 16,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
         let group = device.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
@@ -88,10 +103,17 @@ impl Motion {
                     binding: 2,
                     resource: out.as_entire_binding(),
                 },
+                BindGroupEntry {
+                    binding: 3,
+                    resource: params.as_entire_binding(),
+                },
             ],
         });
         Ok(Self {
             device,
+            params,
+            width,
+            height,
             queue,
             pipeline,
             group,
@@ -103,6 +125,26 @@ impl Motion {
         })
     }
     fn midpoint(&self, a: &[u8], b: &[u8], dst: &mut [u8]) -> Result<(), String> {
+        self.frame(a, b, dst, 0.5, false)
+    }
+    fn frame(&self, a: &[u8], b: &[u8], dst: &mut [u8], t: f32, bgra: bool) -> Result<(), String> {
+        let len = (self.width * self.height * 4) as usize;
+        if [a.len(), b.len(), dst.len()] != [len; 3] || !(0.0..=1.0).contains(&t) {
+            return Err("Quadro inválido".into());
+        }
+        if t <= 0.001 || t >= 0.999 {
+            dst.copy_from_slice(if t <= 0.001 { a } else { b });
+            return Ok(());
+        }
+        let params = [
+            self.width as f32,
+            self.height as f32,
+            t,
+            if bgra { 1.0 } else { 0.0 },
+        ]
+        .map(f32::to_le_bytes);
+        self.queue
+            .write_buffer(&self.params, 0, params.as_flattened());
         self.queue.write_buffer(&self.a, 0, a);
         self.queue.write_buffer(&self.b, 0, b);
         let mut encoder = self.device.create_command_encoder(&Default::default());
@@ -110,9 +152,9 @@ impl Motion {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.group, &[]);
-            pass.dispatch_workgroups(40, 23, 1);
+            pass.dispatch_workgroups(self.width.div_ceil(32), self.height.div_ceil(32), 1);
         }
-        encoder.copy_buffer_to_buffer(&self.out, 0, &self.readback, 0, SIZE as u64);
+        encoder.copy_buffer_to_buffer(&self.out, 0, &self.readback, 0, len as u64);
         self.queue.submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
         self.readback.map_async(MapMode::Read, .., move |r| {
@@ -163,34 +205,99 @@ pub fn export(source: &Path) -> Result<(PathBuf, String), String> {
     }
     let out = super::output(&source)?;
     let gpu = Motion::new()?;
+    let hardware = hardware_encoder();
+    let mut codec = hardware.unwrap_or("libx264");
+    if let Err(error) = encode(&source, &out, &gpu, codec) {
+        if hardware.is_none() || error != "Falha ao salvar vídeo" {
+            return Err(error);
+        }
+        codec = "libx264";
+        encode(&source, &out, &gpu, codec)?;
+    }
+    Ok((out, format!("{} · {codec}", gpu.name)))
+}
+
+// Probe actual initialization, not just the FFmpeg list of compiled codecs.
+fn hardware_encoder() -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    let candidates = &["h264_videotoolbox"][..];
+    #[cfg(windows)]
+    let candidates = &["h264_nvenc", "h264_qsv", "h264_amf"][..];
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let candidates: &[&str] = &[];
+    candidates.iter().copied().find(|name| {
+        let Ok(mut cmd) = super::ffmpeg() else {
+            return false;
+        };
+        cmd.args([
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=s=1280x720:r=30",
+            "-frames:v",
+            "3",
+        ]);
+        configure_encoder(&mut cmd, name);
+        let Ok(mut child) = cmd
+            .args(["-f", "null", "-"])
+            .stderr(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+        else {
+            return false;
+        };
+        let start = std::time::Instant::now();
+        while start.elapsed() < std::time::Duration::from_secs(3) {
+            match child.try_wait() {
+                Ok(Some(status)) => return status.success(),
+                Ok(None) => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(_) => break,
+            }
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        false
+    })
+}
+
+fn configure_encoder(cmd: &mut std::process::Command, codec: &str) {
+    cmd.args(["-an", "-c:v", codec]);
+    if codec == "libx264" {
+        cmd.args(["-preset", "veryfast"]);
+    } else {
+        cmd.args(["-b:v", "8M"]);
+    }
+    if codec == "h264_videotoolbox" {
+        cmd.args(["-allow_sw", "0"]);
+    }
+    cmd.args([
+        "-pix_fmt",
+        if matches!(codec, "h264_qsv" | "h264_amf") {
+            "nv12"
+        } else {
+            "yuv420p"
+        },
+        "-bf",
+        "0",
+    ]);
+}
+
+fn encode(source: &Path, out: &Path, gpu: &Motion, codec: &str) -> Result<(), String> {
     let tmp = out.with_extension(format!("{}.gpu.part.mp4", std::process::id()));
     let file = std::fs::File::create_new(&tmp).map_err(|_| "Destino indisponível")?;
     // Own the temporary file before starting either process.
     let run = || -> Result<(), String> {
-        let mut enc = super::ffmpeg()?
+        let mut encoder = super::ffmpeg()?;
+        encoder.args([
+            "-v", "error", "-nostdin", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "1280x720",
+            "-r", "30", "-i", "pipe:0",
+        ]);
+        configure_encoder(&mut encoder, codec);
+        let mut enc = encoder
             .args([
-                "-v",
-                "error",
-                "-nostdin",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgba",
-                "-s",
-                "1280x720",
-                "-r",
-                "30",
-                "-i",
-                "pipe:0",
-                "-an",
-                "-c:v",
-                "libx264",
-                "-preset",
-                "veryfast",
-                "-pix_fmt",
-                "yuv420p",
-                "-bf",
-                "0",
                 "-movflags",
                 "frag_keyframe+empty_moov+default_base_moof",
                 "-f",
@@ -238,7 +345,7 @@ pub fn export(source: &Path) -> Result<(PathBuf, String), String> {
                 .spawn()
                 .map_err(|_| "Falha ao iniciar decodificador")?;
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                pump(&gpu, dec.stdout.take().unwrap(), enc.stdin.take().unwrap())
+                pump(gpu, dec.stdout.take().unwrap(), enc.stdin.take().unwrap())
             }))
             .unwrap_or_else(|_| Err("Erro na GPU. Use a exportação original.".into()));
             if result.is_err() {
@@ -255,15 +362,18 @@ pub fn export(source: &Path) -> Result<(PathBuf, String), String> {
             let _ = enc.kill();
         }
         let status = enc.wait().map_err(|_| "Falha no codificador")?;
-        result?;
-        if !status.success() {
+        if !status.success()
+            && (result.is_ok()
+                || result.as_ref().err().map(String::as_str) == Some("Falha ao codificar vídeo"))
+        {
             return Err("Falha ao salvar vídeo".into());
         }
+        result?;
         std::fs::hard_link(&tmp, &out).map_err(|_| "Destino ocupado ou incompatível".into())
     };
     let result = run();
     let _ = std::fs::remove_file(tmp);
-    result.map(|_| (out, gpu.name))
+    result
 }
 
 #[test]
@@ -291,4 +401,59 @@ fn translation() {
     }
     gpu.midpoint(&a, &a, &mut out).unwrap();
     assert!(out == a);
+}
+
+// The compositor holds one reusable context per renderer, under its own lock.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub extern "C" fn rwnd_motion_create(width: u32, height: u32) -> *mut std::ffi::c_void {
+    std::panic::catch_unwind(|| {
+        Motion::sized(width, height)
+            .ok()
+            .map(|m| Box::into_raw(Box::new(m)).cast())
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(std::ptr::null_mut())
+}
+/// # Safety
+/// Context must be live, exclusively held and returned by rwnd_motion_create.
+/// Input buffers must be readable for len bytes, output writable and disjoint.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn rwnd_motion_frame(
+    ctx: *mut std::ffi::c_void,
+    a: *const u8,
+    b: *const u8,
+    dst: *mut u8,
+    len: usize,
+    t: f32,
+) -> i32 {
+    if ctx.is_null() || a.is_null() || b.is_null() || dst.is_null() {
+        return 0;
+    }
+    std::panic::catch_unwind(|| unsafe {
+        let m = &*ctx.cast::<Motion>();
+        if len != (m.width * m.height * 4) as usize {
+            return 0;
+        }
+        m.frame(
+            std::slice::from_raw_parts(a, len),
+            std::slice::from_raw_parts(b, len),
+            std::slice::from_raw_parts_mut(dst, len),
+            t,
+            true,
+        )
+        .is_ok() as i32
+    })
+    .unwrap_or(0)
+}
+/// # Safety
+/// Release the matching live context exactly once after all calls finish.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn rwnd_motion_free(ctx: *mut std::ffi::c_void) {
+    if !ctx.is_null() {
+        let _ = std::panic::catch_unwind(|| unsafe { drop(Box::from_raw(ctx.cast::<Motion>())) });
+    }
 }

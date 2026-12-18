@@ -1,6 +1,7 @@
 import AVFoundation
 @main struct Bench{
  static func main()throws{
+ let shared=ProcessInfo.processInfo.environment["RW_SHARED"]=="1"
  let path=CommandLine.arguments[1]
  let c=Clip(id:1,name:"test",fps:60,frames:300,url:path,fight:"1",round:"1")
  let other=Clip(id:2,name:"test2",fps:30,frames:150,url:path,fight:"1",round:"1")
@@ -8,7 +9,7 @@ import AVFoundation
  precondition(a.convert(60,from:c,to:b,clip:other)==35 && b.convert(35,from:other,to:a,clip:c)==60)
  for rate in [[100,25,100],[100,50,25],[25,25,25],[100,100,100],[75,27,88]] {
  let items=[Cut(id:1,start:12,end:132,speed:1,curve:rate),Cut(id:1,start:4,end:34,speed:0.5)]
- let (comp,p,_)=try renderPlan(items,[c],blend:true,motion:ProcessInfo.processInfo.environment["RW_METAL"]=="1")
+ let (comp,p,_)=try renderPlan(items,[c],blend:true,motion:shared || ProcessInfo.processInfo.environment["RW_METAL"]=="1",shared:shared)
  let read=try AVAssetReader(asset:comp)
  let out=AVAssetReaderTrackOutput(track:comp.tracks(withMediaType:.video)[0],outputSettings:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
  read.add(out);precondition(read.startReading())
@@ -22,14 +23,14 @@ import AVFoundation
  }
 
  let items=[Cut(id:1,start:0,end:12,speed:0.25),Cut(id:1,start:30,end:150,speed:1,curve:[100,25,100],crop:Crop(zoom:2,x:0,y:1)),Cut(id:1,start:3,end:4,speed:1)]
- let (asset,_,video)=try renderPlan(items,[c],blend:true,motion:ProcessInfo.processInfo.environment["RW_METAL"]=="1")
+ let (asset,_,video)=try renderPlan(items,[c],blend:true,motion:shared || ProcessInfo.processInfo.environment["RW_METAL"]=="1",shared:shared)
  let item=AVPlayerItem(asset:asset)
  item.videoComposition=video
  let player=AVPlayer(playerItem:item)
  let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
  item.add(output)
  let feed=LocalFeed()
- try feed.start(player,executable:URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/REWIND.app/Contents/Resources/runtime/ffmpeg"))
+ if !shared {try feed.start(player,executable:URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/REWIND.app/Contents/Resources/runtime/ffmpeg"))}
  let start=Date()
  var n=0
  player.play()
@@ -38,7 +39,7 @@ import AVFoundation
   let t=player.currentTime()
   if output.hasNewPixelBuffer(forItemTime:t),output.copyPixelBuffer(forItemTime:t,itemTimeForDisplay:nil) != nil {n+=1}
  }
- feed.stop()
+ if !shared {feed.stop()}
  print("Player",n,player.currentTime().seconds,item.error as Any)
  precondition(n>100 && player.currentTime().seconds>4.75)
  let job=AVAssetExportSession(asset:asset,presetName:AVAssetExportPresetHighestQuality)!
