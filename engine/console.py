@@ -61,7 +61,7 @@ def guard():
 
 monitor=None
 class Recorders:
-    def __init__(self): self.children=[]; self.pending={}
+    def __init__(self): self.children=[]; self.pending={}; self.recovered={}
     def reconnect(self,run):
         now=time.monotonic()
         for i,child in enumerate(self.children):
@@ -70,7 +70,16 @@ class Recorders:
             if child.poll() is None:
                 if i in self.pending and (folder/f"{prefix}{self.pending[i]+1:08}.ts").exists():
                     self.pending.pop(i)
+                    self.recovered[i]=now
+                # Re-arm only after sustained healthy input, never on launch.
+                if i in self.recovered and now-self.recovered[i]>=30:
+                    state=health.snapshot()[i]
+                    if not state['waiting'] and not state['stale']:
+                        self.attempts[i]=0
+                        self.retry[i]=0
+                        self.recovered.pop(i)
                 continue
+            self.recovered.pop(i,None)
             self.pending.pop(i,None)
             if self.attempts[i]>=3 or now<self.retry[i]: continue
             self.attempts[i]+=1; self.retry[i]=now+5
@@ -217,12 +226,14 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2")
         return scale
     def preview(i,index):
-        filters=('hflip,' if i and not devices[i] else '')+'fps=5,'+fit(480,270)
+        filters='fps=5,'+fit(480,270)+(',hflip' if i and not devices[i] else '')
         return ['-map',f'{index}:{video}:0','-vf',filters,'-c:v','mjpeg','-threads','1','-f','image2','-update','1','-atomic_writing','1',str(target.parent/f'input{i}.jpg')]
     cmd=['ffmpeg','-v','error','-nostdin']
     commands=[]
     baseargs=['ffmpeg','-hide_banner','-nostats','-v','info','-nostdin']
     recording=devices[:1] if only else devices
+    # Bound filter pools so four ffmpeg processes do not each claim all cores.
+    if len(recording)>=3: baseargs+=['-filter_threads','2']
     for i,dev in enumerate(recording):
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
         vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(width,height)},setsar=1,format=yuv420p'

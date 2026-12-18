@@ -44,3 +44,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert partial.read_bytes()==b"partial" and rec.children[1] is healthy
     assert launch.call_args.args[0][3]=="11"
     print("PASS missing helpers, surviving channel, safe retry")
+
+    rec.children[0].poll.return_value=None
+    (folder/"00000012.ts").touch()
+    with patch("console.time.monotonic",return_value=100):
+        rec.reconnect(run)
+        assert not rec.pending and rec.attempts[0]==2
+    with patch("console.time.monotonic",return_value=131):
+        rec.reconnect(run)
+        assert rec.attempts[0]==2
+        c.health.line("showinfo@rw0 pts_time:31")
+        rec.reconnect(run)
+        assert rec.attempts[0]==0 and rec.retry[0]==0
+    print("PASS recovered source rearmed only after settling with live input")
