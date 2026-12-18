@@ -27,11 +27,11 @@ with tempfile.TemporaryDirectory() as tmp:
             try:proc.wait(timeout=2)
             except sp.TimeoutExpired:proc.kill();proc.wait()
     def probe(path,expected):
-        r=sp.check_output([rt/'ffprobe','-v','error','-select_streams','v:0','-count_packets','-show_entries','stream=width,height,r_frame_rate,nb_read_packets','-of','json',path])
+        r=sp.check_output([rt/'ffprobe','-v','error','-select_streams','v:0','-count_packets','-count_frames','-show_entries','stream=width,height,r_frame_rate,nb_read_packets,nb_read_frames','-of','json',path])
         info=json.loads(r)['streams'][0]
         print(info,flush=True)
         assert [info[k] for k in ('width','height','r_frame_rate')]==expected
-        return int(info['nb_read_packets'])
+        return int(info['nb_read_frames'])
     try:
         call('start',device='',fps=60,fullHD=True,fight=1,round=1)
         time.sleep(5.5)
@@ -69,19 +69,25 @@ with tempfile.TemporaryDirectory() as tmp:
                 children.append(player)
                 if route=='NDI':
                     time.sleep(.5)
-                    sources=sp.check_output([rt/'rw-ndi'],env=env,text=True,timeout=5)
-                    source=next(n for n in sources.splitlines() if 'REWIND PGM' in n)
+                    for attempt in range(2):
+                        sources=sp.check_output([rt/'rw-ndi'],env=env,text=True,timeout=5)
+                        source=next((n for n in sources.splitlines() if 'REWIND PGM' in n),None)
+                        if source:break
+                        if not attempt:print("NDI discovery retry",flush=True)
+                    assert source,"NDI sender missing after two discovery windows"
                     receiver=sp.Popen([rt/'rw-ndi',source,f"{output[0]}x{output[1]}",output[2].split("/")[0]],env=env,stdout=-1)
                     children.append(receiver)
                     # Sample complete BGRA frames at most ten times a second.
                     # A forced receiver shutdown may interrupt its final write.
                     samples=[]
+                    received=[0]
                     def collect_ndi():
                         w,h=output[:2]
                         frame=bytearray(w*h*4)
                         next_sample=0
                         with receiver.stdout as stream:
                             while stream.readinto(frame)==len(frame):
+                                received[0]+=1
                                 now=time.monotonic()
                                 if now<next_sample:continue
                                 next_sample=now+.095
@@ -96,6 +102,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 done.set()
                 if reader:reader.join()
             if route=='NDI':
+                print("NDI received",received[0],flush=True)
                 pixels=b''.join(samples)
             else:
                 payload=ts.read_bytes()

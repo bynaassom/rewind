@@ -18,13 +18,17 @@ import AVFoundation
   while feed.starting && Date()<readyLimit {RunLoop.main.run(until:Date().addingTimeInterval(0.01))}
   precondition(!feed.starting)
   let start=Date()
-  let warmup=feed.skipped
+  let warmup=feed.skipped,initialLate=feed.lateIntervals,initialFull=feed.queueFull
+  print("native",feed.nativeActive)
+  if ProcessInfo.processInfo.environment["RW_REQUIRE_NATIVE"]=="1" && args[3] != "NDI" {precondition(feed.nativeActive)}
   player.play()
   while player.currentTime().seconds<5.96 && Date().timeIntervalSince(start)<9 && feed.process.isRunning {
    RunLoop.main.run(until:Date().addingTimeInterval(0.01))
   }
   print(args[3],"playback",player.currentTime().seconds,"wall",Date().timeIntervalSince(start),"missed ticks",feed.skipped,"late",feed.lateIntervals,"queue full",feed.queueFull,"replaced",feed.replaced,"startup",feed.startupSkipped,"before play",warmup,"during play",feed.skipped-warmup)
   precondition(feed.process.isRunning && player.currentTime().seconds>5.9)
+  print("play late",feed.lateIntervals-initialLate,"play full",feed.queueFull-initialFull,"peak backlog",feed.peak)
+  precondition(feed.peak <= (feed.fps==60 ? 4:2))
   player.pause()
   RunLoop.main.run(until:Date().addingTimeInterval(1.0))
   player.replaceCurrentItem(with:nil)

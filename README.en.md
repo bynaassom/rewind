@@ -6,13 +6,13 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.4.6 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.4.7 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 ### Full HD program and slow motion
 
 On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
 
-Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals through the third complete frame written to the output process from later misses. Wait for “Iniciando…” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
+Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals during the first 7 writes at 720p or 15 at 1080p from later misses. Wait for “Aquecendo” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
 
 On Mac, run `python3 test_output_failure.py` to simulate an encoder that stops reading or exits mid-frame. With the rebuilt app and the NDI runtime installed, run `python3 test_program.py` followed by `RW_TEST_LIGHT=1 python3 test_program.py`. These tests check motion, freeze and return to black in samples received from each local output. Run one profile at a time.
 
@@ -114,3 +114,10 @@ Sessions live in `~/Library/Application Support/REWIND/sessao`. Run one instance
 ## License and dependencies
 
 REWIND’s own code uses the [MIT license](LICENSE). The repository excludes fight footage, SDKs, and third-party executables. Local builds copy [Python](https://docs.python.org/3/license.html), [FFmpeg](https://ffmpeg.org/legal.html), and their libraries. Review the licenses for these components and any optional integrations before distributing a compiled app.
+
+
+### Mac output protection
+
+Start output before the first replay and verify the receiver. A new playlist waits for local warm-up. If the first writes take over four seconds, output stops independently of recording. OBS and SRT use hardware VideoToolbox directly when available, with FFmpeg packaging H.264 into MPEG-TS. Session setup failure falls back to the previous path. Set `RW_RAW_OUTPUT=1` to compare. NDI retains its own sender. Up to four frames at 60 fps or two at 30 fps can wait behind an active write, nominally 67 ms plus transport and receiver latency.
+
+Two missed intervals in a one-second window after startup cap new playlists at blend. Five select original frames. Protection lasts five seconds after detection. Current playback, recording, resolution and export settings stay unchanged. Set `RW_REQUIRE_NATIVE=1` for native loopback tests. Counts include warm-up, freeze and black. Received frames can repeat content.

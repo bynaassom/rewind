@@ -250,8 +250,11 @@ final class Desk:ObservableObject {
  }
  func play(){
   guard !cuts.isEmpty else{return}
+  guard feed?.starting != true else {note="Aguarde o aquecimento da saída";return}
   do{
-   let (comp,times,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4,fullHD:fullHD)
+   let level=feed?.critical==true ? 0:feed?.overloaded==true ? min(quality,1):quality
+   let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD)
+   if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times;program.replaceCurrentItem(with:item)
    remaining=Int(ceil(comp.duration.seconds));resume()
   }catch{note="Não foi possível abrir um dos lances"}
@@ -337,7 +340,7 @@ struct Console:View {
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
    Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
-   if d.feed != nil && d.outputStarting {Text("Iniciando…").foregroundStyle(.secondary)}
+   if let feed=d.feed {Text(feed.status).font(.caption).foregroundStyle(feed.overloaded ? Color.orange:Color.secondary).help("Pico da fila: \(feed.peak) · proteção aplicada ao iniciar uma nova fila")}
    if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Partida: \(d.feed?.startupSkipped ?? 0) · após partida: \(max(0,d.skippedOutput-(d.feed?.startupSkipped ?? 0))) · total por causa · temporizador atrasado: \(d.feed?.lateIntervals ?? 0) · fila cheia: \(d.feed?.queueFull ?? 0) · imagens substituídas (à parte): \(d.feed?.replaced ?? 0)")}
    Button("Saída limpa"){d.output()}
   }
@@ -430,7 +433,7 @@ struct Console:View {
    HStack{
     Button(d.points.isEmpty ? "▶ Tocar fila":(d.playing ? "Congelar":"Retomar")){
      if d.points.isEmpty {d.play()}else if d.playing {d.program.pause();d.playing=false;d.pgm="Congelado"}else if d.pgm=="Fim da fila"{d.jump(.zero)}else{d.resume()}
-    }.keyboardShortcut(.space,modifiers:[]).buttonStyle(.borderedProminent).disabled(d.points.isEmpty && d.cuts.isEmpty)
+    }.keyboardShortcut(.space,modifiers:[]).buttonStyle(.borderedProminent).disabled(d.points.isEmpty && (d.cuts.isEmpty || d.outputStarting))
     Group{
      Button("Próximo"){if let t=d.points.first(where:{$0.seconds>d.program.currentTime().seconds+0.001}) {d.jump(t)}else{d.stop()}}
      Button("Reiniciar"){d.jump(.zero)}

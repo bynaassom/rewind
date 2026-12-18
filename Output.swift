@@ -2,6 +2,92 @@ import AVFoundation
 import SwiftUI
 import CoreImage
 
+import VideoToolbox
+
+// The serial writer owns the session. Only compressed Annex B crosses the socket.
+private final class ProgramEncoder {
+ private let session:VTCompressionSession
+ private let fps:Int32
+ private var index:Int64=0
+ let black:CVPixelBuffer
+ init?(width:Int,height:Int,fps:Int){
+  self.fps=Int32(fps)
+  var pixel:CVPixelBuffer?
+  guard CVPixelBufferCreate(nil,width,height,kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    [kCVPixelBufferIOSurfacePropertiesKey:[:] as NSDictionary] as CFDictionary,&pixel)==0,
+    let pixel,CVPixelBufferLockBaseAddress(pixel,[])==0 else{return nil}
+  for i in 0..<2 {
+   memset(CVPixelBufferGetBaseAddressOfPlane(pixel,i)!,i==0 ? 16:128,
+          CVPixelBufferGetBytesPerRowOfPlane(pixel,i)*CVPixelBufferGetHeightOfPlane(pixel,i))
+  }
+  CVPixelBufferUnlockBaseAddress(pixel,[])
+  black=pixel
+  var instance:VTCompressionSession?
+  let spec=[kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder:true] as CFDictionary
+  guard VTCompressionSessionCreate(allocator:nil,width:Int32(width),height:Int32(height),
+   codecType:kCMVideoCodecType_H264,encoderSpecification:spec,imageBufferAttributes:nil,
+   compressedDataAllocator:nil,outputCallback:nil,refcon:nil,compressionSessionOut:&instance)==0,
+   let instance else{return nil}
+  session=instance
+  let properties:[CFString:Any]=[kVTCompressionPropertyKey_RealTime:true,
+   kVTCompressionPropertyKey_AllowFrameReordering:false,kVTCompressionPropertyKey_ExpectedFrameRate:fps,
+   kVTCompressionPropertyKey_MaxKeyFrameInterval:fps/2,kVTCompressionPropertyKey_AverageBitRate:fps==60 ? 14000000:6000000,
+   kVTCompressionPropertyKey_MaxFrameDelayCount:0]
+  guard VTSessionSetProperties(instance,propertyDictionary:properties as CFDictionary)==0,
+        VTCompressionSessionPrepareToEncodeFrames(instance)==0 else{return nil}
+ }
+ deinit {VTCompressionSessionInvalidate(session)}
+ private final class Result {
+  let done=DispatchSemaphore(value:0)
+  var sample:CMSampleBuffer?
+ }
+ func encode(_ image:CVPixelBuffer?)throws->Data {
+  let result=Result(),failure=CocoaError(.fileWriteUnknown)
+  let status=VTCompressionSessionEncodeFrame(session,imageBuffer:image ?? black,
+   presentationTimeStamp:CMTime(value:index,timescale:fps),duration:CMTime(value:1,timescale:fps),
+   frameProperties:nil,infoFlagsOut:nil){status,_,sample in
+    if status==0 {result.sample=sample}
+    result.done.signal()
+  }
+  index+=1
+  guard status==0,result.done.wait(timeout:.now()+1) == .success,
+        let sample=result.sample,let desc=sample.formatDescription,let block=sample.dataBuffer else{throw failure}
+  var bytes=Data(),count=0,header:Int32=0
+  let prefix:[UInt8]=[0,0,0,1]
+  guard CMVideoFormatDescriptionGetH264ParameterSetAtIndex(desc,parameterSetIndex:0,
+   parameterSetPointerOut:nil,parameterSetSizeOut:nil,parameterSetCountOut:&count,nalUnitHeaderLengthOut:&header)==0,
+   header==4 else{throw failure}
+  let attachments=CMSampleBufferGetSampleAttachmentsArray(sample,createIfNecessary:false) as? [[CFString:Any]]
+  if attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool != true {
+   for i in 0..<count {
+    var ptr:UnsafePointer<UInt8>?,size=0
+    guard CMVideoFormatDescriptionGetH264ParameterSetAtIndex(desc,parameterSetIndex:i,
+     parameterSetPointerOut:&ptr,parameterSetSizeOut:&size,parameterSetCountOut:nil,nalUnitHeaderLengthOut:nil)==0,
+     let ptr else{throw failure}
+    bytes.append(contentsOf:prefix);bytes.append(ptr,count:size)
+   }
+  }
+  let size=CMBlockBufferGetDataLength(block)
+  var offset=0
+  while offset<size {
+   var length:UInt32=0
+   guard size-offset>=4,CMBlockBufferCopyDataBytes(block,atOffset:offset,dataLength:4,destination:&length)==0 else{throw failure}
+   offset+=4
+   let n=Int(length.bigEndian)
+   guard n>0,n<=size-offset else{throw failure}
+   bytes.append(contentsOf:prefix)
+   let start=bytes.count
+   bytes.count+=n
+   let copied=bytes.withUnsafeMutableBytes { (dst:UnsafeMutableRawBufferPointer) in
+    CMBlockBufferCopyDataBytes(block,atOffset:offset,dataLength:n,destination:dst.baseAddress!.advanced(by:start))
+   }
+   guard copied==0 else{throw failure}
+   offset+=n
+  }
+  return bytes
+ }
+}
+
 // Programme-only feed. Keep the last frame while frozen, black on Stop.
 enum ProgramRoute:String,CaseIterable {
  case obs="OBS",srt="SRT",ndi="NDI"
@@ -49,11 +135,26 @@ final class LocalFeed {
  private var full=0
  private var clock:DispatchSourceTimer?
  private var closing=false
- private let capacity:DispatchSemaphore
+ private var native:ProgramEncoder?
+ var nativeActive:Bool {native != nil}
+ private var pending=0,limit=2,stable=0
+ private(set) var backlog=0,peak=0
+ private var highWater=0
+ private var pressureUntil:TimeInterval=0
+ var overloaded:Bool {ProcessInfo.processInfo.systemUptime < pressureUntil}
+ private var previousLoss=0
+ private var windowStart:TimeInterval=0
+ private var warmDeadline:TimeInterval=0
+ private(set) var criticalUntil:TimeInterval=0
+ var critical:Bool {ProcessInfo.processInfo.systemUptime < criticalUntil}
+ var status:String {
+  let state=starting ? "Aquecendo":critical ? "Crítico":overloaded ? "Sobrecarga":"Normal"
+  let mode=nativeActive ? "VT":destination=="NDI" ? "NDI":"FFmpeg"
+  return "\(mode) · \(state) · fila \(backlog)"
+ }
  private(set) var replaced=0
  init(fullHD:Bool=false){
-  // Limit the backlog to 33 ms of nominal video behind the active write.
-  capacity=DispatchSemaphore(value:fullHD ? 3:2)
+  limit=fullHD ? 3:2
   width=fullHD ? 1920:1280; height=fullHD ? 1080:720; fps=fullHD ? 60:30
   black=Data(count:width*height*4)
  }
@@ -72,6 +173,13 @@ final class LocalFeed {
   }
   let encoder = fps==60 ? ["h264_videotoolbox","-realtime","1","-allow_sw","1","-bf","0","-b:v","14M"]:["libx264","-preset","ultrafast","-tune","zerolatency","-crf","18"]
   process.arguments=["-nostdin","-v","error","-probesize","32","-analyzeduration","1","-f","rawvideo","-pix_fmt",nv12 ? "nv12":"bgra","-s","\(width)x\(height)","-framerate","\(fps)","-use_wallclock_as_timestamps","1","-i","pipe:0","-fps_mode","cfr","-r","\(fps)","-an","-c:v"]+encoder+["-pix_fmt",nv12 ? "nv12":"yuv420p","-g","\(fps/2)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
+  if route != .ndi && executable.lastPathComponent=="ffmpeg" && ProcessInfo.processInfo.environment["RW_RAW_OUTPUT"] != "1" {
+   native=ProgramEncoder(width:width,height:height,fps:fps)
+   if native != nil {
+    nv12=true
+    process.arguments=["-nostdin","-v","error","-probesize","32768","-analyzeduration","1","-f","h264","-framerate","\(fps)","-i","pipe:0","-an","-c:v","copy","-bsf:v","setts=ts=N/(\(fps)*TB):duration=1/(\(fps)*TB)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
+   }
+  }
   destination=route.rawValue
   let folder=executable.deletingLastPathComponent()
   var transport:(Pipe,Pipe)?
@@ -146,6 +254,7 @@ final class LocalFeed {
   let interval=1/Double(fps)
   // Keep the UI responsible only for AVPlayer access. The sender samples
   // the newest buffer at its own cadence, with a bounded number of writes in flight.
+  warmDeadline=ProcessInfo.processInfo.systemUptime+4
   tick(player)
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   source.setEventHandler { [weak self] in
@@ -161,9 +270,18 @@ final class LocalFeed {
  func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
   lock.lock()
-  starting=completed<3;startupSkipped=startupLoss
+  starting=completed<fps/4;startupSkipped=startupLoss
+  backlog=max(0,pending-1);peak=highWater
+  let loss=late+full-startupLoss
   lateIntervals=late;queueFull=full;replaced=discarded
   lock.unlock()
+  let now=ProcessInfo.processInfo.systemUptime
+  if now-windowStart>=1 {windowStart=now;previousLoss=loss}
+  if loss-previousLoss>=2 {pressureUntil=now+5}
+  if loss-previousLoss>=5 {criticalUntil=now+5}
+  if starting && now>warmDeadline {
+   stop();onFailure?("Tempo esgotado ao preparar a saída");return
+  }
   if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
    if let tap {attached?.remove(tap)}
    lock.lock();latest=nil;resetFrame=true;lock.unlock()
@@ -185,21 +303,35 @@ final class LocalFeed {
   lock.lock()
   guard !closing else {lock.unlock();return}
   late+=missed
-  if completed<3 {startupLoss+=missed}
-  guard capacity.wait(timeout:.now()) == .success else {
-   full+=1;if completed<3 {startupLoss+=1}
+  if completed<fps/4 {startupLoss+=missed}
+  // Increase only on pressure, shrink after two quiet seconds.
+  let ceiling=fps==60 ? 5:3
+  if pending>=limit && limit<ceiling {limit+=1;stable=0}
+  guard pending<limit else {
+   stable=0
+   full+=1;if completed<fps/4 {startupLoss+=1}
    lock.unlock();return
   }
+  pending+=1
+  highWater=max(highWater,pending-1)
+  if pending==1 && missed==0 {
+   stable+=1
+   if stable>=fps*2 {limit=max(2,limit-1);stable=0}
+  } else {stable=0}
   let buffer=latest,clear=resetFrame
   latest=nil;resetFrame=false
   worker.async { [self] in
-   defer {capacity.signal()}
+   defer {lock.lock();pending-=1;lock.unlock()}
    if clear {last=nil}
    if let buffer,let normalized=normalize(buffer){last=normalized}
    do {
     guard let writer else {throw CocoaError(.fileWriteUnknown)}
-    let sent=try last.map {try writeFrame($0,to:writer)} ?? false
-    if !sent {try writer.write(contentsOf:black)}
+    if let native {
+     try writer.write(contentsOf:native.encode(last))
+    } else {
+     let sent=try last.map {try writeFrame($0,to:writer)} ?? false
+     if !sent {try writer.write(contentsOf:black)}
+    }
     lock.lock();completed+=1;lock.unlock()
    }
    catch {

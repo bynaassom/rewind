@@ -6,13 +6,13 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.4.6 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.4.7 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 ### Programa e câmera lenta em Full HD
 
 No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
 
-Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos até a terceira escrita completa no processo de saída dos perdidos depois. Aguarde “Iniciando…” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 No Mac, use `python3 test_output_failure.py` para simular um codificador que deixa de ler ou encerra no meio do quadro. Com o aplicativo recompilado e o runtime NDI instalado, rode `python3 test_program.py` e depois `RW_TEST_LIGHT=1 python3 test_program.py`. Os testes comparam movimento, congelamento e retorno ao preto em amostras recebidas de cada saída local. Execute um perfil por vez.
 
@@ -112,3 +112,12 @@ A sessão fica em `~/Library/Application Support/REWIND/sessao`. Use uma instân
 ## Licença e dependências
 
 O código próprio está sob a [licença MIT](LICENSE). O repositório não inclui vídeos das lutas, SDKs ou executáveis de terceiros. O build local copia [Python](https://docs.python.org/3/license.html), [FFmpeg](https://ffmpeg.org/legal.html) e suas bibliotecas. Verifique as licenças desses componentes e das integrações opcionais antes de distribuir um app compilado.
+
+
+### Proteção da saída no Mac
+
+Ligue a saída antes do primeiro lance. Aguarde o aquecimento e confira o receptor. O botão de iniciar a fila aguarda as primeiras escritas locais. Se elas não terminarem em quatro segundos, o aplicativo desliga a saída. A gravação continua independente.
+
+OBS e SRT usam VideoToolbox (VT) diretamente quando a sessão de hardware está disponível. O FFmpeg empacota o H.264 em MPEG-TS. Se a criação da sessão falhar, o aplicativo usa o caminho anterior. Para comparação, inicie com `RW_RAW_OUTPUT=1`. NDI continua com o emissor próprio. A fila admite até quatro quadros aguardando em 60 fps ou dois em 30 fps, cerca de 67 ms nominais além da escrita ativa. A latência total depende também da rede e do receptor.
+
+A partir de duas perdas em uma janela de um segundo após a partida, uma nova fila usa no máximo Fusão. Com cinco, usa Original. A proteção dura cinco segundos após a última detecção. A fila em andamento, a resolução, a gravação e a qualidade escolhida para exportação permanecem como estavam. Para exigir VT nos testes locais, use `RW_REQUIRE_NATIVE=1 python3 test_program.py`. As contagens incluem aquecimento, pausa e preto. Quadros recebidos podem repetir conteúdo.

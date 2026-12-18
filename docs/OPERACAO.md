@@ -1,4 +1,4 @@
-# REWIND Mac 0.4.6 · versão de bancada
+# REWIND Mac 0.4.7 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
 
@@ -128,3 +128,12 @@ python3 test_inputs.py verifica simulação PGM e monitor isolado. bash test.sh 
 Testes adicionais após compilar com bash build.sh: python3 test_four.py, python3 test_tails.py e python3 test_growing.py. Use somente em bancada.
 
 Testes de sincronia e reprodução concorrente: python3 test_sync.py e python3 test_play.py.
+
+
+### Proteção da saída no Mac
+
+Ligue a saída antes do primeiro lance. Aguarde o aquecimento e confira o receptor. O botão de iniciar a fila aguarda as primeiras escritas locais. Se elas não terminarem em quatro segundos, o aplicativo desliga a saída. A gravação continua independente.
+
+OBS e SRT usam VideoToolbox (VT) diretamente quando a sessão de hardware está disponível. O FFmpeg empacota o H.264 em MPEG-TS. Se a criação da sessão falhar, o aplicativo usa o caminho anterior. Para comparação, inicie com `RW_RAW_OUTPUT=1`. NDI continua com o emissor próprio. A fila admite até quatro quadros aguardando em 60 fps ou dois em 30 fps, cerca de 67 ms nominais além da escrita ativa. A latência total depende também da rede e do receptor.
+
+A partir de duas perdas em uma janela de um segundo após a partida, uma nova fila usa no máximo Fusão. Com cinco, usa Original. A proteção dura cinco segundos após a última detecção. A fila em andamento, a resolução, a gravação e a qualidade escolhida para exportação permanecem como estavam. Para exigir VT nos testes locais, use `RW_REQUIRE_NATIVE=1 python3 test_program.py`. As contagens incluem aquecimento, pausa e preto. Quadros recebidos podem repetir conteúdo.

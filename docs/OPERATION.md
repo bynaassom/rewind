@@ -1,4 +1,4 @@
-# REWIND for Mac 0.4.6 · Operator guide
+# REWIND for Mac 0.4.7 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
 
@@ -209,3 +209,10 @@ After `bash build.sh`, run the appropriate checks on a test machine.
 - `bash visual.sh` renders the console and four-camera grid using test data. The grid keeps lower warnings visible at 960 × 680. Interactive operation and stability remain untested.
 
 `Motion.swift` contains the integrated compositor. For optional SRT builds, set `SRT_BIN` as described in the [build instructions](../README.en.md).
+
+
+### Mac output protection
+
+Start output before the first replay and verify the receiver. A new playlist waits for local warm-up. If the first writes take over four seconds, output stops independently of recording. OBS and SRT use hardware VideoToolbox directly when available, with FFmpeg packaging H.264 into MPEG-TS. Session setup failure falls back to the previous path. Set `RW_RAW_OUTPUT=1` to compare. NDI retains its own sender. Up to four frames at 60 fps or two at 30 fps can wait behind an active write, nominally 67 ms plus transport and receiver latency.
+
+Two missed intervals in a one-second window after startup cap new playlists at blend. Five select original frames. Protection lasts five seconds after detection. Current playback, recording, resolution and export settings stay unchanged. Set `RW_REQUIRE_NATIVE=1` for native loopback tests. Counts include warm-up, freeze and black. Received frames can repeat content.
