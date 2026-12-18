@@ -33,6 +33,27 @@ class HealthSyncTest(unittest.TestCase):
         self.assertIsNone(self.h.snapshot()[1]["ms"])
         self.frame(0,13.1)
         self.assertEqual(self.h.snapshot()[1]['ms'],0)
+    def test_distinct_reference_and_arrival_times(self):
+        self.frame(0,10)
+        self.now.return_value=100.5
+        self.frame(1,40)
+        self.now.return_value=101
+        self.frame(0,11)
+        self.now.return_value=101.5
+        self.frame(1,41)
+        self.assertEqual(self.h.snapshot()[1]['ms'],0)
+        self.frame(1,41.1)
+        self.assertEqual(self.h.snapshot()[1]['ms'],100)
+
+    def test_old_reader_cannot_update_after_reset(self):
+        epochs=self.h.generations()
+        self.frame(0,10)
+        self.h.reset(0)
+        self.h.line('showinfo@rw0 pts_time:99',epochs)
+        self.assertTrue(self.h.snapshot()[0]['waiting'])
+        self.h.line('showinfo@rw0 pts_time:1',self.h.generations())
+        self.assertFalse(self.h.snapshot()[0]['waiting'])
+
     def test_backwards_clock_and_empty(self):
         self.assertTrue(self.h.snapshot()[0]['waiting'])
         self.frame(0,10); self.frame(1,20)
