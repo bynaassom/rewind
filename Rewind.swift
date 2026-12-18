@@ -12,8 +12,8 @@ struct Clip:Decodable,Identifiable {
  var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
 }
 
-struct Run:Decodable {let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
-struct FeedHealth:Decodable {
+struct Run:Equatable,Decodable {let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
+struct FeedHealth:Equatable,Decodable {
  let gaps:Int,ms:Int?,stale:Bool,waiting:Bool
  var alarm:Bool {stale || (!waiting && ms==nil) || gaps>0 || abs(ms ?? 0)>150}
  var label:String {
@@ -171,7 +171,7 @@ final class Desk:ObservableObject {
    if item.status == .failed {pgm="Falha de reprodução";playing=false}
    else if seconds.isFinite {remaining=max(0,Int(ceil(seconds/programRate)));if seconds<0.005 && program.rate==0 {pgm="Fim da fila";playing=false}}
   }
-  if !busy && !query && (live || feed != nil || fileTicks%10==0) {send("status")}
+  if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
  func send(_ op:String,_ args:[String:Any]=[:],_ ok:String=""){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
@@ -181,10 +181,18 @@ final class Desk:ObservableObject {
    if let error=r.error {note=error;return}
    if let sources=r.ndi {ndi=sources;note=sources.isEmpty ? "Sem fontes NDI · confira a rede": "NDI · escolha a fonte e o formato"}
    if let devices=r.devices {inputs=devices;device = -1;selectInput(1,-2);pgmInput=false}
-   health=r.health ?? []
-   live=r.live ?? false;free=r.free ?? 0;current=r.current ?? "";runs=r.runs ?? []
-   if op=="start" || active==nil {run=runs.first?.key ?? "";follow=true}
-   if follow {end=active?.seconds ?? 0}
+   let feeds=r.health ?? [], sessions=r.runs ?? []
+   if health != feeds {health=feeds}
+   if live != (r.live ?? false) {live=r.live ?? false}
+   if free != (r.free ?? 0) {free=r.free ?? 0}
+   if current != (r.current ?? "") {current=r.current ?? ""}
+   if runs != sessions {runs=sessions}
+   if op=="start" || active==nil {
+    let next=runs.first?.key ?? ""
+    if run != next {run=next}
+    if !follow {follow=true}
+   }
+   if follow && end != (active?.seconds ?? 0) {end=active?.seconds ?? 0}
    if let warning=r.warning,!warning.isEmpty {note=warning}
    if let list=r.clips {
     clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
