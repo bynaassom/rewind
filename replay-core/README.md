@@ -71,3 +71,13 @@ rwnd --resolve replay.json 30
 O índice começa em zero na linha do tempo de A, mesmo sem o arquivo A. Para 5 s a 30 ou 60 fps, use 0 a 149 ou 0 a 299. A resposta JSON inclui o quadro da tomada (`source_frame`) e o quadro local de cada MP4 (`angles[].frame`). Com ajuste de −3, o quadro 30 corresponde ao 27. O estado `ok` indica arquivo regular não vazio e índice válido, sem verificar a decodificação. O quadro é nulo se o arquivo estiver indisponível (`unavailable`), faltar calibração (`uncalibrated`) ou o ajuste ultrapassar o trecho (`out_of_range`). Não altera os arquivos.
 
 The index starts at zero on A’s timeline even without A's file. For 5 s at 30 or 60 fps, use 0 through 149 or 0 through 299. The JSON response includes the take frame (`source_frame`) and the local frame per MP4 (`angles[].frame`). With an offset of −3, frame 30 maps to 27. Status `ok` means a nonempty regular file and valid index, without checking decoding. The frame is null for missing or unusable files (`unavailable`), missing calibration (`uncalibrated`) or offsets beyond the clip (`out_of_range`). Files remain unchanged.
+
+### Trecho sincronizado · Synced range
+
+```sh
+rwnd --sync-window replay.json CD
+```
+
+Informe as letras desejadas juntas, sem repetir. O comando calcula o maior trecho comum às câmeras selecionadas dentro dos cinco segundos de A, mesmo sem o arquivo de A. Com 150 quadros, C a −3 e D a +9, são 138 quadros. O intervalo de referência vai de 3 a 141, o de C de 0 a 138 e o de D de 12 a 150, sempre com fim exclusivo. No JSON, `start_frame` e `end_frame_exclusive` usam a referência, os campos `source_*` usam a tomada original e `angles` traz os cortes locais. Se faltar arquivo ou calibração em qualquer câmera selecionada ou não houver sobreposição, o comando termina com erro. Não decodifica nem corta vídeos.
+
+Pass the requested camera letters together without duplicates. This computes the longest shared range within A’s five seconds even if A’s file is missing. With 150 frames, C at −3 and D at +9, 138 frames overlap. The reference range is 3 to 141, C spans 0 to 138 and D spans 12 to 150, all ends exclusive. In JSON, `start_frame` and `end_frame_exclusive` use the reference timeline, `source_*` uses the original take and `angles` lists local cuts. Missing files or calibration on any requested camera or an empty intersection cause an error. No videos are decoded or trimmed.

@@ -48,7 +48,7 @@ impl Catalog {
     }
 }
 
-pub fn resolve(path: &Path, frame: u32) -> Result<serde_json::Value, String> {
+fn load(path: &Path) -> Result<(Catalog, u32), String> {
     let meta = path
         .symlink_metadata()
         .map_err(|_| "Catálogo indisponível")?;
@@ -59,6 +59,63 @@ pub fn resolve(path: &Path, frame: u32) -> Result<serde_json::Value, String> {
         serde_json::from_reader(fs::File::open(path).map_err(|_| "Erro de leitura")?)
             .map_err(|_| "Catálogo inválido")?;
     let len = catalog.validate()?;
+    Ok((catalog, len))
+}
+
+fn available(path: &Path, angle: &Angle) -> bool {
+    path.with_file_name(&angle.file)
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
+/// Longest half-open interval on A's timeline valid for every requested clip.
+pub fn sync_window(path: &Path, cameras: &str) -> Result<serde_json::Value, String> {
+    let (catalog, len) = load(path)?;
+    let mut seen = HashSet::new();
+    let mut offsets = Vec::new();
+    if cameras.is_empty() {
+        return Err("Selecione ao menos uma câmera".into());
+    }
+    for camera in cameras.chars() {
+        if !seen.insert(camera) {
+            return Err("Câmera repetida".into());
+        }
+        let a = catalog
+            .angles
+            .iter()
+            .find(|a| a.camera == camera.to_string())
+            .ok_or_else(|| format!("Câmera {camera} ausente"))?;
+        if !available(path, a) {
+            return Err(format!("Arquivo de {camera} indisponível"));
+        }
+        let delta = a
+            .delta_frames
+            .ok_or_else(|| format!("Câmera {camera} sem calibração"))?;
+        offsets.push((a, delta));
+    }
+    // Validation bounds the length and absolute offsets to at most 300 frames.
+    let (mut start, mut end) = (0, len as i32);
+    for (_, d) in &offsets {
+        start = start.max(-d);
+        end = end.min(len as i32 - d);
+    }
+    if start >= end {
+        return Err("Sem quadros em comum".into());
+    }
+    let angles: Vec<_> = offsets.iter().map(|(a,d)| serde_json::json!({
+        "camera": a.camera, "file": a.file, "start_frame": start+d, "end_frame_exclusive": end+d
+    })).collect();
+    Ok(serde_json::json!({
+        "reference": catalog.reference, "fps": catalog.fps, "frame_count": end-start,
+        "start_frame": start, "end_frame_exclusive": end,
+        "source_start_frame": catalog.start_frame + start as u64,
+        "source_end_frame_exclusive": catalog.start_frame + end as u64,
+        "angles": angles
+    }))
+}
+
+pub fn resolve(path: &Path, frame: u32) -> Result<serde_json::Value, String> {
+    let (catalog, len) = load(path)?;
     if frame >= len {
         return Err("Quadro fora do replay".into());
     }
@@ -66,10 +123,7 @@ pub fn resolve(path: &Path, frame: u32) -> Result<serde_json::Value, String> {
     result["reference_frame"] = frame.into();
     result["source_frame"] = (catalog.start_frame + u64::from(frame)).into();
     for (i, a) in catalog.angles.iter().enumerate() {
-        let available = path
-            .with_file_name(&a.file)
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() > 0);
+        let available = available(path, a);
         let target = a
             .delta_frames
             .and_then(|d| frame.checked_add_signed(d))

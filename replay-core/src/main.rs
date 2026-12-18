@@ -54,16 +54,24 @@ fn main() {
         input
     };
     let Some(input) = input else { return };
-    if input.as_os_str() == "--resolve" {
+    if input.as_os_str() == "--resolve" || input.as_os_str() == "--sync-window" {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
-        let (path, frame) = match args.as_slice() {
-            [path, index] => (path, index.to_string_lossy().parse::<u32>().ok()),
-            _ => std::process::exit(2),
-        };
-        let Some(frame) = frame else {
+        let [path, value] = args.as_slice() else {
             std::process::exit(2)
         };
-        match rwnd::catalog::resolve(std::path::Path::new(path), frame) {
+        let path = std::path::Path::new(path);
+        let Some(value) = value.to_str() else {
+            std::process::exit(2)
+        };
+        let result = if input.as_os_str() == "--resolve" {
+            let Ok(frame) = value.parse::<u32>() else {
+                std::process::exit(2)
+            };
+            rwnd::catalog::resolve(path, frame)
+        } else {
+            rwnd::catalog::sync_window(path, value)
+        };
+        match result {
             Ok(result) => println!("{result}"),
             Err(e) => {
                 eprintln!("{e}");

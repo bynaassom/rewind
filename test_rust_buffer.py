@@ -53,7 +53,18 @@ with tempfile.TemporaryDirectory() as tmp:
                 for a in result["angles"]} == expected, result
         assert all(a["frame"] is None for a in result["angles"] if a["status"] != "ok")
 
+    def window(letters, cameras, valid=False):
+        manifest = folder / ("RWND-R1-7-"+letters) / "replay.json"
+        job = sp.run([os.getenv("RWND_BIN", runtime/"rwnd"), "--sync-window",
+                      manifest, cameras], capture_output=True, text=True)
+        if valid:
+            assert job.returncode == 0, job
+            return json.loads(job.stdout)
+        assert job.returncode == 1 and not job.stdout, job
+
     export("ABCD")
+    window("ABCD", "AB")  # no calibration
+    assert window("ABCD", "A", True)["frame_count"] == 150
     resolve("ABCD", 0, dict(A=0, B="uncalibrated", C="uncalibrated", D="uncalibrated"))
     resolve("ABCD", 150, None)
     export(None)  # no replacement
@@ -67,8 +78,17 @@ with tempfile.TemporaryDirectory() as tmp:
     resolve("CD", 0, dict(C="out_of_range", D=9))
     resolve("CD", 149, dict(C=146, D="out_of_range"))
     resolve("CD", 3, dict(C=0, D=12))
+    for invalid in ("", "CC", "AC", "X"):
+        window("CD", invalid)
+    w = window("CD", "CD", True)
+    assert (w["start_frame"], w["end_frame_exclusive"], w["frame_count"]) == (3,141,138)
+    assert (w["source_start_frame"], w["source_end_frame_exclusive"]) == (63,201)
+    assert [(a["camera"], a["start_frame"], a["end_frame_exclusive"])
+            for a in w["angles"]] == [("C",0,138), ("D",12,150)]
     clip = folder / "RWND-R1-7-CD" / "D.mp4"
     clip.rename(clip.with_suffix(".offline"))
+    window("CD", "CD")
+    assert window("CD", "C", True)["frame_count"] == 147
     resolve("CD", 3, dict(C=0, D="unavailable"))
     del data["breaks"]["0"]
     data["gaps"] = [[3, 5]]

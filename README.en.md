@@ -21,7 +21,7 @@ Our goal is to run instant replay from up to four cameras on macOS and Windows u
 | 1. Mac console | Available for bench testing | Mark clips, switch angles, build a queue, and export MP4 today. Verify physical capture devices and HDMI output. |
 | 2. Shared Rust engine | In progress | Rust selects segments and counts complete seconds. Move recorder control, reconnection, and cleanup into Rust while preserving older sessions. |
 | 3. Windows x64 capture | Cross-compiled prototype | Test a DirectShow camera and simulation on Windows. Expand to four inputs and verify recording continues when one fails. |
-| 4. Catalog and sync | In progress | Reopen a take on both systems with rounds, cuts, angle links, and frame offsets intact. The [Rust CLI](replay-core/README.md) now resolves synced frames in portable 5 s replays. |
+| 4. Catalog and sync | In progress | Reopen a take on both systems with rounds, cuts, angle links, and frame offsets intact. The [Rust CLI](replay-core/README.md) now resolves synced frames and ranges in portable 5 s replays. |
 | 5. Windows console | Planned | Support marking, preview, queue playback, shortcuts, and clean output without interrupting capture. |
 | 6. Slow motion and networking | Experimental on Mac | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
 | 7. Live production | Pending | Measure dropped frames, drift, latency, and disk use over extended sessions. Verify ATEM return and OBS reception before recommending live use. |
