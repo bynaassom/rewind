@@ -147,6 +147,7 @@ final class Desk:ObservableObject {
  func tick(){
   fileTicks+=1;if fileTicks%4==0 {pollFiles()}
   if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída OBS"}
+  if let item=preview.currentItem,item.status == .failed {recoverPreview(item)}
   if let c=selected,preview.rate>0 {
    let pos=preview.currentTime().seconds*previewSpeed
    if pos.isFinite {frame=min(c.frames-1,Int(pos*Double(c.fps)))}
@@ -182,12 +183,29 @@ final class Desk:ObservableObject {
   crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? 0;b=cut?.end ?? clip.frames;speed=cut?.speed ?? 1
   frame=a;refreshCutPreview()
  }
+ private var previewFailure:NSObjectProtocol?
+ private func stopObservingPreview(){
+  if let token=previewFailure {NotificationCenter.default.removeObserver(token);previewFailure=nil}
+ }
+ deinit {stopObservingPreview()}
+ private func recoverPreview(_ item:AVPlayerItem){
+  guard item === preview.currentItem,previewFailure != nil,let clip=selected else{return}
+  stopObservingPreview()
+  let pos=preview.currentTime().seconds*previewSpeed
+  let target=pos.isFinite && pos>0 && pos<Double(clip.frames)/Double(clip.fps) ? Int((pos*Double(clip.fps)).rounded()):frame
+  preview.pause()
+  previewSpeed=1
+  preview.replaceCurrentItem(with:AVPlayerItem(url:clip.file))
+  seek(target)
+  note="Falha na prévia Rust GPU. Prévia pausada no vídeo original."
+ }
  var previewSpeed=1.0
  func playPreview(_ rate:Double){
   if quality==4 && previewSpeed != rate {still();refreshCutPreview(rate)}
   preview.playImmediately(atRate:Float(rate/previewSpeed))
  }
  func refreshCutPreview(_ rate:Double=1){
+  stopObservingPreview()
   guard let clip=selected else{return}
   let position=frame
   preview.pause()
@@ -198,6 +216,9 @@ final class Desk:ObservableObject {
     let whole=Cut(id:clip.id,start:0,end:clip.frames,speed:rate)
     let (asset,_,video)=try renderPlan([whole],[clip],blend:true,motion:true,shared:true)
     let item=AVPlayerItem(asset:asset);item.videoComposition=video
+    previewFailure=NotificationCenter.default.addObserver(forName:AVPlayerItem.failedToPlayToEndTimeNotification,object:item,queue:.main){[weak self,weak item] _ in
+     if let item {self?.recoverPreview(item)}
+    }
     previewSpeed=rate
     preview.replaceCurrentItem(with:item)
    }else{preview.replaceCurrentItem(with:AVPlayerItem(url:clip.file))}
