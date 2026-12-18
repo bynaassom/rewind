@@ -133,6 +133,11 @@ final class LocalFeed {
  // Encoded packets only. The serial delivery queue never waits on the encoder.
  private let delivery=DispatchQueue(label:"rewind.playout",qos:.userInitiated)
  private let space=DispatchSemaphore(value:20)
+ private var queuedPackets=0,peakPackets=0,failedPackets=0
+ var deliveryStats:(pending:Int,peak:Int,failed:Int) {
+  lock.lock();defer {lock.unlock()}
+  return (queuedPackets,peakPackets,failedPackets)
+ }
  private let sampling=NSLock()
  private var refreshPending=false
  private var preparedAt:TimeInterval=0
@@ -185,7 +190,9 @@ final class LocalFeed {
  var status:String {
   let state=starting ? "Aquecendo":critical ? "Crítico":overloaded ? "Sobrecarga":"Normal"
   let mode=nativeActive ? "VT":destination=="NDI" ? "NDI":"FFmpeg"
-  return "\(mode) · \(state) · fila \(backlog)"
+  let packets=deliveryStats
+  let detail=packets.peak>0 ? " · entrega \(packets.pending)":""
+  return "\(mode) · \(state) · fila \(backlog)"+detail
  }
  private(set) var replaced=0
  init(fullHD:Bool=false){
@@ -453,14 +460,24 @@ final class LocalFeed {
      if let due {
       guard space.wait(timeout:.now()+0.5) == .success else{throw CocoaError(.fileWriteUnknown)}
       let sampled=buffer == nil ? nil:stamp
+      lock.lock()
+      queuedPackets+=1
+      peakPackets=max(peakPackets,queuedPackets)
+      lock.unlock()
       delivery.async { [self] in
-       defer {space.signal()}
+       defer {
+        lock.lock();queuedPackets-=1;lock.unlock()
+        space.signal()
+       }
        let delay=due-CACurrentMediaTime()
        if delay>0 {Thread.sleep(forTimeInterval:delay)}
        do {
         try writer.write(contentsOf:packet)
         recordWrite(sampled)
-       } catch {writeFailed(error)}
+       } catch {
+        lock.lock();failedPackets+=1;lock.unlock()
+        writeFailed(error)
+       }
       }
       return
      }

@@ -214,3 +214,19 @@ Repetição com 16 quadros e bloqueio de 250 ms: 240/240, intervalo máximo
 entre IDs de 35,0 ms, p95 de 313,9 ms e 11 ocorrências de fila cheia.
 Sem bloqueio: 240/240, intervalo de 40,0 ms e p95 de 315,5 ms. Sem perda
 inicial, substituição, expiração, preto ou repetição interna nas duas.
+
+### Drenagem da entrega
+
+Após a revisão de e2e9692, a contagem de entregas inclui pacotes em espera
+e em escrita até sucesso ou falha. A fila de codificação é medida à parte.
+O teste aguarda a barreira de fechamento, exige entrega vazia, zero falhas
+de escrita da reserva e processo encerrado. O limite é 20 pacotes.
+
+Com bloqueio de 250 ms, a fila de codificação indicava zero pendências extras
+antes do encerramento em ambos os modos. Com reserva de 16, ainda havia 16
+pacotes na entrega (pico 16). Após encerrar, zero, sem falhas. No modo direto
+o contador ficou em zero. Recebidos 240/240 em ambos, intervalo máximo
+entre IDs de 46,3 e 258,8 ms e p95 de 311,9 e 188,5 ms, respectivamente.
+Os oito cenários de falha passaram. A drenagem não cancela conteúdo já
+codificado em uma troca de lance. A latência continua sendo medida sem
+limiar de aprovação. O indicador visual não foi verificado na interface.

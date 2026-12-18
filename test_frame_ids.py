@@ -57,8 +57,17 @@ if stall>0 {
  FileHandle.standardError.write(Data("writer stall \\(stall) ms, peak backlog \\(feed.peak), final backlog \\(feed.backlog)\\n".utf8))
  precondition(injected && feed.queueFull>initialFull && feed.peak==4 && feed.backlog==0)
 }
+let before=feed.deliveryStats
 feed.stop()
+let drained=DispatchSemaphore(value:0)
+feed.worker.async {drained.signal()}
 RunLoop.main.run(until:Date().addingTimeInterval(1.1))
+precondition(drained.wait(timeout:.now()+1) == .success)
+let after=feed.deliveryStats
+FileHandle.standardError.write(Data("delivery before stop \\(before.pending), peak \\(after.peak), after stop \\(after.pending), failures \\(after.failed)\\n".utf8))
+let buffered=(Int(ProcessInfo.processInfo.environment["RW_PLAYOUT_FRAMES"] ?? "0") ?? 0)>0
+precondition(buffered ? (1...20).contains(after.peak) : after.peak==0)
+precondition(after.pending==0 && after.failed==0 && !feed.process.isRunning)
 """)
     sp.run(['swiftc','-suppress-warnings',root/'Feed.swift',root/'main.swift','-o',root/'run'],check=True)
     offsets=[];arrival=[]
