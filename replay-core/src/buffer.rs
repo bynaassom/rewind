@@ -225,3 +225,68 @@ mod tests {
         fs::remove_dir_all(dir).unwrap()
     }
 }
+
+// Only advance when every active camera has opened its next segment.
+// Reconnection boundaries may jump over holes intentionally left on disk.
+impl Take {
+    pub fn advance(&self, dir: &Path, mut n: u32) -> Result<u32, String> {
+        let active: Vec<_> = PREFIX
+            .iter()
+            .take(self.count()?)
+            .enumerate()
+            .filter(|(i, _)| !self.lost.contains(i))
+            .map(|(_, p)| p)
+            .collect();
+        if active.is_empty() {
+            return Ok(n);
+        }
+        let ready = |index: u32| {
+            active.iter().all(|p| {
+                dir.join(format!("{p}{index:08}.ts"))
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_file())
+            })
+        };
+        let mut jumps: Vec<_> = self.breaks.values().flatten().map(|&(_, hi)| hi).collect();
+        jumps.sort_unstable();
+        for hi in jumps {
+            if hi > n && ready(hi) {
+                n = hi
+            }
+        }
+        for &(lo, hi) in &self.gaps {
+            if lo <= n && n < hi && ready(hi) {
+                n = hi - 1
+            }
+        }
+        while n < 99_999_999 && ready(n + 1) {
+            n += 1
+        }
+        Ok(n)
+    }
+}
+
+/// Read-only bridge for the Mac recorder.
+///
+/// # Safety
+/// Both pointers must refer to valid NUL-terminated UTF-8 strings for the duration of the call.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn rwnd_seconds(
+    folder: *const std::ffi::c_char,
+    metadata: *const std::ffi::c_char,
+    start: u32,
+) -> i64 {
+    if folder.is_null() || metadata.is_null() {
+        return -1;
+    }
+    std::panic::catch_unwind(|| {
+        let dir = unsafe { std::ffi::CStr::from_ptr(folder) }.to_str().ok()?;
+        let raw = unsafe { std::ffi::CStr::from_ptr(metadata) }.to_bytes();
+        let take: Take = serde_json::from_slice(raw).ok()?;
+        take.advance(Path::new(dir), start).ok().map(i64::from)
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(-1)
+}

@@ -6,11 +6,27 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.4.0 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.4.1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 ![REWIND console with clips on the left, Preview in the center, Program on the right, and the sequence along the bottom](docs/console.png)
 
 *Console rendered with simulated data. This repository provides source code. Physical capture devices, HDMI output, OBS reception, and stability during live events still need testing.*
+
+## Development roadmap
+
+Our goal is to run instant replay from up to four cameras on macOS and Windows using a shared Rust engine. The order reflects engineering priorities. Release dates are open.
+
+| Stage | Status | What we need to verify or deliver |
+| --- | --- | --- |
+| 1. Mac console | Available for bench testing | Mark clips, switch angles, build a queue, and export MP4 today. Verify physical capture devices and HDMI output. |
+| 2. Shared Rust engine | In progress | Rust selects segments and counts complete seconds. Move recorder control, reconnection, and cleanup into Rust while preserving older sessions. |
+| 3. Windows x64 capture | Cross-compiled prototype | Test a DirectShow camera and simulation on Windows. Expand to four inputs and verify recording continues when one fails. |
+| 4. Catalog and sync | Up next | Reopen a take on both systems with rounds, cuts, angle links, and frame offsets intact. |
+| 5. Windows console | Planned | Support marking, preview, queue playback, shortcuts, and clean output without interrupting capture. |
+| 6. Slow motion and networking | Experimental on Mac | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
+| 7. Live production | Pending | Measure dropped frames, drift, latency, and disk use over extended sessions. Verify ATEM return and OBS reception before recommending live use. |
+
+**Try 0.4.1** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
 
 ## Build on a Mac
 

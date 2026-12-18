@@ -6,11 +6,27 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.4.0 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.4.1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 ![Console do REWIND com lances à esquerda, prévia ao centro, programa à direita e montagem na faixa inferior](docs/console.png)
 
 *Renderização de bancada com dados simulados. A versão pública contém o código-fonte. Ainda falta validar capturadoras físicas, saída HDMI, recepção no OBS e estabilidade em eventos.*
+
+## Roadmap de desenvolvimento
+
+**Objetivo:** operar replays de até quatro câmeras no Mac e no Windows com o mesmo motor Rust. A ordem abaixo indica prioridades de engenharia. Não há datas de lançamento definidas.
+
+| Etapa | Situação | Critério para avançar |
+| --- | --- | --- |
+| 1. Console Mac | Disponível para bancada | Já permite marcar lances, trocar ângulos, montar uma fila e exportar MP4. Validar com capturadoras e saída HDMI reais. |
+| 2. Motor Rust compartilhado | Em andamento | A seleção de trechos e a contagem de segundos completos já usam Rust. Migrar o controle dos gravadores, a reconexão e a limpeza sem perder sessões antigas. |
+| 3. Captura Windows x64 | Protótipo compilado | Testar uma câmera DirectShow e a simulação no Windows. Depois, ampliar para quatro canais e verificar se os demais continuam gravando quando um falha. |
+| 4. Catálogo e sincronia | Próxima etapa | Reabrir a mesma tomada nos dois sistemas preservando os rounds, cortes, vínculos e ajustes em quadros. |
+| 5. Console Windows | Planejado | Completar o fluxo de marcação, prévia, fila, atalhos e saída limpa sem interromper a captura. |
+| 6. Câmera lenta e rede | Experimental no Mac | Comparar Metal e uma implementação para GPU no Windows com os mesmos vídeos. Validar SRT, UDP, NDI e gravações ISO com fontes externas. |
+| 7. Operação ao vivo | Pendente | Medir perdas de quadros, deriva, latência e uso de disco em gravações prolongadas. Conferir retorno à ATEM e recepção no OBS antes de recomendar uso em eventos. |
+
+**Como experimentar a 0.4.1** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
 
 ## Compilar no Mac
 

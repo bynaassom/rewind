@@ -2,6 +2,18 @@
 import json, re, uuid, time, shutil
 from pathlib import Path
 
+def _load_counter():
+    lib = Path(__file__).resolve().parent.parent/'runtime'/'librwnd.dylib'
+    if not lib.is_file():
+        return None
+    import ctypes
+    counter = ctypes.CDLL(str(lib)).rwnd_seconds
+    counter.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32)
+    counter.restype = ctypes.c_int64
+    return counter
+
+_counter = _load_counter()
+
 class Buffer:
     def __init__(self, root):
         self.root = Path(root)
@@ -39,6 +51,12 @@ class Buffer:
         folder = self.root/key
         n = self.runs[key].get('seconds',0)
         r=self.runs[key]
+        if _counter is not None:
+            state = {k:r[k] for k in ('cameras','dual','lost','gaps','breaks','rounds') if k in r}
+            seconds = _counter(str(folder).encode(), json.dumps(state).encode(), n)
+            if seconds >= 0:
+                r['seconds'] = seconds
+                return seconds
         labels=[x for i,x in enumerate(['','B','C','D'][:r.get('cameras',2 if r.get('dual') else 1)]) if i not in r.get('lost',[])]
         for hi in sorted({hi for spans in r.get("breaks",{}).values() for _,hi in spans}):
             if n<hi and labels and all((folder/f"{prefix}{hi:08}.ts").is_file() for prefix in labels):n=hi

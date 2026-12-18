@@ -28,7 +28,31 @@ fn pick() -> Option<std::path::PathBuf> {
 fn main() {
     let input = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     #[cfg(windows)]
-    let input = input.or_else(pick);
+    let input = if input.is_none() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        match unsafe {
+            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.4.1"),MB_YESNOCANCEL)
+        } {
+            IDYES => pick(),
+            IDNO => {
+                if let Err(e) = bench() {
+                    let text: Vec<_> = e.encode_utf16().chain([0]).collect();
+                    unsafe {
+                        MessageBoxW(
+                            std::ptr::null_mut(),
+                            text.as_ptr(),
+                            windows_sys::w!("REWIND"),
+                            MB_ICONERROR,
+                        );
+                    }
+                }
+                return;
+            }
+            _ => return,
+        }
+    } else {
+        input
+    };
     let Some(input) = input else { return };
     if input.as_os_str() == "--plan" {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
@@ -81,5 +105,64 @@ fn main() {
     println!("{msg}");
     if result.is_err() {
         std::process::exit(1)
+    }
+}
+
+#[cfg(windows)]
+fn bench() -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    fn ask(msg: &str) -> i32 {
+        let text: Vec<_> = msg.encode_utf16().chain([0]).collect();
+        unsafe {
+            MessageBoxW(
+                std::ptr::null_mut(),
+                text.as_ptr(),
+                windows_sys::w!("REWIND • captura de bancada"),
+                MB_YESNOCANCEL | MB_DEFBUTTON3,
+            )
+        }
+    }
+    let device = match ask("Sim: escolher uma câmera.\nNão: usar simulação.\nCancelar: sair.") {
+        IDYES => {
+            let mut selected = None;
+            for name in rwnd::live::devices()? {
+                match ask(&format!("Gravar {name} por até 60 s, sem áudio?\nSim: iniciar. Não: próxima câmera. Cancelar: sair.")){
+ IDYES=>{selected=Some(name);break}, IDNO=>continue,_=>return Ok(())
+ }
+            }
+            if selected.is_none() {
+                return Ok(());
+            }
+            selected
+        }
+        IDNO => None,
+        _ => return Ok(()),
+    };
+    let base = std::env::current_exe()
+        .map_err(|_| "Caminho inválido")?
+        .parent()
+        .ok_or("Pasta inválida")?
+        .to_owned();
+    let mut s = rwnd::live::Session::start(&base, device.as_deref())?;
+    s.wait_ready()?;
+    let mut note = String::new();
+    loop {
+        let seconds = s.seconds()?;
+        let state = if s.running() {
+            "Captura iniciada"
+        } else {
+            "Captura encerrada"
+        };
+        let msg=format!("{state} • último controle: {seconds} s completos.\nLimite de 60 s. A janela não atualiza sozinha.\n{}\n{note}\nSim: salvar últimos 5 s. Não: atualizar. Cancelar: parar e sair.",s.folder.display());
+        match ask(&msg) {
+            IDYES => {
+                note = match s.mark() {
+                    Ok(p) => format!("Salvo: {}", p.display()),
+                    Err(e) => e,
+                }
+            }
+            IDNO => continue,
+            _ => return Ok(()),
+        }
     }
 }
