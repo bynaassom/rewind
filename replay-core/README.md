@@ -2,6 +2,8 @@
 
 ## Português
 
+**Diagnóstico Windows x64** · Extraia tudo em uma pasta gravável e abra `Testar-GPU.cmd`. O `GPU-Check.exe` usa a `rwnd.dll` ao lado dele, sem FFmpeg ou vídeos pessoais. O relatório local `RWND-GPU-*.txt` identifica a placa e a interface, testa cinco posições de um deslocamento de quatro pixels (região interna nos intermediários) e mede 120 interpolações por resolução com transferências. O p95 é o tempo que cobre 95% das medições. Acima de 16,67 ms, a etapa já ultrapassa o tempo de um quadro a 60 fps. O teste exclui captura, reprodução e codificação. O RWND.exe usa o mesmo motor compilado internamente para exportar arquivos. O console de prévia ao vivo no Windows continua pendente.
+
 ### Interpolação experimental por GPU
 
 No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a interpolação na prévia, na fila e na exportação de programa. A saída do console permanece em 720p60. O motor compartilhado processa quadros BGRA sem redimensionamento e com linhas contíguas. O compositor Metal nativo assume cortes com zoom, conversões de tamanho e falhas do motor compartilhado. Use **Original** para avaliar contato.
@@ -39,6 +41,8 @@ Use um vídeo fechado com pelo menos cinco segundos e duração conhecida em dis
 - Para compilar o utilitário isolado com Rust estável na pasta replay-core, execute `cargo build --release --locked`. Use `cargo test --locked` para o teste unitário. O ícone do pacote Windows foi incorporado separadamente na vinculação.
 
 ## English
+
+**Windows x64 diagnostics** · Extract everything to a writable folder and open `Testar-GPU.cmd`. `GPU-Check.exe` uses the adjacent `rwnd.dll` without FFmpeg or personal media. The local `RWND-GPU-*.txt` report names the adapter and backend, checks five positions of a four-pixel shift (interior pixels for intermediate frames), then times 120 interpolations per resolution including transfers. The p95 is the 95th percentile. Times above 16.67 ms exceed one frame at 60 fps. Capture, playback and encoding are excluded. RWND.exe embeds the same engine for file export. The live Windows preview console is still pending.
 
 ### Experimental GPU interpolation
 

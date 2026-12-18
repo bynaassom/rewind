@@ -404,7 +404,7 @@ fn translation() {
 }
 
 // The compositor holds one reusable context per renderer, under its own lock.
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 #[no_mangle]
 pub extern "C" fn rwnd_motion_create(width: u32, height: u32) -> *mut std::ffi::c_void {
     std::panic::catch_unwind(|| {
@@ -419,7 +419,7 @@ pub extern "C" fn rwnd_motion_create(width: u32, height: u32) -> *mut std::ffi::
 /// # Safety
 /// Context must be live, exclusively held and returned by rwnd_motion_create.
 /// Input buffers must be readable for len bytes, output writable and disjoint.
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 #[no_mangle]
 pub unsafe extern "C" fn rwnd_motion_frame(
     ctx: *mut std::ffi::c_void,
@@ -450,10 +450,34 @@ pub unsafe extern "C" fn rwnd_motion_frame(
 }
 /// # Safety
 /// Release the matching live context exactly once after all calls finish.
-#[cfg(target_os = "macos")]
+#[cfg(any(windows, target_os = "macos"))]
 #[no_mangle]
 pub unsafe extern "C" fn rwnd_motion_free(ctx: *mut std::ffi::c_void) {
     if !ctx.is_null() {
         let _ = std::panic::catch_unwind(|| unsafe { drop(Box::from_raw(ctx.cast::<Motion>())) });
     }
+}
+
+/// # Safety
+/// Live context and writable, disjoint output of capacity bytes.
+/// Returns size including NUL, or zero on error.
+#[cfg(any(windows, target_os = "macos"))]
+#[no_mangle]
+pub unsafe extern "C" fn rwnd_motion_adapter(
+    ctx: *const std::ffi::c_void,
+    output: *mut u8,
+    capacity: usize,
+) -> usize {
+    if ctx.is_null() || output.is_null() {
+        return 0;
+    }
+    let name = unsafe { &(*ctx.cast::<Motion>()).name };
+    if name.len() >= capacity {
+        return 0;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(name.as_ptr(), output, name.len());
+        *output.add(name.len()) = 0;
+    }
+    name.len() + 1
 }
