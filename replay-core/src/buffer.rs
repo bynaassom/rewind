@@ -9,6 +9,10 @@ use std::{
 const PREFIX: [&str; 4] = ["", "B", "C", "D"];
 #[derive(Deserialize)]
 pub struct Take {
+    fight: Option<u32>,
+    sync: Option<Vec<i32>>,
+    #[serde(default)]
+    simulated: bool,
     cameras: Option<usize>,
     fps: Option<u32>,
     #[serde(default)]
@@ -119,6 +123,41 @@ pub fn request(dir: &Path, end: u32, size: u32) -> Result<Plan, String> {
         serde_json::from_reader(std::io::stdin().lock()).map_err(|_| "Metadados inválidos")?;
     take.plan(dir, end, size)
 }
+// Keep source frame deltas even if the reference camera is missing.
+// Never infer calibration from a pending measurement.
+fn catalog(take: &Take, plan: &Plan, fps: u32) -> Result<Vec<u8>, String> {
+    let count = take.count()?;
+    if let Some(sync) = &take.sync {
+        if sync.len() != count
+            || sync[0] != 0
+            || sync
+                .iter()
+                .any(|v| v.unsigned_abs() >= fps * (plan.end - plan.start))
+        {
+            return Err("Calibração incompatível com o trecho".into());
+        }
+    }
+    let mut angles = Vec::new();
+    for label in &plan.labels {
+        let i = PREFIX
+            .iter()
+            .position(|p| p == label)
+            .ok_or("Ângulo inválido")?;
+        let name = ["A", "B", "C", "D"][i];
+        let delta = take
+            .sync
+            .as_ref()
+            .map(|v| v[i])
+            .or_else(|| (take.simulated || i == 0).then_some(0));
+        angles.push(serde_json::json!({"camera": name, "file": format!("{name}.mp4"), "delta_frames": delta}));
+    }
+    serde_json::to_vec_pretty(&serde_json::json!({
+        "schema":1,"fight":take.fight,"round":plan.round,"fps":fps,
+        "start_frame":plan.start*fps,"end_frame_exclusive":plan.end*fps,
+        "reference":"A","angles":angles
+    }))
+    .map_err(|_| "Erro ao gerar catálogo".into())
+}
 pub fn export(path: &Path) -> Result<PathBuf, String> {
     let dir = path.parent().ok_or("Pasta inválida")?;
     let take: Take =
@@ -129,6 +168,7 @@ pub fn export(path: &Path) -> Result<PathBuf, String> {
         .fps
         .filter(|v| matches!(v, 30 | 60))
         .ok_or("Taxa de quadros inválida")?;
+    let metadata = catalog(&take, &plan, fps)?;
     let folder = dir.join(format!(
         "RWND-R{}-{}-{}",
         plan.round,
@@ -185,6 +225,21 @@ pub fn export(path: &Path) -> Result<PathBuf, String> {
             if !output.status.success() || frames != Some(5 * fps) || written.is_err() {
                 return Err("Falha na extração de segmentos".into());
             }
+        }
+        let path = folder.join("replay.json");
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|_| "Falha ao criar catálogo")?;
+        if file
+            .write_all(&metadata)
+            .and_then(|_| file.sync_all())
+            .is_err()
+        {
+            drop(file);
+            let _ = fs::remove_file(path);
+            return Err("Falha ao gravar catálogo".into());
         }
         Ok(folder.clone())
     })();

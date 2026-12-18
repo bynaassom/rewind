@@ -51,3 +51,9 @@ Use an indexed source at least five seconds long in a writable NTFS or APFS fold
 - Windows x64 is unsigned and untested on Windows. Extract the ZIP and put a trusted [FFmpeg build](https://ffmpeg.org/download.html#build-windows) with libx264 beside RWND.exe as ffmpeg.exe. Open RWND.exe, choose a video and wait for the result dialog. Catalog and multi-camera controls are unavailable.
 - On Mac install Rust and Cargo and run `bash build.sh` from the repository root. Stop capture and choose **Importar → Exportar replay · 5 s a 50%…**. Finder reveals the output. The existing console uses SwiftUI and Python.
 - To build the standalone tool with stable Rust, run `cargo build --release --locked` in replay-core. Run `cargo test --locked` for the unit test. The packaged Windows icon was embedded separately at link time.
+
+## Catálogo portátil · Portable catalog
+
+Ao extrair cinco segundos de uma tomada com o executável Rust, mantenha `replay.json` junto dos MP4. O esquema 1 guarda luta (se disponível), round, taxa de quadros, início inclusivo e fim exclusivo na tomada. Cada ângulo indica um arquivo relativo. Some `delta_frames` ao índice da câmera A para localizar o mesmo instante na outra câmera. O valor nulo indica ausência de calibração. A referência continua sendo A mesmo se ela faltar. Os vídeos permanecem sem corte de sincronização. A reabertura no console ainda está pendente.
+
+When extracting five seconds from a take with the Rust executable, keep `replay.json` beside the MP4 files. Schema 1 stores the fight if available, round, frame rate and the inclusive start and exclusive end in source frames. Each angle uses a relative filename. Add `delta_frames` to the camera A frame index to find the matching frame in another angle. Null means uncalibrated. A remains the reference even when missing. Videos are not trimmed for sync. Console import is pending.
