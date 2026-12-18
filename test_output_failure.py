@@ -22,12 +22,17 @@ pressure.record(5000,at:10)
 precondition(pressure.critical==15 && pressure.warning==15)
 print("rolling pressure OK")
 let player = AVPlayer()
-for mode in ["broken", "blocked", "ffmpeg", "timeout"] {
+for mode in ["broken", "blocked", "ffmpeg", "timeout", "stalled"] {
     let feed = LocalFeed(fullHD:true)
-    var errors = 0
-    feed.onFailure = { _ in errors += 1 }
+    var errors = 0, reason = ""
+    feed.onFailure = { message in errors += 1; reason = message }
     try feed.start(player, executable:URL(fileURLWithPath:CommandLine.arguments[1]+"/"+mode))
     RunLoop.main.run(until:Date().addingTimeInterval(mode == "timeout" ? 4.3:0.6))
+    if mode == "stalled" {
+        precondition(!feed.starting && !feed.stopped && feed.queueFull > 0)
+        RunLoop.main.run(until:Date().addingTimeInterval(4.1))
+        precondition(feed.stopped && errors == 1 && reason.contains("bloqueada"))
+    }
     if mode == "blocked" {
         precondition(feed.process.isRunning && feed.queueFull > 0)
     }
@@ -46,9 +51,10 @@ for mode in ["broken", "blocked", "ffmpeg", "timeout"] {
     for name, cmd in [("broken", "exec /bin/dd bs=4096 count=1 >/dev/null 2>/dev/null"),
                       ("ffmpeg", "exec /bin/dd bs=1 count=1 >/dev/null 2>/dev/null"),
                       ("timeout", "exec /bin/sleep 10"),
+                      ("stalled", "trap '' TERM; /usr/bin/head -c 49766400 >/dev/null 2>/dev/null; exec /bin/sleep 8"),
                       ("blocked", "exec /bin/sleep 10")]:
         path = root/name
         path.write_text("#!/bin/sh\n"+cmd+"\n")
         path.chmod(0o700)
     subprocess.run(["swiftc","-suppress-warnings",root/"Feed.swift",root/"main.swift","-o",root/"check"],check=True)
-    subprocess.run([root/"check",root],check=True,timeout=20)
+    subprocess.run([root/"check",root],check=True,timeout=26)

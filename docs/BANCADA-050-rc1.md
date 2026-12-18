@@ -29,6 +29,6 @@ Com quatro fontes, o primeiro ensaio OBS coincidiu com compilação e perdeu 35 
 
 Com quatro fontes e saída NDI sem receptor, em 75,8 segundos foram medidos dois replays com 293 e 114 intervalos perdidos. Dos 407 intervalos, 373 foram por fila cheia. A diferença máxima de progresso foi 1.767 ms. O monitor não detectou lacunas, o que não garante sincronismo. Não usar esse perfil em evento.
 
-## Ensaio de oito horas
+## Testes locais
 
-Em uma pasta com o código e o aplicativo correspondente, execute `python3 test_soak.py --seconds 28800 --interval 120 --route OBS`. Usa porta UDP local isolada, fontes sintéticas, 30 segmentos fechados recentes por fonte e contagem de 180 quadros por clipe amostrado. Para se o espaço livre cair abaixo de 8 GiB ou o diretório temporário ultrapassar 2 GiB. O limite de retenção não limita o volume acumulado de escrita. Registros rotativos mais resumo cumulativo. Os resultados deste ensaio serão publicados separadamente. Recepção UDP não comprova exibição no OBS, e diferença de progresso das fontes não mede alinhamento óptico.
+O ensaio prolongado foi cancelado. Não há relatório de oito horas. Para verificar falhas de saída sem câmeras ou rede no Mac, execute `python3 test_output_failure.py`. A partir da RC2, o teste também simula um codificador que deixa de consumir vídeo após 16 quadros e ignora o pedido normal de encerramento.

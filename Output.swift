@@ -445,7 +445,11 @@ final class LocalFeed {
   DispatchQueue.global(qos:.userInitiated).async{[self] in
    if process.isRunning && encoderDone.wait(timeout:.now()+0.5) == .timedOut {
     if process.isRunning {process.terminate()}
-    _=encoderDone.wait(timeout:.now()+0.3)
+    // Only the feed's own encoder, after draining and a graceful stop failed.
+    if encoderDone.wait(timeout:.now()+0.3) == .timedOut && process.isRunning {
+     let pid=process.processIdentifier
+     if pid>1 { _=Darwin.kill(pid,SIGKILL) }
+    }
    }
    if let bridge,bridge.isRunning {
     usleep(500000)
