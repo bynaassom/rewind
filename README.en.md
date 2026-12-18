@@ -6,7 +6,17 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.6.2 RC2 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.6.9 RC1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+
+### Stability in 0.6.9 RC1
+
+Idle status polling runs every ten seconds, or every half second during capture or output. Relative clock drift accounts for observation times. Recalibrate against matching motion after reconnecting.
+
+Hover over output status for the post-warmup sender drop ratio. Test UDP reception separately with `python3 test_frame_ids.py` after building the Mac app and freeing port 19736. Run `python3 bench_resources.py PID --seconds 6` for process CPU and resident memory plus system-wide GPU utilization when available (30 seconds maximum).
+
+Optional `RW_NDI_ASYNC=1` alternates two buffers and adds about 7.9 MiB at Full HD. Two short single-clip 1080p60 runs at half speed without a receiver showed no sender drops and peak sample-to-write times of 43 ms (default) and 44 ms (async). No demonstrated gain or multicamera validation.
+
+[Windows x64 console and prerequisites](windows/README.md)
 
 ### Full HD program and slow motion
 

@@ -19,6 +19,7 @@ let feed=LocalFeed(fullHD:true)
 try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
 RunLoop.main.run(until:Date().addingTimeInterval(1))
 precondition(!feed.starting && feed.nativeActive)
+let baseline=feed.skipped, initialFull=feed.queueFull, initialLate=feed.lateIntervals
 player.play()
 let deadline=Date().addingTimeInterval(7)
 while player.currentTime().seconds<3.99 && Date()<deadline {
@@ -27,6 +28,7 @@ while player.currentTime().seconds<3.99 && Date()<deadline {
  if t>0 && t<3.99 {print(t,CACurrentMediaTime())}
 }
 precondition(player.currentTime().seconds>3.98)
+FileHandle.standardError.write(Data("sender drops during playback: \\(feed.skipped-baseline), late: \\(feed.lateIntervals-initialLate), queue full: \\(feed.queueFull-initialFull), startup: \\(feed.startupSkipped), replaced: \\(feed.replaced)\\n".utf8))
 RunLoop.main.run(until:Date().addingTimeInterval(0.25))
 feed.stop()
 RunLoop.main.run(until:Date().addingTimeInterval(1.1))
@@ -64,5 +66,6 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
     end=ids.index(ids[-1])+1; leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
     print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
           'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
+    print('missing IDs',sorted(set(range(1,241))-set(ids))[:20])
     if ids[leading:end]!=list(range(1,241)):
         raise AssertionError("Expected every ID once in order, excluding edge holds")

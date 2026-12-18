@@ -348,7 +348,7 @@ struct Console:View {
   HStack(spacing:14){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.6.2 RC2").labelStyleRW()
+   Text("MAC   /   0.6.9 RC1").labelStyleRW()
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()

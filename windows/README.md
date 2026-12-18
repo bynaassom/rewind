@@ -1,4 +1,4 @@
-# REWIND Windows x64 · 0.6.2 RC1 experimental
+# REWIND Windows x64 · 0.6.9 RC1 experimental
 
 Extraia a pasta inteira. Para exportar, coloque uma cópia confiável de `ffmpeg.exe` com libx264 ao lado de `RWND.exe`. FFmpeg é uma dependência externa e não acompanha o ZIP. Use uma pasta gravável em NTFS para os vídeos.
 
@@ -39,7 +39,7 @@ Cada ciclo executa GPU-Check real: valida pixels sintéticos em 720p/1080p e med
 
 Confirme nos logs que o adaptador é a GPU física esperada: execução em software/CPU não comprova hardware. Compare p95 com o orçamento exibido de 16,67 ms. Dez ciclos bem-sucedidos são evidência limitada de estabilidade sintética, não homologação de captura, encoder, áudio ou operação ao vivo. Teste os fluxos reais separadamente em bancada no Windows.
 
-Para pacote completo, forneça uma pasta exclusiva de distribuição do motor com RWND.exe, GPU-Check.exe, rwnd.dll e todas as dependências: `powershell.exe -NoProfile -File .\Package.ps1 -EngineDirectory C:\dist\engine`. Cria pasta/ZIP exclusivos e hashes SHA256 sem sobrescrever pacotes anteriores. O ZIP de fontes criado no Mac não contém executáveis e não é operacional sozinho.
+Para pacote completo, forneça uma pasta exclusiva de distribuição do motor com RWND.exe, GPU-Check.exe, rwnd.dll, Amostra.mp4 e todas as dependências: `powershell.exe -NoProfile -File .\Package.ps1 -EngineDirectory C:\dist\engine`. Cria pasta/ZIP exclusivos e hashes SHA256 sem sobrescrever pacotes anteriores. O ZIP de fontes criado no Mac não contém executáveis e não é operacional sozinho.
 
 ## Pré-verificação e avisos
 

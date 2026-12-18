@@ -35,7 +35,7 @@ function Launch([string]$exe, [string[]]$arguments) {
 }
 function Action([scriptblock]$block) { try { & $block } catch { $status.Text = $_.Exception.Message } }
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'REWIND · Windows · 0.6.2-rc1'
+$form.Text = 'REWIND · Windows · 0.6.9-rc1'
 $form.Size = New-Object System.Drawing.Size(1000,720)
 $form.MinimumSize = New-Object System.Drawing.Size(760,520)
 $bar = New-Object System.Windows.Forms.FlowLayoutPanel

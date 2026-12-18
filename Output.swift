@@ -286,10 +286,14 @@ final class LocalFeed {
   warmDeadline=ProcessInfo.processInfo.systemUptime+4
   tick(player)
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
+  let origin=CACurrentMediaTime()
+  var slot=0
   source.setEventHandler { [weak self] in
    guard let self,let source=self.clock else{return}
-   self.sendFrame(missed:max(0,Int(source.data)-1))
-   self.prepareNext()
+   let ticks=max(1,Int(source.data))
+   slot+=ticks
+   self.sendFrame(missed:ticks-1)
+   self.prepareNext(deadline:origin+Double(slot+1)*interval)
    self.lock.lock()
    let request = !self.refreshPending && !self.closing
    self.refreshPending=true
@@ -330,12 +334,12 @@ final class LocalFeed {
   }
  }
  // Fetch for the next deadline, keeping only the freshest sample if backed up.
- private func prepareNext(){
+ private func prepareNext(deadline:Double){
   guard sampling.try() else{return}
   defer {sampling.unlock()}
   guard let tap else{return}
   let now=CACurrentMediaTime()
-  let time=tap.itemTime(forHostTime:now+1/Double(fps))
+  let time=tap.itemTime(forHostTime:deadline)
   guard time.isNumeric,tap.hasNewPixelBuffer(forItemTime:time),
         let buffer=tap.copyPixelBuffer(forItemTime:time,itemTimeForDisplay:nil) else{return}
   lock.lock()

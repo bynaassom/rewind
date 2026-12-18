@@ -6,7 +6,17 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.6.2 RC2 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.6.9 RC1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+
+### Estabilidade da 0.6.9 RC1
+
+Em repouso, o console consulta o motor a cada 10 segundos. Durante a captura ou com saída ligada, consulta a cada meio segundo. A diferença entre fontes estima a deriva dos relógios descontando o tempo entre observações. Recalibre pelo mesmo movimento após reconectar.
+
+Passe o cursor sobre o estado da saída para ver a proporção de intervalos perdidos após o aquecimento. Para medir recepção UDP local, use `python3 test_frame_ids.py` com a porta 19736 livre e o aplicativo compilado. Para medir um processo no Mac, use `python3 bench_resources.py PID --seconds 6`. O consumo de CPU e a memória residente são do processo informado. A GPU é do sistema inteiro e pode aparecer sem leitura. O limite é de 30 segundos.
+
+O envio NDI assíncrono é opcional. Inicie o binário com `RW_NDI_ASYNC=1` para alternar dois buffers, com uma imagem adicional em memória (cerca de 7,9 MiB em Full HD). Em duas execuções de cerca de seis segundos com um clipe local em 1080p60 a 50%, sem receptor, não houve descartes do emissor. Picos entre coleta e escrita de 43 ms no padrão e 44 ms no modo assíncrono. Sem evidência de ganho ou validação multicâmera.
+
+[Console Windows x64 e dependências](windows/README.md)
 
 ### Programa e câmera lenta em Full HD
 
