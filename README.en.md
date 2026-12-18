@@ -6,7 +6,7 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.4.1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.4.3 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 ![REWIND console with clips on the left, Preview in the center, Program on the right, and the sequence along the bottom](docs/console.png)
 
@@ -14,7 +14,11 @@ Mark a strike while recording continues, review the same moment from up to four 
 
 ## Development roadmap
 
-Our goal is to run instant replay from up to four cameras on macOS and Windows using a shared Rust engine. The order reflects engineering priorities. Release dates are open.
+**Current priority** · Stabilize GPU slow motion, OBS output, NDI and SRT inputs, and the shared Rust engine before expanding the console.
+
+In the 0.4.3 Mac build, both Metal modes skip motion estimation at interpolation endpoints. OBS output fits video into a 720p frame and reports encoder exits. The engine checks network helpers before creating a take. On camera reconnect, Rust computes a safe restart index across all cameras, including partial segments. Python still controls processes and retries.
+
+Our goal is to run instant replay from up to four cameras on macOS and Windows using a shared Rust engine. Release dates are open.
 
 | Stage | Status | What we need to verify or deliver |
 | --- | --- | --- |
@@ -26,7 +30,7 @@ Our goal is to run instant replay from up to four cameras on macOS and Windows u
 | 6. Slow motion and networking | Experimental on Mac | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
 | 7. Live production | Pending | Measure dropped frames, drift, latency, and disk use over extended sessions. Verify ATEM return and OBS reception before recommending live use. |
 
-**Try 0.4.1** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
+**Windows prototype 0.4.1** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
 
 ## Build on a Mac
 
@@ -49,6 +53,8 @@ The script signs the app locally and verifies the signature. Before rebuilding, 
 ## Your first replay without cameras
 
 The interface is in Portuguese. The guides keep the labels you’ll see on screen.
+
+On Mac, choose **Importar → Treinar com vídeos…** to rehearse with one to four files, then skip to step 2. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
 
 1. Open **Entradas** (Inputs). Select **Simulação** (Simulation) for A and B. Leave C and D off and confirm.
 2. Choose 30 fps and a 3-second interval. Click **Gravar** (Record) and wait at least five seconds.

@@ -12,6 +12,17 @@ class MotionRenderer:NSObject,AVVideoCompositing {
                   uint2 block [[threadgroup_position_in_grid]],
                   uint k [[thread_index_in_threadgroup]]) {
    constexpr sampler s(coord::pixel,address::clamp_to_edge,filter::linear);
+   // Exact endpoints need no motion search or threadgroup synchronization.
+   if(params.w<=0.001 || params.w>=0.999){
+     for(uint i=k;i<1024;i+=320){
+       uint2 p=block*32+uint2(i%32,i/32);
+       if(p.x>=dst.get_width() || p.y>=dst.get_height())continue;
+       float2 q=(float2(p)+0.5)*params.x+params.yz;
+       dst.write(params.w<=0.001 ? a.sample(s,q) : b.sample(s,q),p);
+     }
+     return;
+   }
+
    threadgroup float scores[289];
    threadgroup float2 vector;
    float t=params.w;
@@ -88,7 +99,7 @@ class MotionRenderer:NSObject,AVVideoCompositing {
   enc.setComputePipelineState(pipe)
   enc.setBytes(&params,length:16,index:0)
   for (i,v) in [x,y,z].enumerated(){enc.setTexture(CVMetalTextureGetTexture(v),index:i)}
-  enc.dispatchThreadgroups(MTLSize(width:40,height:23,depth:1),threadsPerThreadgroup:MTLSize(width:Self.threads,height:1,depth:1))
+  enc.dispatchThreadgroups(MTLSize(width:(CVPixelBufferGetWidth(out)+31)/32,height:(CVPixelBufferGetHeight(out)+31)/32,depth:1),threadsPerThreadgroup:MTLSize(width:Self.threads,height:1,depth:1))
   enc.endEncoding();cmd.commit()
   withExtendedLifetime([x,y,z]){cmd.waitUntilCompleted()}
   guard cmd.status == .completed else{return fail()}
@@ -108,6 +119,17 @@ final class FastMotionRenderer:MotionRenderer {
                   uint2 block [[threadgroup_position_in_grid]],
                   uint k [[thread_index_in_threadgroup]]) {
    constexpr sampler s(coord::pixel,address::clamp_to_edge,filter::linear);
+   // Exact endpoints need no motion search or threadgroup synchronization.
+   if(params.w<=0.001 || params.w>=0.999){
+     for(uint i=k;i<1024;i+=128){
+       uint2 p=block*32+uint2(i%32,i/32);
+       if(p.x>=dst.get_width() || p.y>=dst.get_height())continue;
+       float2 q=(float2(p)+0.5)*params.x+params.yz;
+       dst.write(params.w<=0.001 ? a.sample(s,q) : b.sample(s,q),p);
+     }
+     return;
+   }
+
    threadgroup float scores[81];
    threadgroup float2 vector;
    float t=params.w;

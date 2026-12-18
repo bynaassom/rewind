@@ -354,3 +354,66 @@ pub unsafe extern "C" fn rwnd_seconds(
     .flatten()
     .unwrap_or(-1)
 }
+
+// A partial file is occupied too. Reserve one empty second across all angles.
+pub fn restart_index(dir: &Path, current: u32) -> std::io::Result<u32> {
+    let mut last = current;
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        let Some(stem) = name.to_str().and_then(|s| s.strip_suffix(".ts")) else {
+            continue;
+        };
+        let digits = stem.strip_prefix(['B', 'C', 'D']).unwrap_or(stem);
+        if digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit()) {
+            last = last.max(digits.parse().unwrap());
+        }
+    }
+    if last > 99_999_996 {
+        return Err(std::io::Error::other("Índice esgotado"));
+    }
+    Ok(last + 2)
+}
+
+/// # Safety
+/// folder must point to a NUL-terminated UTF-8 path for the duration of this call.
+#[cfg(target_os = "macos")]
+#[no_mangle]
+pub unsafe extern "C" fn rwnd_restart_index(folder: *const std::ffi::c_char, current: u32) -> i64 {
+    if folder.is_null() {
+        return -1;
+    }
+    std::panic::catch_unwind(|| {
+        let dir = unsafe { std::ffi::CStr::from_ptr(folder) }.to_str().ok()?;
+        restart_index(Path::new(dir), current).ok().map(i64::from)
+    })
+    .ok()
+    .flatten()
+    .unwrap_or(-1)
+}
+
+#[test]
+fn safe_restart() {
+    let dir = std::env::temp_dir().join(format!(
+        "rwnd-restart-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    for name in [
+        "00000001.ts",
+        "D00000009.ts",
+        "B00000007.ts",
+        "CD99999999.ts",
+        "preview.jpg",
+    ] {
+        fs::write(dir.join(name), []).unwrap();
+    }
+    assert_eq!(restart_index(&dir, 4).unwrap(), 11);
+    assert_eq!(restart_index(&dir, 20).unwrap(), 22);
+    assert!(restart_index(&dir, 99_999_997).is_err());
+    fs::remove_dir_all(&dir).unwrap();
+    assert!(restart_index(&dir, 1).is_err());
+}

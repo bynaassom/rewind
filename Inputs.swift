@@ -49,14 +49,20 @@ extension Console {
  }
  var routing:some View {
   VStack(alignment:.leading,spacing:14){
+   if !d.trainingPaths.isEmpty {
+    Text("TREINO · vídeos em repetição contínua, sem áudio").font(.headline)
+    ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
+    Text("Clique em Gravar para iniciar. A prévia aparece em Monitores.")
+    Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live || d.busy)
+   }
    HStack{Text("Entradas de vídeo").font(.headline);Spacer()
-    Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}}
+    Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}.disabled(d.live || !d.trainingPaths.isEmpty)}
    Toggle("Quadros independentes · câmera lenta (mais disco)",isOn:$d.intra)
    Text("Buscar dispositivos redefine as entradas para simulação e desliga B, C e D.").foregroundStyle(.secondary)
    ScrollView {
     VStack(spacing:10){
-     source(0);Divider();source(1)
-     if d.second != -2 && d.route != "Multiview" {
+     if d.trainingPaths.isEmpty {source(0);Divider();source(1)}
+     if d.trainingPaths.isEmpty && d.second != -2 && d.route != "Multiview" {
       Divider();source(2)
       if d.extra[0] != -2 {Divider();source(3)}
      }
@@ -113,7 +119,7 @@ struct InputWall:View {
   let id=d.channels[i]
   let monitor=i>0 && d.route=="Multiview"
   let identity=i==0 && d.pgmInput ? "PGM":monitor ? "MULTIVIEW":labels[i]
-  let name=id == -2 ? "Entrada desligada":id == -5 ? "NDI · "+d.ndiNames[i]:id == -4 ? "SRT · porta \(d.ports[i])":id == -3 ? "Rede UDP · porta \(d.ports[i])":id == -1 ? "Simulação":(d.inputs[String(id)] ?? "Dispositivo indisponível")
+  let name=id == -6 && d.trainingPaths.indices.contains(i) ? "Treino · "+(d.trainingPaths[i] as NSString).lastPathComponent:id == -2 ? "Entrada desligada":id == -5 ? "NDI · "+d.ndiNames[i]:id == -4 ? "SRT · porta \(d.ports[i])":id == -3 ? "Rede UDP · porta \(d.ports[i])":id == -1 ? "Simulação":(d.inputs[String(id)] ?? "Dispositivo indisponível")
   let file=media.appendingPathComponent("fight-buffer/"+d.current+"/input"+String(i)+".jpg")
   let modified=(try? file.resourceValues(forKeys:[.contentModificationDateKey]))?.contentModificationDate
   let age=modified.map{max(0,now.timeIntervalSince($0))}
@@ -210,5 +216,33 @@ extension Console {
     Button("Remover dos próximos POIs"){d.send("clear_sync",["key":d.current],"Calibração removida")}
    }
   }.fixedSize()
+ }
+}
+
+// Training sources use the same capture and monitor paths as live cameras.
+extension Desk {
+ func stopTraining(){
+  guard !live && !busy else{return}
+  trainingPaths=[];device = -1;second = -2;extra=[-2,-2];route="Câmera";pgmInput=false
+  note="Treino encerrado · simulação selecionada"
+ }
+ func trainVideos(){
+  guard !live && !busy else{return}
+  let panel=NSOpenPanel()
+  panel.allowsMultipleSelection=true;panel.canChooseDirectories=false
+  panel.allowedFileTypes=["mov","mp4","m4v","mkv","mxf","ts"]
+  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. Depois clique em Gravar. Repetição contínua, sem áudio."
+  guard panel.runModal() == .OK else{return}
+  guard !live && !busy else{return}
+  let urls=panel.urls
+  guard (1...4).contains(urls.count),urls.allSatisfy({$0.isFileURL && ["mov","mp4","m4v","mkv","mxf","ts"].contains($0.pathExtension.lowercased()) && FileManager.default.isReadableFile(atPath:$0.path)}) else {
+   note="Escolha de 1 a 4 vídeos locais legíveis MOV, MP4, M4V, MKV, MXF ou TS";return
+  }
+  trainingPaths=urls.map{$0.path}
+  device = -6;second=urls.count>1 ? -6 : -2
+  extra=[urls.count>2 ? -6 : -2,urls.count>3 ? -6 : -2]
+  route="Câmera";pgmInput=false
+  watched=[];fileLabels=[];lastBytes=[]
+  note="TREINO · clique em Gravar · repetição contínua sem áudio · confira Monitores"
  }
 }

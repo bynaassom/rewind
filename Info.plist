@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.4.1</string>
+	<string>0.4.3</string>
 	<key>CFBundleVersion</key>
-	<string>14</string>
+	<string>17</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Descobrir e receber câmeras NDI na rede de produção.</string>
  <key>NSCameraUsageDescription</key>
 	<string>Gravar a fonte de vídeo escolhida para replay.</string>

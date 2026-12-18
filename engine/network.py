@@ -1,4 +1,10 @@
-import subprocess as sp,threading
+import subprocess as sp,threading,shutil
+
+def check_inputs(devices):
+    for prefix,helper in (("ndi:","rw-ndi"),("srt:","srt-live-transmit")):
+        if any(d.startswith(prefix) for d in devices) and not shutil.which(helper):
+            raise ValueError(f"Recompile o REWIND com suporte a {prefix[:-1].upper()}")
+
 
 def launch(command,**kw):
     marker=next((x for x in command if x.startswith(('srt://','ndi:'))),None)

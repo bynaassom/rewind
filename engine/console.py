@@ -1,10 +1,10 @@
 """Bancada local com captura sintética. Execute python3 console.py."""
-from fightbuffer import Buffer
+from fightbuffer import Buffer, restart_index
 from health import Health
 health=Health(0)
 
 from backend import angles
-from network import launch
+from network import launch, check_inputs
 import os, time, json, re, shutil, subprocess, threading, uuid
 
 from pathlib import Path
@@ -78,19 +78,19 @@ class Recorders:
             if dev.isdecimal():
                 current=devices_list()
                 if current.get(dev)!=self.names.get(dev) or list(current.values()).count(self.names.get(dev))!=1: continue
-            # Reserve a fresh index beyond every existing segment; never reuse partial data.
-            folder=buffer.root/buffer.current
-            existing=[int(p.stem.lstrip('BCD')) for p in folder.glob('*.ts') if re.fullmatch(r'[BCD]?[0-9]{8}',p.stem)]
-            at=max(existing+[buffer.length(buffer.current)])+2
-            run.setdefault('breaks',{}).setdefault(str(i),[]).append([buffer.length(buffer.current),at])
-            self.pending[i]=at
-            run['simulated']=False
+            before=buffer.length(buffer.current)
+            at=restart_index(folder,before)
             command=list(self.commands[i]); command.insert(1,'-y'); pos=command.index('-segment_time')
             command[pos:pos]=['-segment_start_number',str(at)]
             health.reset(i)
             try:
                 replacement=launch(command,stderr=subprocess.PIPE)
-            except OSError: continue
+            except (OSError,ValueError) as exc:
+                buffer.warning=f"Falha ao reconectar {'ABCD'[i]} · {exc}"
+                continue
+            run.setdefault('breaks',{}).setdefault(str(i),[]).append([before,at])
+            self.pending[i]=at
+            run['simulated']=False
             self.children[i]=replacement
             threading.Thread(target=health.read,args=(replacement.stderr,),daemon=True).start()
             buffer.save(buffer.current)
@@ -125,6 +125,33 @@ def stop():
 
 source_fps = 60
 
+TRAINING_INPUT = ['-protocol_whitelist','file','-format_whitelist','mov,matroska,mxf,mpegts']
+
+def training_files(devices, config):
+    if not any(isinstance(x,str) and x.startswith('training:') for x in devices):
+        return []
+    if len(devices)>4 or config.get('route')=='Multiview' or not all(
+            isinstance(x,str) and x.startswith('training:/') for x in devices):
+        raise ValueError('No treino, use apenas vídeos locais como câmeras.')
+    files=[]
+    for dev in devices:
+        path=Path(dev[len('training:'):])
+        try:
+            if path.suffix.lower() not in ('.mp4','.mov','.m4v','.mkv','.mxf','.ts') or not path.is_file():
+                raise ValueError()
+            if any(path.samefile(other) for other in files):
+                raise FileExistsError()
+            # Reject audio-only files and unreadable first frames before opening a run.
+            subprocess.run(['ffmpeg','-nostdin','-v','error','-abort_on','empty_output',
+                            *TRAINING_INPUT,'-i',str(path),'-map','0:V:0','-frames:v','1',
+                            '-f','null','-'],check=True,timeout=5,stderr=subprocess.DEVNULL)
+        except FileExistsError:
+            raise ValueError('Escolha vídeos diferentes para cada câmera.')
+        except (OSError,ValueError,subprocess.SubprocessError) as exc:
+            raise ValueError(f'Não foi possível abrir {path.name} para treino.') from exc
+        files.append(path)
+    return files
+
 def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     global proc, source_fps, health
     if type(fps) is not int or fps not in (30,60):
@@ -142,10 +169,12 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     def udp(x):
         return isinstance(x,str) and re.fullmatch(r'(?:udp|srt):[1-9][0-9]{3,4}',x) and 1024<=int(x[4:])<=65535 and x[4:]!='19736'
     if "ndi:" in devices:raise ValueError("Use Buscar NDI e selecione a fonte")
-    if any(not isinstance(x,str) or (x and not x.isdecimal() and not udp(x) and not re.fullmatch(r"ndi:[^\x00-\x1f]{1,512}",x)) for x in devices):
+    training=training_files(devices,config or {})
+    if not training and any(not isinstance(x,str) or (x and not x.isdecimal() and not udp(x) and not re.fullmatch(r"ndi:[^\x00-\x1f]{1,512}",x)) for x in devices):
         raise ValueError('Confira a entrada ou porta UDP/SRT (1024–65535, exceto 19736)')
     if any(x.startswith("ndi:") for x in devices) and not Path("/usr/local/lib/libndi.dylib").is_file():
         raise ValueError("Instale o runtime NDI para Mac e busque a fonte novamente")
+    check_inputs(devices)
     real=[x for x in devices if x]
     if len(real)!=len(set(x[4:] if udp(x) else 'cam'+x for x in real)):
         raise ValueError('Selecione entradas diferentes')
@@ -165,6 +194,8 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         rate=config.get('rate'+str(i),str(fps))
         if size not in ('1280x720','1920x1080') or rate not in ('25','30','50','60','30000/1001','60000/1001'):
             raise ValueError('Formato inválido')
+        if training:
+            return ['-re','-stream_loop','-1',*TRAINING_INPUT,'-i',str(training[i])]
         if dev.startswith('ndi:'):
             return ['-f','rawvideo','-pixel_format','bgra','-video_size',size,'-framerate',rate,'-i',dev]
         if dev.startswith('srt:'):
@@ -175,21 +206,30 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         if dev:
             return ['-f','avfoundation','-framerate',rate,'-video_size',size,'-i',dev+':none']
         return ['-re','-f','lavfi','-i',f'testsrc2=size=1280x720:rate={fps}']
+    video='V' if training else 'v'
+    def fit(width,height):
+        scale=f'scale={width}:{height}'
+        if training:
+            # Fit the display aspect ratio, including non-square source pixels.
+            scale=(f"scale='max(2,2*round(min({width},{height}*dar)/2))':"
+                   f"'max(2,2*round(min({height},{width}/dar)/2))',setsar=1,"
+                   f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2")
+        return scale
     def preview(i,index):
-        filters=('hflip,' if i and not devices[i] else '')+'fps=5,scale=480:270'
-        return ['-map',f'{index}:v:0','-vf',filters,'-c:v','mjpeg','-threads','1','-f','image2','-update','1','-atomic_writing','1',str(target.parent/f'input{i}.jpg')]
+        filters=('hflip,' if i and not devices[i] else '')+'fps=5,'+fit(480,270)
+        return ['-map',f'{index}:{video}:0','-vf',filters,'-c:v','mjpeg','-threads','1','-f','image2','-update','1','-atomic_writing','1',str(target.parent/f'input{i}.jpg')]
     cmd=['ffmpeg','-v','error','-nostdin']
     commands=[]
     baseargs=['ffmpeg','-hide_banner','-nostats','-v','info','-nostdin']
     recording=devices[:1] if only else devices
     for i,dev in enumerate(recording):
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
-        vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},scale=1280:720,setsar=1,format=yuv420p'
-        args+=['-map','0:v:0','-map','1:a:0','-vf',vf,'-ar','48000','-c:v','libx264','-preset',
+        vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(1280,720)},setsar=1,format=yuv420p'
+        args+=['-map',f'0:{video}:0','-map','1:a:0','-vf',vf,'-ar','48000','-c:v','libx264','-preset',
                'ultrafast','-g','1' if config.get('intra') is True else '10','-sc_threshold','0','-c:a','aac','-f','segment',
                '-segment_time','1','-reset_timestamps','1',str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+preview(i,0)
         commands.append(args)
-    buffer.runs[buffer.current].update(cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
+    buffer.runs[buffer.current].update(training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
     buffer.save(buffer.current)
     try:
         if only:monitor=launch(cmd+source(1,second)+preview(1,0))
@@ -291,6 +331,8 @@ def action(c, op, body):
         with c.db:
             for j,path in enumerate(paths):
                 title=('PGM ' if r.get('pgm') and not labels[j] else '')+f"POI {end//60:02}:{end%60:02} · R{number} "+((labels[j] or 'A') if total>1 else '')
+                if r.get('training'):
+                    title='TREINO · '+title
                 frames=len(files)*r['fps']
                 fid=c.db.execute('INSERT INTO file(path,frames,fps_num,fps_den) VALUES(?,?,?,1)',(str(path),frames,r['fps'])).lastrowid
                 ids.append(c.db.execute('INSERT INTO clip(round_id,name,file_id,start,end) VALUES(?,?,?,0,?)',(row[0],title,fid,frames)).lastrowid)

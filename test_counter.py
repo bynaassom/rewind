@@ -34,3 +34,13 @@ with tempfile.TemporaryDirectory() as tmp:
     r.update(breaks={}, gaps=[[3,8]])
     check(3, 9)
     print("PASS native counter, stalled camera, partial and complete loss, reconnect and legacy gaps")
+
+assert fb._restart is not None
+with tempfile.TemporaryDirectory() as tmp:
+    folder = Path(tmp)
+    (folder/'D00000012.ts').touch()
+    for mode in (fb._restart, None):
+        fb._restart = mode
+        assert fb.restart_index(folder, 5) == 14
+        assert fb.restart_index(folder, 20) == 22
+    print("PASS native and fallback restart index")

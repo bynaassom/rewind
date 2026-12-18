@@ -80,6 +80,7 @@ final class Desk:ObservableObject {
  @Published var crop=Crop(); @Published var showCrop=false; @Published var quality=1; var blend:Bool {quality != 0}; @Published var exporting=false
  @Published var watched=[String](); @Published var fileLabels=[String]()
  var lastBytes=[Int64](),readingFiles=false,fileTicks=0
+ @Published var trainingPaths=[String]()
  @Published var ndi=[String]()
  @Published var ndiNames=Array(repeating:"",count:4)
  @Published var intra=false
@@ -87,6 +88,7 @@ final class Desk:ObservableObject {
  @Published var health=[FeedHealth]()
  func sourceID(_ i:Int)->String {
   let value=channels[i]
+  if value == -6,trainingPaths.indices.contains(i) {return "training:"+trainingPaths[i]}
   if value == -5 {return "ndi:"+ndiNames[i]}
   if value == -4 {return "srt:"+ports[i]}
   return value == -3 ? "udp:"+ports[i] : (value<0 ? "":String(value))
@@ -95,6 +97,8 @@ final class Desk:ObservableObject {
  var channels:[Int]{ [device,second]+extra }
  var countInputs:Int{channels.prefix(while:{$0 != -2}).count}
  func selectInput(_ i:Int,_ value:Int){
+  guard !live else{return}
+  if !trainingPaths.isEmpty {trainingPaths=[];device = -1;second = -2;extra=[-2,-2];route="Câmera";pgmInput=false}
   if i==0 {device=value} else if i==1 {second=value} else {extra[i-2]=value}
   if i==1 && value == -2 {route="Câmera";extra=[-2,-2]}
   if i==2 && value == -2 {extra[1] = -2}
@@ -247,19 +251,26 @@ struct Console:View {
   HStack(spacing:14){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.4.1").labelStyleRW()
+   Text("MAC   /   0.4.3").labelStyleRW()
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
    Text(String(format:"%.1f GB livres",d.free)).monospacedDigit()
    Toggle("Shuttle",isOn:$d.shuttle).toggleStyle(.switch).controlSize(.small)
-   Menu(d.watched.isEmpty ? "Importar":"ISO · "+String(d.watched.count)){
+   Menu(!d.trainingPaths.isEmpty ? "TREINO · "+String(d.trainingPaths.count):d.watched.isEmpty ? "Importar":"ISO · "+String(d.watched.count)){
+    Button("Treinar com vídeos…"){d.trainVideos()}.disabled(d.live)
+    if !d.trainingPaths.isEmpty {
+     ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
+     Text("Gravar inicia repetição contínua · sem áudio")
+     Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live)
+    }
+    Divider()
     if !d.watched.isEmpty {
      ForEach(d.fileLabels.indices,id:\.self){i in Text(d.fileLabels[i])}
      Button("Desligar acompanhamento"){d.watched=[];d.fileLabels=[];d.lastBytes=[]}
      Divider()
     }
-    Button("Acompanhar gravações…"){d.watchISO()}.disabled(d.live)
+    Button("Acompanhar gravações…"){d.watchISO()}.disabled(d.live || !d.trainingPaths.isEmpty)
     Button("Extrair tomada · 5 s por câmera…"){d.rustReplay(take:true)}.disabled(d.live || d.exporting)
     Button("Exportar replay · 5 s a 50%…"){d.rustReplay()}.disabled(d.live || d.exporting)
     Button("Início de vídeo · 15 s"){d.load()}.keyboardShortcut("i")
@@ -272,7 +283,7 @@ struct Console:View {
  var capture:some View {
   HStack(spacing:10){
    Button("Entradas…"){d.showInputs=true}.popover(isPresented:$d.showInputs){routing}.disabled(d.live)
-   Text((d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A"))+(d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route))).foregroundStyle(violet)
+   Text((d.device == -6 ? "TREINO · sem áudio":d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A"))+(d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route))).foregroundStyle(violet)
    if d.live && d.countInputs>1 && d.route != "Multiview" {syncMenu}
    Button("Monitores"){d.openInputs()}
    Picker("",selection:$d.fps){Text("30 fps").tag(30);Text("60 fps").tag(60)}.frame(width:88).disabled(d.live)

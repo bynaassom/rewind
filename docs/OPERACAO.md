@@ -70,6 +70,15 @@ Exportar MP4 → Programa grava a montagem em 1280 × 720 a 60 fps sem áudio, i
 ## Até quatro entradas
 Em Entradas, selecione A e ative B no modo Câmera para liberar C. Ative C para liberar D. Role o painel para ver as últimas fontes. Abra Monitores para conferir as imagens. A simulação espelha B, C e D. Um POI gera um lance por fonte do mesmo intervalo. O histórico considera somente segundos completos nas fontes ativas. Cada câmera grava em processo próprio. Confira o contador. Para entradas físicas selecione dispositivos distintos. Na simulação o vínculo é automático. Com câmeras reais, calibre antes dos POIs ou alinhe manualmente.
 
+## Treino com vídeos
+
+1. Com a captura parada no Mac, escolha **Importar → Treinar com vídeos…**. Selecione de um a quatro arquivos diferentes (MOV, MP4, M4V, MKV, MXF ou TS). Confira a ordem A–D no menu **TREINO**.
+2. Escolha 30 fps e 3 s. Clique em **Gravar** e abra **Monitores**. Cada vídeo começa do início e se repete sem áudio. Para treinar troca de ângulo, prefira gravações com a mesma duração e confira a sincronia por imagem. Cada vídeo reinicia quando chega ao fim.
+3. Após cinco segundos, clique em **Marcar POI**. Selecione um lance, ajuste os cortes com **I** e **O** e teste a câmera lenta e a fila.
+4. Clique em **Parar captura** e escolha **TREINO → Sair do treino · usar simulação**. Escolha novamente as entradas antes do evento.
+
+O treino grava no disco e mantém os lances com o prefixo **TREINO** no catálogo da sessão. Os originais permanecem intactos. Saída limpa e OBS continuam disponíveis, então confira as saídas antes de reproduzir.
+
 ## Importar de disco ou rede
 Pare a captura do REWIND. Selecione 3, 5, 10 ou 15 segundos no controle do POI. Em Importar → ISO / rede selecione até quatro arquivos diferentes em disco local ou em um compartilhamento montado no Finder. Extensões aceitas para tentativa de leitura pelo FFmpeg incluem MOV, MP4, MXF, MKV, M4V e TS. Cada trecho termina no último instante identificado na consulta de duração do respectivo arquivo. A cópia local é 720p60. As fontes originais ficam intactas. Para repetir, selecione os arquivos novamente.
 

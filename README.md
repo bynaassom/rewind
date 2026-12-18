@@ -6,7 +6,7 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.4.1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.4.3 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 ![Console do REWIND com lances à esquerda, prévia ao centro, programa à direita e montagem na faixa inferior](docs/console.png)
 
@@ -14,7 +14,11 @@ Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até
 
 ## Roadmap de desenvolvimento
 
-**Objetivo:** operar replays de até quatro câmeras no Mac e no Windows com o mesmo motor Rust. A ordem abaixo indica prioridades de engenharia. Não há datas de lançamento definidas.
+**Prioridade atual** · Consolidar a câmera lenta na GPU, a saída OBS, as entradas NDI e SRT e o motor Rust compartilhado antes de ampliar o console.
+
+Na versão 0.4.3 para Mac, os dois modos Metal evitam calcular movimento nos extremos da interpolação. A saída OBS ajusta o vídeo ao quadro 720p e avisa se o codificador parar. O motor verifica os componentes de rede antes de abrir uma tomada. Ao reconectar uma câmera, o Rust calcula o próximo índice livre considerando inclusive segmentos parciais de todas as câmeras. O Python ainda controla os processos e as tentativas.
+
+**Objetivo:** operar replays de até quatro câmeras no Mac e no Windows com o mesmo motor Rust. Não há datas de lançamento definidas.
 
 | Etapa | Situação | Critério para avançar |
 | --- | --- | --- |
@@ -26,7 +30,7 @@ Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até
 | 6. Câmera lenta e rede | Experimental no Mac | Comparar Metal e uma implementação para GPU no Windows com os mesmos vídeos. Validar SRT, UDP, NDI e gravações ISO com fontes externas. |
 | 7. Operação ao vivo | Pendente | Medir perdas de quadros, deriva, latência e uso de disco em gravações prolongadas. Conferir retorno à ATEM e recepção no OBS antes de recomendar uso em eventos. |
 
-**Como experimentar a 0.4.1** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
+**Protótipo Windows 0.4.1** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
 
 ## Compilar no Mac
 
@@ -47,6 +51,8 @@ open REWIND.app
 O script gera e verifica uma assinatura local. Para recompilar, feche e mova o app gerado para fora da pasta. Se o empacotamento falhar, confira `/opt/homebrew/bin/python3 --version`, `which ffprobe` e `ffmpeg -encoders | grep libx264`. Um app gerado parcialmente também precisa ser movido antes de repetir.
 
 ## Primeiro replay sem câmera
+
+Para usar suas próprias imagens no Mac, escolha **Importar → Treinar com vídeos…** e selecione de um a quatro arquivos. Pule para o passo 2. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
 
 1. Em **Entradas**, selecione **Simulação** para A e B. Deixe C e D desligadas e confirme.
 2. Selecione 30 fps, um intervalo de 3 segundos e clique em **Gravar**. Aguarde pelo menos cinco segundos.

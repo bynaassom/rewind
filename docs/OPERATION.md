@@ -73,6 +73,15 @@ Build with SRT support and choose **Rede · SRT listener**. Start recording and 
 
 Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS over unicast UDP to the Mac’s IPv4 address and the channel port. Assign distinct ports from 1024 through 65535, excluding 19736. For example, use 15100 through 15103. Send a keyframe every second. Choose 30 or 60 fps for recording. REWIND reads only the first video stream and replaces network audio with silence.
 
+## Training with videos
+
+1. Stop capture on Mac. Choose **Importar → Treinar com vídeos…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
+2. Select 30 fps and 3 seconds. Click **Gravar** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
+3. After five seconds, click **Marcar POI**. Select a clip, trim it with **I** and **O**, and try slow motion and the queue.
+4. Click **Parar captura**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
+
+Training records to disk and keeps clips labeled **TREINO** in the session catalog. Original files remain unchanged. Clean output and OBS remain available, so check your outputs before playback.
+
 ## Import from disk or a network share
 
 Stop capture. Choose 3, 5, 10, or 15 seconds in the POI control. Under **Importar → ISO / rede**, select up to four distinct files on local storage or a share mounted in Finder. FFmpeg can attempt MOV, MP4, MXF, MKV, M4V, and TS files.
