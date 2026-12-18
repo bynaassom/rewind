@@ -133,7 +133,7 @@ final class LocalFeed {
  private let sampling=NSLock()
  private var refreshPending=false
  private var preparedAt:TimeInterval=0
- // Only accessed under sampling. At most four future slots plus four overdue.
+ // Only accessed under sampling. At most four future slots plus up to twelve overdue during writer stalls.
  private var reserve:[(slot:Int,time:CMTime,buffer:CVPixelBuffer,stamp:Double)]=[]
  private var maxAge:TimeInterval=0
  private(set) var peakAgeMS=0
@@ -291,6 +291,7 @@ final class LocalFeed {
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   let origin=CACurrentMediaTime()
   let buffered = route == .obs && nativeActive && fps==60
+  var recoveryStart:Int?
   var sentSlot=0
   var slot=0
   source.setEventHandler { [weak self] in
@@ -298,19 +299,29 @@ final class LocalFeed {
    let ticks=max(1,Int(source.data))
    slot+=ticks
    if buffered {
-    // Keep at most four overdue slots. Drain one extra only when idle.
+    // A stalled writer leaves sampling active. Retain up to 200 ms of
+    // overdue slots only until the backlog drains. Timer stalls alone
+    // cannot recover beyond the four samples collected in advance.
+    // Fall back to the normal bound after half a second even if the
+    // writer stays busy. Rearm only once the sender catches up.
+    let recovering=recoveryStart.map {slot-$0<=self.fps/2} ?? false
+    let oldest=slot-1-(recovering ? 12:4)
     self.lock.lock()
-    if sentSlot<slot-5 {
-     self.expired+=slot-5-sentSlot
-     sentSlot=slot-5
+    if sentSlot<oldest {
+     self.expired+=oldest-sentSlot
+     sentSlot=oldest
     }
     let count=min(slot-sentSlot,self.pending==0 ? 2:1)
     self.lock.unlock()
     for index in 0..<count {
      self.selectSample(slot:sentSlot+1,origin:origin,interval:interval)
-     if !self.sendFrame(missed:index==0 ? ticks-1:0) {break}
+     if !self.sendFrame(missed:index==0 ? ticks-1:0) {
+      if recoveryStart==nil {recoveryStart=slot}
+      break
+     }
      sentSlot+=1
     }
+    if sentSlot==slot {recoveryStart=nil}
     self.prefetch(slot:slot,origin:origin,interval:interval)
    } else {
     self.sendFrame(missed:ticks-1)

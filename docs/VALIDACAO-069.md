@@ -123,3 +123,46 @@ contadores. Um ensaio temporário adicional com a versão instrumentada
 confirmou pausa no ID 59, busca exata de 2 s no ID 121, retomada e 29 quadros
 pretos ao remover o item. Não houve instalação ou distribuição. Pendentes
 a revisão independente, carga multicâmera, receptor externo e uso real.
+
+## Saturação controlada da escrita após f665454
+
+Recompilação isolada de Output.swift e test_frame_ids.py extraídos de
+f665454, com o runtime da RC1. Duas novas execuções locais receberam
+240/240 IDs cada, normal e com três pausas de 39 ms no temporizador
+(p95 de 51,4 e 67,8 ms). A revisão independente foi estática. As novas
+medições são da bancada no mesmo Mac, sem outro computador ou monitor.
+
+O teste agora aceita `RW_QUEUE_STALL_MS=115 python3 test_frame_ids.py`
+ou 250 no lugar de 115. Após 1,5 s de mídia, uma tarefa bloqueia apenas
+a fila serial de escrita. A recepção UDP continua. O teste exige fila
+cheia, pico de quatro pendências além da escrita em curso, zero pendências
+extras no fim e últimos 60 IDs em ordem. A exigência integral de 1 a 240
+sem preto interno continua ativa. Cada cenário usa quatro segundos de mídia.
+
+| Código | Bloqueio | Fila cheia | Expirados | IDs | p95 (ms) | Maior intervalo entre pacotes (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| f665454 | 115 ms | 3 | 0 | 240 | 55,4 | sem medição |
+| f665454 | 250 ms | 11 | 7 | 233 | 83,5 | 265,6 |
+| Correção | 115 ms | 2 | 0 | 240 | 68,4 | 125,3 |
+| Correção | 250 ms | 10 | 0 | 240 | 181,3 | 256,6 |
+
+Na referência de 250 ms faltaram os IDs 96 a 102 em duas execuções.
+A correção amplia temporariamente de quatro para doze os prazos vencidos
+retidos após fila cheia. O limite volta ao normal ao recuperar o atraso
+ou após meio segundo. O teto de escrita permanece em cinco. Na rodada
+corrigida de 250 ms houve uma ocorrência na partida, fora da reprodução.
+A estimativa até o primeiro pacote atingiu 287,9 ms. Preservar todos os
+IDs tem custo de latência e não elimina a interrupção do fluxo durante
+o bloqueio. O maior intervalo inclui todo o tráfego observado no teste.
+
+Os oito cenários de falha passaram. Com captura simultânea, o teste OBS
+confirmou recorte de 180 quadros, congelamento e preto, mas registrou dez
+atrasos, quatro ocorrências de fila cheia, uma substituição e pico de
+280 ms da coleta à escrita. Esse cenário não valida a sequência por ID.
+Sem homologação para uso ao vivo, bloqueios repetidos, troca de item sob
+saturação, NDI, SRT ou Windows.
+
+Na verificação final da correção, as rodadas normal e com pausas de 39 ms
+também receberam 240/240 cada, p95 de 54,1 e 67,5 ms, sem expiração,
+repetição interna ou preto interno. São quatro condições distintas com uma
+rodada final por condição, sem estimativa de estabilidade prolongada.

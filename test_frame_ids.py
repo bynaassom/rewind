@@ -35,16 +35,28 @@ try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
 RunLoop.main.run(until:Date().addingTimeInterval(1))
 precondition(!feed.starting && feed.nativeActive)
 let baseline=feed.skipped, initialFull=feed.queueFull, initialLate=feed.lateIntervals
+// Block only the test writer. The pacing timer and receiver keep running.
+let stall=Int(ProcessInfo.processInfo.environment["RW_QUEUE_STALL_MS"] ?? "0") ?? -1
+precondition([0,115,250].contains(stall))
+var injected=false
 player.play()
 let deadline=Date().addingTimeInterval(7)
 while player.currentTime().seconds<3.99 && Date()<deadline {
  RunLoop.main.run(until:Date().addingTimeInterval(0.01))
  let t=player.currentTime().seconds
+ if stall>0 && !injected && t>=1.5 {
+  injected=true
+  feed.worker.async {Thread.sleep(forTimeInterval:Double(stall)/1000)}
+ }
  if t>0 && t<3.99 {print(t,CACurrentMediaTime())}
 }
 precondition(player.currentTime().seconds>3.98)
 FileHandle.standardError.write(Data("sender timing/queue events during playback: \\(feed.skipped-baseline), late: \\(feed.lateIntervals-initialLate), queue full: \\(feed.queueFull-initialFull), startup: \\(feed.startupSkipped), expired total: \\(feed.expiredSlots), replaced: \\(feed.replaced)\\n".utf8))
 RunLoop.main.run(until:Date().addingTimeInterval(0.25))
+if stall>0 {
+ FileHandle.standardError.write(Data("writer stall \\(stall) ms, peak backlog \\(feed.peak), final backlog \\(feed.backlog)\\n".utf8))
+ precondition(injected && feed.queueFull>initialFull && feed.peak==4 && feed.backlog==0)
+}
 feed.stop()
 RunLoop.main.run(until:Date().addingTimeInterval(1.1))
 """)
@@ -89,6 +101,12 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
     print('internal black frames',black)
     print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
           'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
+    print('peak ms to first packet',round(max(delays),1),'peak packet gap ms',round(1000*max(b-a for a,b in zip(arrival,arrival[1:])),1))
     print('missing IDs',sorted(set(range(1,241))-set(ids))[:20])
+    if os.getenv('RW_QUEUE_STALL_MS','0')!='0':
+        # Verify recovery independently of the full-sequence assertion below.
+        tail=ids[leading:end][-60:]
+        print('final 60 IDs in order',tail==list(range(181,241)))
+        assert tail==list(range(181,241))
     if black or ids[leading:end]!=list(range(1,241)):
         raise AssertionError("Expected every ID once in order, excluding edge holds")
