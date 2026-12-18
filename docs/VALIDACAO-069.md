@@ -306,3 +306,30 @@ do relógio, expirações e falhas de entrega. Maior intervalo entre IDs
 34,3 para 46,6 ms e p95 mídia-pacote 313,5 para 315,2 ms. Não se conclui
 melhora da cadência ou da latência sustentada. A medição termina na
 recepção local, antes da apresentação em tela. Sem medição de CPU ou GPU.
+
+### Interrupção durante a codificação
+
+`python3 test_encoder_cut.py` compila uma cópia temporária no Mac com
+VideoToolbox nativo, 1080p60 e reserva 16. O contador mede submissões
+até a sinalização da conclusão, sem medir paralelismo físico da GPU.
+Injeções simulam rejeição após a chamada, conclusão sem amostra e
+sinalização retida por 1,2 s. Não são defeitos físicos do hardware.
+
+Na referência 98221a9, desligar com três pendentes resultou em 17
+submissões no total e o timeout em sete. Agora ambas param em três.
+Um corte substituído drena as conclusões anteriores antes de abrir
+a próxima cadeia com quadro-chave. A primeira tentativa de cancelar
+sem essa drenagem falhou na asserção de limite durante retorno ao preto.
+
+Rodada final, seis cenários aprovados. Pico normal três. Rejeição, erro
+e timeout geraram um aviso cada em 4, 8 e 1010 ms. Stop duplo com três
+conclusões retidas por 120 ms retornou em menos de 1 ms. Desligar só a
+saída preserva a liberação do player local. Remover o item durante
+preparação não liberou o replay, manteve o processo ativo e os últimos
+12 quadros H.264 enviados ao FFmpeg foram pretos após sinal branco.
+Todos terminaram sem pendências, erros de escrita ou processo ativo.
+
+Regressão UDP local, RW_REPLACE_TEST=live, RW_PLAYOUT_FRAMES=16,
+RW_QUEUE_STALL_MS=250, test_frame_ids.py: 240/240 ordenados, sem preto
+ou repetição interna, 12 filas cheias, zero atrasos e expirações, pico
+entre IDs de 45,7 ms, p95 mídia-pacote 318,3 ms. Sem teste de tela OBS.

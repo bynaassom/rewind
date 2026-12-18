@@ -363,6 +363,8 @@ final class LocalFeed {
   source.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(250))
   source.resume()
  }
+ // Worker only. A failed H.264 chain cannot accept more submissions.
+ private var encoderFailed=false,needsKey=false
  private var cutNumber=0
  private var onPrimed:((Int)->Void)?
  private(set) var playoutDepth=0
@@ -500,6 +502,8 @@ final class LocalFeed {
   latest=nil;if clear {resetFrame=false}
   worker.async { [self] in
    defer {lock.lock();pending-=1;lock.unlock()}
+   if encoderFailed || (needsKey && !cut) {return}
+   if cut {needsKey=false}
    if clear {last=nil}
    if let buffer,let normalized=normalize(buffer){last=normalized}
    do {
@@ -509,16 +513,29 @@ final class LocalFeed {
       // Prime the new H.264 chain with the opening still only.
       let extra=cut ? depth:0
       var waiting:[() throws ->Data]=[]
+      func cancelCut()throws->Bool {
+       lock.lock()
+       let shutdown=closing,obsolete=number != cutNumber
+       lock.unlock()
+       if shutdown {needsKey=true;return true}
+       guard obsolete else{return false}
+       // Retire outstanding submissions before starting another chain.
+       needsKey=true
+       for finish in waiting {_ = try finish()}
+       return true
+      }
       for index in 0...extra {
        let restart=cut && index==0
        // Limit hardware lookahead to three pictures of the same still.
        while cut && waiting.count<3 && index+waiting.count<=extra {
+        if try cancelCut() {return}
         waiting.append(try native.submit(last,key:restart && waiting.isEmpty))
        }
        let packet:Data
        if cut {
         let finish=waiting.removeFirst()
         packet=try finish()
+        if try cancelCut() {return}
        } else {packet=try native.encode(last)}
        let deadline=due-Double(extra-index)/Double(fps)
        guard space.wait(timeout:.now()+0.5) == .success else{throw CocoaError(.fileWriteUnknown)}
@@ -563,7 +580,7 @@ final class LocalFeed {
      if !sent {try writer.write(contentsOf:black)}
     }
     recordWrite(buffer == nil ? nil:stamp)
-   } catch {writeFailed(error)}
+   } catch {encoderFailed=true;writeFailed(error)}
   }
   lock.unlock();return true
  }
