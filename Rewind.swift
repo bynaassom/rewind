@@ -209,15 +209,16 @@ final class Desk:ObservableObject {
   }
   clean?.makeKeyAndOrderFront(nil)
  }
- func rustReplay(take:Bool=false){
+ func rustReplay(take:Bool=false,gpu:Bool=false){
   let panel=NSOpenPanel()
   panel.allowedContentTypes=take ? [.json] : [.movie,.mpeg4Movie,.quickTimeMovie]
   panel.message=take ? "Escolha fight.json na pasta da tomada para extrair 5 s por câmera, sem áudio." : "Salvar os últimos 5 s a 50% ao lado do vídeo, sem áudio"
+  if gpu {panel.message="Para vídeos de 30 fps. Gera quadros sintéticos entre os originais. Use o modo original para analisar golpes."}
   guard panel.runModal() == .OK, let url=panel.url else{return}
   if take && url.lastPathComponent != "fight.json" {note="Escolha o arquivo fight.json";return}
   let job=Process()
   job.executableURL=Bundle.main.resourceURL!.appendingPathComponent("runtime/rwnd")
-  job.arguments=[url.path]
+  job.arguments=gpu ? ["--gpu",url.path] : [url.path]
   let pipe=Pipe()
   job.standardOutput=pipe
   busy=true
@@ -251,7 +252,7 @@ struct Console:View {
   HStack(spacing:14){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
    Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
-   Text("MAC   /   0.4.3").labelStyleRW()
+   Text("MAC   /   0.4.4").labelStyleRW()
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
@@ -272,6 +273,7 @@ struct Console:View {
     }
     Button("Acompanhar gravações…"){d.watchISO()}.disabled(d.live || !d.trainingPaths.isEmpty)
     Button("Extrair tomada · 5 s por câmera…"){d.rustReplay(take:true)}.disabled(d.live || d.exporting)
+    Button("Interpolar na GPU · 5 s a 50%…"){d.rustReplay(gpu:true)}.disabled(d.live || d.exporting || d.busy)
     Button("Exportar replay · 5 s a 50%…"){d.rustReplay()}.disabled(d.live || d.exporting)
     Button("Início de vídeo · 15 s"){d.load()}.keyboardShortcut("i")
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)

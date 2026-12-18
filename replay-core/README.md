@@ -1,6 +1,14 @@
-# RWND 0.4.1 · Windows x64 / macOS
+# RWND 0.4.4 · Windows x64 / macOS
 
 ## Português
+
+### Interpolação experimental por GPU
+
+No Windows, coloque um `ffmpeg.exe` recente com libx264 e suporte a `scale=reset_sar=1` ao lado do executável. Abra **RWND.exe → Sim → Amostra.mp4 → Sim**. No Mac, pare a captura e escolha **Importar → Interpolar na GPU · 5 s a 50%…**. Na linha de comando, use `rwnd --gpu video.mp4`. A mensagem final identifica a GPU e a interface usada. Se falhar, escolha a exportação sem interpolação.
+
+Para um arquivo de 30 fps com pelo menos cinco segundos, espere 10 s em 720p30 sem áudio no arquivo `-RWND.mp4`. A entrada é convertida para 30 fps antes do cálculo. Cada par de quadros recebe um intermediário e o último quadro é repetido. Imagens sintéticas podem distorcer movimentos rápidos. Use o original para analisar contato. A codificação H.264 continua na CPU.
+
+O mesmo código Rust e WGSL usa Metal no Mac e tenta DirectX 12 e depois Vulkan no Windows durante a inicialização. O ensaio no Mac usou Apple M1. A compilação Windows x64 e a tradução do shader foram verificadas. A execução em placas NVIDIA, AMD e Intel está pendente.
 
 ### Captura de bancada no Windows x64
 
@@ -27,6 +35,14 @@ Use um vídeo fechado com pelo menos cinco segundos e duração conhecida em dis
 - Para compilar o utilitário isolado com Rust estável na pasta replay-core, execute `cargo build --release --locked`. Use `cargo test --locked` para o teste unitário. O ícone do pacote Windows foi incorporado separadamente na vinculação.
 
 ## English
+
+### Experimental GPU interpolation
+
+On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Importar → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
+
+For a 30 fps source at least five seconds long, expect a silent 10 s 720p30 file ending in `-RWND.mp4`. Input is normalized to 30 fps. The engine generates one midpoint per frame pair and repeats the last frame. Synthetic frames can distort fast motion. Use original footage to judge contact. H.264 encoding still runs on the CPU.
+
+The shared Rust and WGSL implementation uses Metal on Mac and tries DirectX 12 then Vulkan at startup on Windows. Tests ran on Apple M1. Windows x64 cross-compilation and shader translation passed. Execution on NVIDIA, AMD and Intel hardware is pending.
 
 ### Windows x64 bench capture
 

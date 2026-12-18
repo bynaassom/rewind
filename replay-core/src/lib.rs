@@ -1,3 +1,4 @@
+pub mod motion;
 pub mod buffer;
 pub mod catalog;
 use std::{

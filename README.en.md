@@ -6,7 +6,11 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.4.3 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.4.4 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+
+### Experimental GPU interpolation
+
+On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Importar → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
 
 ![REWIND console with clips on the left, Preview in the center, Program on the right, and the sequence along the bottom](docs/console.png)
 
@@ -27,10 +31,10 @@ Our goal is to run instant replay from up to four cameras on macOS and Windows u
 | 3. Windows x64 capture | Cross-compiled prototype | Test a DirectShow camera and simulation on Windows. Expand to four inputs and verify recording continues when one fails. |
 | 4. Catalog and sync | In progress | Reopen a take on both systems with rounds, cuts, angle links, and frame offsets intact. The [Rust CLI](replay-core/README.md) now resolves frames and plans synchronized cuts with frame numbers from the portable 5 s replay or the original take (`--resolve-source`, `--source-cut`). |
 | 5. Windows console | Planned | Support marking, preview, queue playback, shortcuts, and clean output without interrupting capture. |
-| 6. Slow motion and networking | Experimental on Mac | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
+| 6. Slow motion and networking | Experimental | Compare Metal and a Windows GPU implementation using the same footage. Check SRT, UDP, NDI, and ISO recordings with external sources. |
 | 7. Live production | Pending | Measure dropped frames, drift, latency, and disk use over extended sessions. Verify ATEM return and OBS reception before recommending live use. |
 
-**Windows prototype 0.4.1** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
+**Windows prototype 0.4.4** · [Engine and Windows guide](replay-core/README.md). Windows recording is limited to one silent input and up to 60 seconds of video. The multi-camera console is currently Mac-only.
 
 ## Build on a Mac
 

@@ -28,10 +28,12 @@ fn pick() -> Option<std::path::PathBuf> {
 fn main() {
     let input = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     #[cfg(windows)]
+    let interactive = input.is_none();
+    #[cfg(windows)]
     let input = if input.is_none() {
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         match unsafe {
-            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.4.1"),MB_YESNOCANCEL)
+            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: abrir vídeo ou tomada.\nNão: captura de bancada (até 60 s, sem áudio).\nCancelar: sair."),windows_sys::w!("RWND 0.4.4"),MB_YESNOCANCEL)
         } {
             IDYES => pick(),
             IDNO => {
@@ -117,7 +119,35 @@ fn main() {
         }
         return;
     }
-    let result = if input.file_name().is_some_and(|n| n == "fight.json") {
+    let gpu = input.as_os_str() == "--gpu";
+    let input = if gpu {
+        std::env::args_os()
+            .nth(2)
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::process::exit(2))
+    } else {
+        input
+    };
+    #[cfg(windows)]
+    let gpu = if interactive && !input.file_name().is_some_and(|n| n == "fight.json") {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        match unsafe {
+            MessageBoxW(std::ptr::null_mut(),windows_sys::w!("Sim: interpolar na GPU (experimental, fontes de 30 fps). Gera imagens sintéticas.\nNão: exportar sem interpolar (recomendado para análise)."),windows_sys::w!("REWIND • 50%"),MB_YESNOCANCEL | MB_DEFBUTTON2)
+        } {
+            IDYES => true,
+            IDNO => false,
+            _ => return,
+        }
+    } else {
+        gpu
+    };
+    let mut mode = String::new();
+    let result = if gpu {
+        rwnd::motion::export(&input).map(|(path, adapter)| {
+            mode = format!(" · GPU {adapter}");
+            path
+        })
+    } else if input.file_name().is_some_and(|n| n == "fight.json") {
         input
             .canonicalize()
             .map_err(|_| "Arquivo indisponível".to_string())
@@ -126,7 +156,7 @@ fn main() {
         rwnd::replay(&input)
     };
     let msg = match &result {
-        Ok(p) => format!("Replay salvo em {}", p.display()),
+        Ok(p) => format!("Replay salvo em {}{mode}", p.display()),
         Err(e) => e.clone(),
     };
     #[cfg(windows)]
