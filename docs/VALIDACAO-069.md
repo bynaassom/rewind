@@ -52,3 +52,32 @@ esse total não mede perdas. OBS designa a rota UDP local sem abrir o OBS.
 Sem medição da tela, quatro fontes, rede externa ou Windows nesta rodada.
 
 Os oito cenários de falha e encerramento de `python3 test_output_failure.py` passaram.
+
+## Revisão do teste e isolamento das pausas
+
+**Continuidade reprovada.** A revisão independente de e495b46 foi estática.
+Confirmou a exigência dos IDs 1 a 240 em ordem, a rejeição de preto interno
+e de regressão no fim, e a injeção apenas na cópia temporária. Preto externo
+e retenções contíguas nas pontas são permitidos. A revisão não reproduziu
+as medições. Na RC1, a pausa bloqueia coleta e envio no mesmo temporizador.
+
+Experimento exploratório separado, fora do aplicativo e descartado. Uma
+rodada por condição no Mac, UDP local 1080p60, 4 s, 240 IDs, aquecimento
+pausado de 1 s. Coleta e envio em filas distintas, consulta no instante
+programado da coleta, fila de cinco amostras em ordem de chegada, descarte
+de timestamps iguais e sem recuperação em rajada. Três pausas de 39 ms
+nas condições induzidas. Lacuna significa salto superior a 25 ms no tempo
+de apresentação da amostra. P95 é estimado até o primeiro pacote local.
+
+| Condição | IDs únicos | IDs ausentes | Repetições internas | Atrasos de envio | Lacunas na coleta | Descartes da fila de amostras | P95 (ms) |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Normal | 239 | 238 | 0 | 1 | 1 | 0 | 68,0 |
+| Pausar envio | 239 | 158 | 0 | 3 | 0 | 1 | 90,5 |
+| Pausar coleta | 232 | 39–41, 99–100, 159–161 | 8 | 0 | 3 | 0 | 83,7 |
+
+Nenhum preto interno, perda inicial ou bloqueio por fila de escrita cheia.
+As três sequências falharam. O contador de atrasos de envio não detectou
+as perdas ao pausar a coleta. A fila de amostras também descartou um quadro
+ao pausar o envio. O ensaio não testa uma barreira de primeiro quadro nem
+trocas de item. Não estima frequência de falhas em operação e não justifica
+integrar o protótipo. Manter medições separadas na próxima comparação.
