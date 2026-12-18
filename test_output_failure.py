@@ -9,6 +9,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/"Feed.swift").write_text(source)
     (root/"main.swift").write_text("""
 import AVFoundation
+import AppKit
 var pressure=OutputPressure()
 pressure.record(1,at:0.95)
 precondition(pressure.warning==0)
@@ -47,8 +48,31 @@ for mode in ["broken", "blocked", "ffmpeg", "timeout", "stalled"] {
     precondition(!feed.process.isRunning && errors == (mode == "blocked" ? 0 : 1))
     print(mode, "OK")
 }
+for mode in ["quit", "stopThenQuit", "normalSRT"] {
+    let feed = LocalFeed()
+    var errors = 0
+    feed.onFailure = { _ in errors += 1 }
+    try feed.start(player, executable:URL(fileURLWithPath:CommandLine.arguments[1]+"/stubborn"),route:.srt)
+    RunLoop.main.run(until:Date().addingTimeInterval(0.25))
+    precondition(feed.process.isRunning && feed.bridge?.isRunning == true)
+    if mode != "quit" {feed.stop()}
+    if mode != "normalSRT" {
+        NotificationCenter.default.post(name:NSApplication.willTerminateNotification,object:nil)
+    } else {
+        RunLoop.main.run(until:Date().addingTimeInterval(2.2))
+    }
+    precondition(!feed.process.isRunning && feed.bridge?.isRunning == false)
+    let drained = DispatchSemaphore(value:0)
+    feed.worker.async { drained.signal() }
+    precondition(drained.wait(timeout:.now()+1) == .success)
+    RunLoop.main.run(until:Date().addingTimeInterval(0.05))
+    precondition(errors == 0)
+    print(mode,"OK")
+}
 """)
-    for name, cmd in [("broken", "exec /bin/dd bs=4096 count=1 >/dev/null 2>/dev/null"),
+    for name, cmd in [("stubborn", "trap '' TERM; exec /bin/sleep 9"),
+                      ("srt-live-transmit", "trap '' TERM; exec /bin/sleep 9"),
+                      ("broken", "exec /bin/dd bs=4096 count=1 >/dev/null 2>/dev/null"),
                       ("ffmpeg", "exec /bin/dd bs=1 count=1 >/dev/null 2>/dev/null"),
                       ("timeout", "exec /bin/sleep 10"),
                       ("stalled", "trap '' TERM; /usr/bin/head -c 49766400 >/dev/null 2>/dev/null; exec /bin/sleep 8"),
@@ -57,4 +81,4 @@ for mode in ["broken", "blocked", "ffmpeg", "timeout", "stalled"] {
         path.write_text("#!/bin/sh\n"+cmd+"\n")
         path.chmod(0o700)
     subprocess.run(["swiftc","-suppress-warnings",root/"Feed.swift",root/"main.swift","-o",root/"check"],check=True)
-    subprocess.run([root/"check",root],check=True,timeout=26)
+    subprocess.run([root/"check",root],check=True,timeout=30)

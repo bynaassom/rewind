@@ -108,7 +108,9 @@ struct OutputPressure {
 }
 
 final class LocalFeed {
- private var bridge:Process?
+ private(set) var bridge:Process?
+ private let bridgeDone=DispatchSemaphore(value:0)
+ private let shutdownGroup=DispatchGroup()
  private let encoderDone=DispatchSemaphore(value:0)
  private var destination="OBS"
  let worker=DispatchQueue(label:"rewind.localfeed",qos:.userInitiated)
@@ -222,7 +224,8 @@ final class LocalFeed {
    transport=(encoded,stream)
    _ = fcntl(stream.fileHandleForWriting.fileDescriptor,F_SETNOSIGPIPE,1)
    process.arguments=Array(process.arguments!.dropLast())+["pipe:1"]
-   relay.terminationHandler={ [weak self] _ in
+   relay.terminationHandler={ [weak self,bridgeDone] _ in
+    bridgeDone.signal()
     DispatchQueue.main.async {
      guard let self,!self.stopped else{return}
      self.stop();self.onFailure?("Saída SRT interrompida")
@@ -426,35 +429,44 @@ final class LocalFeed {
   }
   return true
  }
- func stop(quitting:Bool=false){
-  guard !stopped else{return}
-  stopped=true;clock?.cancel()
-  if let termination {NotificationCenter.default.removeObserver(termination);self.termination=nil}
-  sampling.lock()
-  if let tap {attached?.remove(tap)}
-  tap=nil;attached=nil
-  sampling.unlock()
-  lock.lock();closing=true;latest=nil;lock.unlock()
-  // Drain pending writes and the encoder before disconnecting the receiver.
-  worker.async{[self] in try? writer?.close()}
-  if quitting {
-   if process.isRunning {process.terminate()}
-   if let bridge,bridge.isRunning {bridge.terminate()}
+ private func finishChild(_ child:Process,done:DispatchSemaphore,drain:Double){
+  guard child.isRunning else{return}
+  if drain>0 && done.wait(timeout:.now()+drain) == .success {return}
+  guard child.isRunning else{return}
+  child.terminate()
+  guard done.wait(timeout:.now()+0.3) == .timedOut,child.isRunning else{return}
+  let pid=child.processIdentifier
+  guard pid>1 else{return}
+  if Darwin.kill(pid,SIGKILL) != 0 {
+   if errno != ESRCH {NSLog("REWIND: falha ao encerrar processo de saída %d",pid)}
    return
   }
-  DispatchQueue.global(qos:.userInitiated).async{[self] in
-   if process.isRunning && encoderDone.wait(timeout:.now()+0.5) == .timedOut {
-    if process.isRunning {process.terminate()}
-    // Only the feed's own encoder, after draining and a graceful stop failed.
-    if encoderDone.wait(timeout:.now()+0.3) == .timedOut && process.isRunning {
-     let pid=process.processIdentifier
-     if pid>1 { _=Darwin.kill(pid,SIGKILL) }
+  if done.wait(timeout:.now()+0.2) == .timedOut && child.isRunning {
+   NSLog("REWIND: encerramento não confirmado para %d",pid)
+  }
+ }
+ func stop(quitting:Bool=false){
+  // Main thread. Keep the quit observer until an earlier Stop has finished.
+  if !stopped {
+   stopped=true;clock?.cancel()
+   sampling.lock()
+   if let tap {attached?.remove(tap)}
+   tap=nil;attached=nil
+   sampling.unlock()
+   lock.lock();closing=true;latest=nil;lock.unlock()
+   worker.async{[self] in try? writer?.close()}
+   DispatchQueue.global(qos:.userInitiated).async(group:shutdownGroup){[self] in
+    let drain=quitting ? 0.0:0.5
+    finishChild(process,done:encoderDone,drain:drain)
+    if let bridge {finishChild(bridge,done:bridgeDone,drain:drain)}
+    DispatchQueue.main.async { [self] in
+     if let termination {NotificationCenter.default.removeObserver(termination);self.termination=nil}
     }
    }
-   if let bridge,bridge.isRunning {
-    usleep(500000)
-    if bridge.isRunning {bridge.terminate()}
-   }
+  }
+  // AppKit may exit immediately after the termination notification returns.
+  if quitting && shutdownGroup.wait(timeout:.now()+2.3) == .timedOut {
+   NSLog("REWIND: tempo esgotado ao fechar a saída")
   }
  }
 }

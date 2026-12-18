@@ -15,7 +15,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.5.0</string>
 	<key>CFBundleVersion</key>
-	<string>26</string>
+	<string>27</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Descobrir e receber câmeras NDI na rede de produção.</string>
  <key>NSCameraUsageDescription</key>
 	<string>Gravar a fonte de vídeo escolhida para replay.</string>
