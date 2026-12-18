@@ -27,7 +27,7 @@ import AVFoundation
   }
   print(args[3],"playback",player.currentTime().seconds,"wall",Date().timeIntervalSince(start),"missed ticks",feed.skipped,"late",feed.lateIntervals,"queue full",feed.queueFull,"replaced",feed.replaced,"startup",feed.startupSkipped,"before play",warmup,"during play",feed.skipped-warmup)
   precondition(feed.process.isRunning && player.currentTime().seconds>5.9)
-  print("play late",feed.lateIntervals-initialLate,"play full",feed.queueFull-initialFull,"peak backlog",feed.peak)
+  print("play late",feed.lateIntervals-initialLate,"play full",feed.queueFull-initialFull,"peak backlog",feed.peak,"peak sample to write ms",feed.peakAgeMS)
   precondition(feed.peak <= (feed.fps==60 ? 4:2))
   player.pause()
   RunLoop.main.run(until:Date().addingTimeInterval(1.0))

@@ -128,7 +128,12 @@ final class LocalFeed {
   writer=sender
   return reader
  }
- var timer:Timer?
+ private let sampling=NSLock()
+ private var refreshPending=false
+ private var preparedAt:TimeInterval=0
+ private var maxAge:TimeInterval=0
+ private(set) var peakAgeMS=0
+ private var lastCompletion:TimeInterval=0
  var tap:AVPlayerItemVideoOutput?
  weak var attached:AVPlayerItem?
  let width:Int,height:Int,fps:Int
@@ -178,7 +183,7 @@ final class LocalFeed {
  var onFailure:((String)->Void)?
  private let context=CIContext(options:[.cacheIntermediates:false])
  func start(_ player:AVPlayer,executable:URL,route:ProgramRoute = .obs,host:String="127.0.0.1",port:Int=9000)throws{
-  guard !stopped, timer == nil else {throw CocoaError(.executableLoad)}
+  guard !stopped, clock == nil else {throw CocoaError(.executableLoad)}
   process.executableURL=executable
   nv12 = route != .ndi && fps==60
   if nv12 {
@@ -266,24 +271,30 @@ final class LocalFeed {
   termination=NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main){[weak self] _ in self?.stop(quitting:true)}
 
   let interval=1/Double(fps)
-  // Keep the UI responsible only for AVPlayer access. The sender samples
-  // the newest buffer at its own cadence, with a bounded number of writes in flight.
+  // One media clock. Main only binds player items and publishes counters.
   warmDeadline=ProcessInfo.processInfo.systemUptime+4
   tick(player)
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   source.setEventHandler { [weak self] in
    guard let self,let source=self.clock else{return}
    self.sendFrame(missed:max(0,Int(source.data)-1))
+   self.prepareNext()
+   self.lock.lock()
+   let request = !self.refreshPending && !self.closing
+   self.refreshPending=true
+   self.lock.unlock()
+   if request {DispatchQueue.main.async { [weak self] in self?.tick(player) }}
   }
   clock=source
   source.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(250))
   source.resume()
-  timer=Timer(fire:Date(timeIntervalSinceNow:interval),interval:interval,repeats:true){[weak self] _ in self?.tick(player)}
-  if let timer {RunLoop.main.add(timer,forMode:.common)}
  }
- func tick(_ player:AVPlayer){
+ private func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
   lock.lock()
+  refreshPending=false
+  peakAgeMS=Int(maxAge*1000)
+  let lastWrite=lastCompletion
   starting=completed<fps/4;startupSkipped=startupLoss
   backlog=max(0,pending-1);peak=highWater
   pressureUntil=pressure.warning;criticalUntil=pressure.critical
@@ -293,7 +304,11 @@ final class LocalFeed {
   if starting && now>warmDeadline {
    stop();onFailure?("Tempo esgotado ao preparar a saída");return
   }
+  if !starting && lastWrite>0 && now-lastWrite>4 {
+   stop();onFailure?("Saída bloqueada por mais de 4 s");return
+  }
   if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
+   sampling.lock();defer {sampling.unlock()}
    if let tap {attached?.remove(tap)}
    lock.lock();latest=nil;resetFrame=true;lock.unlock()
    tap=nil;attached=player.currentItem
@@ -302,13 +317,20 @@ final class LocalFeed {
     attached.add(output);tap=output
    }
   }
-  let time=player.currentTime()
-  if let tap,tap.hasNewPixelBuffer(forItemTime:time),let buffer=tap.copyPixelBuffer(forItemTime:time,itemTimeForDisplay:nil) {
-   lock.lock()
-   if latest != nil {discarded+=1}
-   latest=buffer
-   lock.unlock()
-  }
+ }
+ // Fetch for the next deadline, keeping only the freshest sample if backed up.
+ private func prepareNext(){
+  guard sampling.try() else{return}
+  defer {sampling.unlock()}
+  guard let tap else{return}
+  let now=CACurrentMediaTime()
+  let time=tap.itemTime(forHostTime:now+1/Double(fps))
+  guard time.isNumeric,tap.hasNewPixelBuffer(forItemTime:time),
+        let buffer=tap.copyPixelBuffer(forItemTime:time,itemTimeForDisplay:nil) else{return}
+  lock.lock()
+  if latest != nil {discarded+=1}
+  latest=buffer;preparedAt=now
+  lock.unlock()
  }
  private func sendFrame(missed:Int){
   lock.lock()
@@ -333,6 +355,7 @@ final class LocalFeed {
    if stable>=fps*2 {limit=max(2,limit-1);stable=0}
   } else {stable=0}
   let buffer=latest,clear=resetFrame
+  let stamp=preparedAt
   latest=nil;resetFrame=false
   worker.async { [self] in
    defer {lock.lock();pending-=1;lock.unlock()}
@@ -346,7 +369,10 @@ final class LocalFeed {
      let sent=try last.map {try writeFrame($0,to:writer)} ?? false
      if !sent {try writer.write(contentsOf:black)}
     }
-    lock.lock();completed+=1;lock.unlock()
+    lock.lock();completed+=1
+    lastCompletion=ProcessInfo.processInfo.systemUptime
+    if buffer != nil {maxAge=max(maxAge,CACurrentMediaTime()-stamp)}
+    lock.unlock()
    }
    catch {
     DispatchQueue.main.async {
@@ -402,11 +428,12 @@ final class LocalFeed {
  }
  func stop(quitting:Bool=false){
   guard !stopped else{return}
-  stopped=true;timer?.invalidate();timer=nil
+  stopped=true;clock?.cancel()
   if let termination {NotificationCenter.default.removeObserver(termination);self.termination=nil}
+  sampling.lock()
   if let tap {attached?.remove(tap)}
   tap=nil;attached=nil
-  clock?.cancel()
+  sampling.unlock()
   lock.lock();closing=true;latest=nil;lock.unlock()
   // Drain pending writes and the encoder before disconnecting the receiver.
   worker.async{[self] in try? writer?.close()}

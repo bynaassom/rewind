@@ -1,0 +1,66 @@
+"""Local UDP loopback. IDs encoded in synthetic input only. No camera or OBS needed."""
+import bisect,json,socket,statistics,subprocess as sp,tempfile,time
+from pathlib import Path
+rt=Path("REWIND.app/Contents/Resources/runtime").resolve()
+with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+    sock.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4194304)
+    sock.bind(('127.0.0.1',19736))
+    sock.settimeout(.1)
+    root=Path(tmp)
+    src=root/'ids.mp4'
+    ts=root/'loop.ts'
+    raw=b''.join(bytes(255 if i>>n&1 else 0 for n in range(16))*9 for i in range(1,241))
+    sp.run([rt/'ffmpeg','-v','error','-f','rawvideo','-pix_fmt','gray','-s','16x9','-framerate','60','-i','-','-vf','scale=1920:1080:flags=neighbor','-pix_fmt','yuv420p','-c:v','libx264','-preset','ultrafast',src],input=raw,check=True)
+    (root/'Feed.swift').write_text(Path('Output.swift').read_text().split('extension Desk {')[0])
+    (root/'main.swift').write_text("""
+import AVFoundation
+let player=AVPlayer(url:URL(fileURLWithPath:CommandLine.arguments[1]))
+let feed=LocalFeed(fullHD:true)
+try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
+RunLoop.main.run(until:Date().addingTimeInterval(1))
+precondition(!feed.starting && feed.nativeActive)
+player.play()
+let deadline=Date().addingTimeInterval(7)
+while player.currentTime().seconds<3.99 && Date()<deadline {
+ RunLoop.main.run(until:Date().addingTimeInterval(0.01))
+ let t=player.currentTime().seconds
+ if t>0 && t<3.99 {print(t,CACurrentMediaTime())}
+}
+precondition(player.currentTime().seconds>3.98)
+RunLoop.main.run(until:Date().addingTimeInterval(0.25))
+feed.stop()
+RunLoop.main.run(until:Date().addingTimeInterval(1.1))
+""")
+    sp.run(['swiftc','-suppress-warnings',root/'Feed.swift',root/'main.swift','-o',root/'run'],check=True)
+    offsets=[];arrival=[]
+    with (root/'clock').open('w') as out,ts.open('wb') as dst,sp.Popen([root/'run',src,rt/'ffmpeg'],stdout=out) as p:
+        deadline=time.monotonic()+15
+        while True:
+            if time.monotonic()>deadline:
+                p.kill()
+                raise TimeoutError
+            try:data=sock.recv(65536)
+            except socket.timeout:
+                if p.poll() is not None:break
+                continue
+            arrival.append(time.monotonic())
+            offsets.append(dst.tell());dst.write(data)
+        assert p.wait()==0
+    samples=[tuple(map(float,l.split())) for l in (root/'clock').read_text().splitlines()]
+    frames=json.loads(sp.check_output([rt/'ffprobe','-v','error','-select_streams','v','-show_frames','-show_entries','frame=pkt_pos','-of','json',ts]))['frames']
+    raw=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','scale=16:1:flags=neighbor','-fps_mode','passthrough','-pix_fmt','gray','-f','rawvideo','-'])
+    assert len(raw)==16*len(frames)
+    ids=[];delays=[]
+    for j,f in enumerate(frames):
+        i=sum((x>127)<<n for n,x in enumerate(raw[j*16:j*16+16]))
+        if i==0:continue
+        assert 1<=i<=240
+        if i not in ids:
+            t=(i-1)/60
+            media,host=min(samples,key=lambda pair:abs(pair[0]-t))
+            delays.append(1000*(arrival[bisect.bisect_right(offsets,int(f['pkt_pos']))-1]-host+media-t))
+        ids.append(i)
+    assert len(set(ids))>120 and ids==sorted(ids)
+    end=ids.index(ids[-1])+1; leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
+    print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
+          'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
