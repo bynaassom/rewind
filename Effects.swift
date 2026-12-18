@@ -11,7 +11,7 @@ struct Crop:Codable {
 func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  // Negative values request a source-over cross dissolve. Use the standard
  // compositor: the motion compositor interprets layer two as a temporal pair.
- if dipFrames<0 {
+ if dipFrames<0 && cuts.count>1 {
   let (asset,points,video)=try renderPlan(cuts,clips,blend:blend,motion:false,wide:wide,shared:shared,fullHD:fullHD,dipFrames:0)
   var result=[AVMutableVideoCompositionInstruction]()
   let original=video.instructions as! [AVMutableVideoCompositionInstruction]

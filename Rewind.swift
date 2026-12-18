@@ -706,13 +706,16 @@ struct Console:View {
    }.frame(height:43)
   }.card()
  }
+ var qualityLabel:String {
+  d.dipFrames<0 && d.cuts.count>1 && d.quality>=2 ? "PGM usa Fusão":"60 fps"
+ }
  var queue:some View{
   VStack(alignment:.leading){
    HStack{Text("V1   /   \(d.cuts.count)").labelStyleRW();Slider(value:$scale,in:10...100).frame(width:80).help("Zoom da timeline");Spacer()
     Picker("Transição",selection:$d.dipFrames){
      Text("Corte").tag(0);Text("Dissolver · 0,2 s").tag(-12);Text("Dissolver · 0,4 s").tag(-24);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
     }.fixedSize().disabled(!d.points.isEmpty).help("Transição da montagem e do MP4 de programa")
-    Picker("60 fps",selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3);Text("Rust GPU · beta").tag(4)}.fixedSize().disabled(!d.points.isEmpty).onChange(of:d.quality){_ in d.refreshCutPreview()}
+    Picker(qualityLabel,selection:$d.quality){Text("Original").tag(0);Text("Fusão").tag(1);Text("Metal · beta").tag(2);Text("Metal amplo · beta").tag(3);Text("Rust GPU · beta").tag(4)}.fixedSize().disabled(!d.points.isEmpty).onChange(of:d.quality){_ in d.refreshCutPreview()}
     Menu(d.exporting ? "Exportando…":"Exportar MP4"){
      Button("Programa · sem áudio"){d.exportProgram()}
      Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.dipFrames != 0 || d.cuts.contains{$0.curve != nil || $0.crop != nil})
