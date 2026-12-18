@@ -14,13 +14,16 @@ import AVFoundation
   try feed.start(player,executable:URL(fileURLWithPath:args[2]),route:ProgramRoute(rawValue:args[3])!,port:Int(args[4])!)
   defer {feed.stop();feed.stop();RunLoop.main.run(until:Date().addingTimeInterval(1.1));precondition(!feed.process.isRunning)}
   RunLoop.main.run(until:Date().addingTimeInterval(0.5))
+  let readyLimit=Date().addingTimeInterval(3)
+  while feed.starting && Date()<readyLimit {RunLoop.main.run(until:Date().addingTimeInterval(0.01))}
+  precondition(!feed.starting)
   let start=Date()
   let warmup=feed.skipped
   player.play()
   while player.currentTime().seconds<5.96 && Date().timeIntervalSince(start)<9 && feed.process.isRunning {
    RunLoop.main.run(until:Date().addingTimeInterval(0.01))
   }
-  print(args[3],"playback",player.currentTime().seconds,"wall",Date().timeIntervalSince(start),"missed ticks",feed.skipped,"late",feed.lateIntervals,"queue full",feed.queueFull,"replaced",feed.replaced,"of which before play",warmup)
+  print(args[3],"playback",player.currentTime().seconds,"wall",Date().timeIntervalSince(start),"missed ticks",feed.skipped,"late",feed.lateIntervals,"queue full",feed.queueFull,"replaced",feed.replaced,"startup",feed.startupSkipped,"before play",warmup,"during play",feed.skipped-warmup)
   precondition(feed.process.isRunning && player.currentTime().seconds>5.9)
   player.pause()
   RunLoop.main.run(until:Date().addingTimeInterval(1.0))

@@ -5,6 +5,8 @@ from pathlib import Path
 light=os.getenv("RW_TEST_LIGHT")=="1"
 output=[1280,720,"30/1"] if light else [1920,1080,"60/1"]
 rt=Path('REWIND.app/Contents/Resources/runtime').resolve()
+if (rt.parent/'engine/console.py').read_bytes()!=Path('engine/console.py').read_bytes():
+    raise SystemExit("Rebuild REWIND.app first: packaged capture code differs from engine/console.py")
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
     core=Path('Rewind.swift').read_text().split('@main struct Rewind')[0]

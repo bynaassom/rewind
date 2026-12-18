@@ -117,8 +117,14 @@ final class Desk:ObservableObject {
  @Published var programRoute=ProgramRoute.obs
  @Published var srtHost="127.0.0.1"; @Published var srtPort="9000"
  @Published var fullHD=false
+ @Published var outputStarting=false
  @Published var skippedOutput=0
- @Published var feed:LocalFeed?
+ @Published var feed:LocalFeed? {
+  didSet {
+   outputStarting=feed?.starting ?? false
+   skippedOutput=feed?.skipped ?? 0
+  }
+ }
  @Published var showInputs=false
  @Published var sizes=Array(repeating:"1280x720",count:4)
  @Published var rates=Array(repeating:"60",count:4)
@@ -150,6 +156,7 @@ final class Desk:ObservableObject {
  }
  func tick(){
   fileTicks+=1;if fileTicks%4==0 {pollFiles()}
+  outputStarting=feed?.starting ?? false
   skippedOutput=feed?.skipped ?? 0
   if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída de programa"}
   if let item=preview.currentItem,item.status == .failed {recoverPreview(item)}
@@ -330,7 +337,8 @@ struct Console:View {
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
    Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
-   if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Desde o início da saída · temporizador atrasado: \(d.feed?.lateIntervals ?? 0) · fila cheia: \(d.feed?.queueFull ?? 0) · imagens substituídas (à parte): \(d.feed?.replaced ?? 0)")}
+   if d.feed != nil && d.outputStarting {Text("Iniciando…").foregroundStyle(.secondary)}
+   if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Partida: \(d.feed?.startupSkipped ?? 0) · após partida: \(max(0,d.skippedOutput-(d.feed?.startupSkipped ?? 0))) · total por causa · temporizador atrasado: \(d.feed?.lateIntervals ?? 0) · fila cheia: \(d.feed?.queueFull ?? 0) · imagens substituídas (à parte): \(d.feed?.replaced ?? 0)")}
    Button("Saída limpa"){d.output()}
   }
  }

@@ -26,17 +26,24 @@ final class LocalFeed {
  private var latest:CVPixelBuffer?
  private var resetFrame=false
  private var discarded=0
+ private var completed=0
+ private var startupLoss=0
+ private(set) var starting=true
+ private(set) var startupSkipped=0
  private var late=0
  private var full=0
  private var clock:DispatchSourceTimer?
  private var closing=false
- private let capacity=DispatchSemaphore(value:2)
+ private let capacity:DispatchSemaphore
  private(set) var replaced=0
  init(fullHD:Bool=false){
+  // Limit the backlog to 33 ms of nominal video behind the active write.
+  capacity=DispatchSemaphore(value:fullHD ? 3:2)
   width=fullHD ? 1920:1280; height=fullHD ? 1080:720; fps=fullHD ? 60:30
   black=Data(count:width*height*4)
  }
- private var last:Data?
+ private var last:CVPixelBuffer?
+ private var packed=Data()
  var stopped=false
  var onFailure:((String)->Void)?
  private let context=CIContext(options:[.cacheIntermediates:false])
@@ -49,7 +56,7 @@ final class LocalFeed {
    black.append(Data(repeating:128,count:width*height/2))
   }
   let encoder = fps==60 ? ["h264_videotoolbox","-realtime","1","-allow_sw","1","-bf","0","-b:v","14M"]:["libx264","-preset","ultrafast","-tune","zerolatency","-crf","18"]
-  process.arguments=["-nostdin","-v","error","-probesize","32","-analyzeduration","1","-f","rawvideo","-pix_fmt",nv12 ? "nv12":"bgra","-s","\(width)x\(height)","-framerate","\(fps)","-use_wallclock_as_timestamps","1","-i","pipe:0","-fps_mode","cfr","-r","\(fps)","-an","-c:v"]+encoder+["-pix_fmt","yuv420p","-g","\(fps/2)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
+  process.arguments=["-nostdin","-v","error","-probesize","32","-analyzeduration","1","-f","rawvideo","-pix_fmt",nv12 ? "nv12":"bgra","-s","\(width)x\(height)","-framerate","\(fps)","-use_wallclock_as_timestamps","1","-i","pipe:0","-fps_mode","cfr","-r","\(fps)","-an","-c:v"]+encoder+["-pix_fmt",nv12 ? "nv12":"yuv420p","-g","\(fps/2)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
   destination=route.rawValue
   let folder=executable.deletingLastPathComponent()
   var transport:(Pipe,Pipe)?
@@ -122,7 +129,7 @@ final class LocalFeed {
 
   let interval=1/Double(fps)
   // Keep the UI responsible only for AVPlayer access. The sender samples
-  // the newest buffer at its own cadence, with at most two writes in flight.
+  // the newest buffer at its own cadence, with a bounded number of writes in flight.
   tick(player)
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   source.setEventHandler { [weak self] in
@@ -138,6 +145,7 @@ final class LocalFeed {
  func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
   lock.lock()
+  starting=completed<3;startupSkipped=startupLoss
   lateIntervals=late;queueFull=full;replaced=discarded
   lock.unlock()
   if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
@@ -161,15 +169,22 @@ final class LocalFeed {
   lock.lock()
   guard !closing else {lock.unlock();return}
   late+=missed
-  guard capacity.wait(timeout:.now()) == .success else {full+=1;lock.unlock();return}
+  if completed<3 {startupLoss+=missed}
+  guard capacity.wait(timeout:.now()) == .success else {
+   full+=1;if completed<3 {startupLoss+=1}
+   lock.unlock();return
+  }
   let buffer=latest,clear=resetFrame
   latest=nil;resetFrame=false
   worker.async { [self] in
    defer {capacity.signal()}
    if clear {last=nil}
-   if let buffer,let data=frameData(buffer){last=data}
-   let data=last ?? black
-   do {try pipe.fileHandleForWriting.write(contentsOf:data)}
+   if let buffer,let normalized=normalize(buffer){last=normalized}
+   do {
+    let sent=try last.map {try writeFrame($0)} ?? false
+    if !sent {try pipe.fileHandleForWriting.write(contentsOf:black)}
+    lock.lock();completed+=1;lock.unlock()
+   }
    catch {
     DispatchQueue.main.async {
      guard !self.stopped else{return}
@@ -179,7 +194,7 @@ final class LocalFeed {
   }
   lock.unlock()
  }
- private func frameData(_ source:CVPixelBuffer)->Data? {
+ private func normalize(_ source:CVPixelBuffer)->CVPixelBuffer? {
   let format=nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA
   var buffer=source
   if CVPixelBufferGetWidth(source) != width || CVPixelBufferGetHeight(source) != height || CVPixelBufferGetPixelFormatType(source) != format {
@@ -192,23 +207,36 @@ final class LocalFeed {
    context.render(centered.composited(over:CIImage(color:.black).cropped(to:bounds)),to:dst)
    buffer=dst
   }
-  guard CVPixelBufferLockBaseAddress(buffer,.readOnly)==0 else{return nil}
+  return buffer
+ }
+ private func writeFrame(_ buffer:CVPixelBuffer)throws->Bool {
+  guard CVPixelBufferLockBaseAddress(buffer,.readOnly)==0 else{return false}
   defer {CVPixelBufferUnlockBaseAddress(buffer,.readOnly)}
-  var result=last ?? Data(count:black.count)
-  last=nil
-  let success=result.withUnsafeMutableBytes{(bytes:UnsafeMutableRawBufferPointer)->Bool in
-   guard let base=bytes.baseAddress else{return false}
-   for plane in 0..<(nv12 ? 2:1){
-    let stride=nv12 ? CVPixelBufferGetBytesPerRowOfPlane(buffer,plane):CVPixelBufferGetBytesPerRow(buffer)
-    let row=nv12 ? width:width*4,lines=plane==0 ? height:height/2
-    let target=base.advanced(by:plane*width*height)
-    guard stride>=row,let src=nv12 ? CVPixelBufferGetBaseAddressOfPlane(buffer,plane):CVPixelBufferGetBaseAddress(buffer) else{return false}
-    if stride==row {memcpy(target,src,row*lines)}
-    else {for y in 0..<lines {memcpy(target.advanced(by:y*row),src.advanced(by:y*stride),row)}}
-   }
-   return true
+  let handle=pipe.fileHandleForWriting
+  let planes=nv12 ? 2:1
+  let row=nv12 ? width:width*4
+  // Validate every plane before writing any bytes of the raw frame.
+  for i in 0..<planes {
+   let pitch=nv12 ? CVPixelBufferGetBytesPerRowOfPlane(buffer,i):CVPixelBufferGetBytesPerRow(buffer)
+   let start=nv12 ? CVPixelBufferGetBaseAddressOfPlane(buffer,i):CVPixelBufferGetBaseAddress(buffer)
+   guard pitch>=row,start != nil else{return false}
   }
-  return success ? result:nil
+  for i in 0..<planes {
+   let pitch=nv12 ? CVPixelBufferGetBytesPerRowOfPlane(buffer,i):CVPixelBufferGetBytesPerRow(buffer)
+   let start=(nv12 ? CVPixelBufferGetBaseAddressOfPlane(buffer,i):CVPixelBufferGetBaseAddress(buffer))!
+   let lines=i==0 ? height:height/2
+   if pitch==row {
+    // FileHandle writes synchronously while the pixel buffer stays locked.
+    try handle.write(contentsOf:UnsafeRawBufferPointer(start:start,count:row*lines))
+   } else {
+    if packed.count<row*lines {packed=Data(count:row*lines)}
+    try packed.withUnsafeMutableBytes { (dst:UnsafeMutableRawBufferPointer) in
+     for y in 0..<lines {memcpy(dst.baseAddress!.advanced(by:y*row),start.advanced(by:y*pitch),row)}
+     try handle.write(contentsOf:UnsafeRawBufferPointer(start:dst.baseAddress,count:row*lines))
+    }
+   }
+  }
+  return true
  }
  func stop(quitting:Bool=false){
   guard !stopped else{return}
