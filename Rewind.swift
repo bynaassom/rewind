@@ -134,6 +134,7 @@ final class Desk:ObservableObject {
  }
  @Published var showLayout=false; @Published var showKeys=false; @Published var showOutput=false
  @Published var editID:Int?; @Published var title=""; @Published var renaming=false
+ @Published var editingCut:Int?
  @Published var laneIndex:Int?; @Published var shape=[100,50,100]
  @Published var showInputs=false
  @Published var sizes=Array(repeating:"1280x720",count:4)
@@ -224,7 +225,18 @@ final class Desk:ObservableObject {
    if op=="export",let url=r.url {NSWorkspace.shared.activateFileViewerSelecting([media.appendingPathComponent((url as NSString).lastPathComponent)])}
   }
  }
+ func selectCut(_ index:Int){
+  guard cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
+  choose(c,cuts[index]);editingCut=index
+ }
+ func replaceSelected(){
+  guard let i=editingCut,cuts.indices.contains(i),let c=selected,cuts[i].id==c.id,!busy,a>=0,b>a,b<=c.frames else{return}
+  var list=cuts
+  list[i]=Cut(id:c.id,start:a,end:b,speed:curve==nil ? speed:1,curve:curve,crop:crop.zoom>1 ? crop:nil)
+  save(list)
+ }
  func choose(_ clip:Clip,_ cut:Cut?=nil){
+  editingCut=nil
   crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? clip.start ?? 0;b=cut?.end ?? clip.end ?? clip.frames;speed=cut?.speed ?? 1
   frame=a;refreshCutPreview()
  }
@@ -281,7 +293,7 @@ final class Desk:ObservableObject {
   preview.seek(to:CMTime(value:Int64(frame)*Int64((1/previewSpeed).rounded()),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
  }
  func save(_ list:[Cut]){
-  queuePlayback=false
+  editingCut=nil;queuePlayback=false
   send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
  }
  @Published var programRate=1.0
@@ -381,6 +393,35 @@ extension View {
  func card()->some View {padding(8).background(panel,in:RoundedRectangle(cornerRadius:3))}
  func labelStyleRW()->some View {font(.system(size:11,weight:.bold)).tracking(1.4).foregroundStyle(.secondary)}
 }
+private typealias EditorState<T> = SwiftUI.State<T>
+private struct PanelDivider:View {
+ @Binding var value:Double
+ let range:ClosedRange<Double>
+ let horizontal:Bool
+ let factor:Double
+ let reset:Double
+ let label:String
+ @EditorState private var origin:Double?
+ @EditorState private var hover=false
+ static func adjusted(_ initial:Double,_ delta:Double,_ factor:Double,_ range:ClosedRange<Double>)->Double{
+  min(range.upperBound,max(range.lowerBound,initial+delta*factor))
+ }
+ var body:some View{
+  Rectangle().fill(hover || origin != nil ? violet:Color(white:0.075))
+   .frame(width:horizontal ? nil:7,height:horizontal ? 7:nil)
+   .overlay{Capsule().fill(Color.white.opacity(0.42)).frame(width:horizontal ? 30:2,height:horizontal ? 2:30)}
+   .contentShape(Rectangle())
+   .onHover{hover=$0}
+   .gesture(DragGesture(minimumDistance:1,coordinateSpace:.global).onChanged{drag in
+    let start=origin ?? value
+    origin=start
+    let delta=horizontal ? drag.translation.height:drag.translation.width
+    value=Self.adjusted(start,delta,factor,range)
+   }.onEnded{_ in origin=nil})
+   .onTapGesture(count:2){value=reset}
+   .accessibilityLabel(label).help(label+" · arraste ou clique duas vezes para restaurar")
+ }
+}
 struct Console:View {
  @StateObject var d=Desk()
  @AppStorage("layout.library") var sidebar=235.0
@@ -391,10 +432,11 @@ struct Console:View {
  @AppStorage("layout.zoom") var scale=52.0
  @AppStorage("layout.stripHeight") var stripHeight=45.0
  @AppStorage("layout.swap") var reverse=false
+ @AppStorage("layout.balance") var balance=0.5
  @AppStorage("layout.full") var wideTrack=false
  func rename(_ c:Clip){d.editID=c.id;d.title=c.name;d.renaming=true}
  func preset(_ edit:Bool){
-  sidebar=edit ? 260:210;rowPadding=edit ? 5:7;rightBin=false
+  balance=0.5;sidebar=edit ? 260:210;rowPadding=edit ? 5:7;rightBin=false
   showStrip=edit;trackHeight=edit ? 94:60;wideTrack=edit;reverse=false;scale=edit ? 64:32;stripHeight=edit ? 55:36
  }
  var layoutControls:some View{
@@ -406,6 +448,7 @@ struct Console:View {
    Toggle("Miniaturas da fonte",isOn:$showStrip)
    Toggle("Timeline em toda a largura",isOn:$wideTrack)
    Slider(value:$sidebar,in:190...320){Text("Largura da biblioteca")}
+   Slider(value:$balance,in:0.32...0.68){Text("Proporção dos monitores")}
    Slider(value:$rowPadding,in:3...14){Text("Altura dos clipes")}
    if showStrip {Slider(value:$stripHeight,in:30...80){Text("Altura das miniaturas")}}
    Slider(value:$trackHeight,in:56...140){Text("Altura da faixa")}
@@ -417,6 +460,7 @@ struct Console:View {
   var q=d.cuts
   let x=q[index]
   q[index]=Cut(id:x.id,start:x.start,end:x.end,speed:values==nil ? x.speed:1,curve:values,crop:x.crop)
+  if d.editingCut==index {d.curve=values;d.speed=q[index].speed}
   d.save(q);d.laneIndex=nil
  }
  func curvePanel(_ i:Int)->some View{
@@ -457,12 +501,12 @@ struct Console:View {
   return VStack(alignment:.leading,spacing:2){
    Text(stamp(Int(offset))+"   ┊   "+String(format:"%.2f s",duration)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
    VStack(alignment:.leading,spacing:2){
-    Button{d.choose(c,x)} label:{Text("\(i+1)  "+c.name).bold().lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)}.buttonStyle(.plain).draggable(d.dragKey+String(i)).help("Arraste o título para mover o clipe")
+    Button{d.selectCut(i)} label:{Text("\(i+1)  "+c.name).bold().lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)}.buttonStyle(.plain).draggable(d.dragKey+String(i)).help("Arraste o título para mover o clipe")
     if trackHeight>70 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
     graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
      .contentShape(Rectangle())
      .gesture(DragGesture(minimumDistance:0).onChanged{v in
-      if d.selected?.id != c.id || d.a != x.start || d.b != x.end {d.choose(c,x)}
+      if d.editingCut != i {d.selectCut(i)}
       let fraction=max(0,min(1,v.location.x/max(1,width-10)))
       d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
      }).help("Arraste para navegar na fonte")
@@ -475,6 +519,7 @@ struct Console:View {
     }.controlSize(.mini).disabled(d.busy)
    }.padding(5).frame(width:width,height:trackHeight,alignment:.leading).background(Color(red:0.15,green:0.31,blue:0.43))
   }.frame(width:width,alignment:.leading)
+   .overlay{if d.editingCut==i {Rectangle().strokeBorder(Color.yellow,lineWidth:1.5).allowsHitTesting(false)}}
    .overlay(alignment:.leading){
     if d.queuePlayback && d.points.indices.contains(i) {
      TimelineView(.periodic(from:.now,by:1/20.0)){_ in
@@ -503,22 +548,41 @@ struct Console:View {
   }.frame(height:trackHeight+26)
  }
  var screens:some View {
-  HStack(spacing:3){
-   if reverse {program}
-   preview.disabled(d.openingVideo || d.selected==nil)
-   if !reverse {program}
-  }.frame(maxWidth:.infinity,maxHeight:.infinity).background(panel)
+  GeometryReader{g in
+   let available=max(1,g.size.width-7)
+   let minimum=min(available/2,365.0)
+   let left=min(available-minimum,max(minimum,available*balance))
+   HStack(spacing:0){
+    Group{if reverse {program}else{preview}}.frame(width:left)
+    PanelDivider(value:$balance,range:minimum/available...1-minimum/available,horizontal:false,factor:1/available,reset:0.5,label:"Dividir PVW e PGM")
+    Group{if reverse {preview}else{program}}.frame(width:available-left)
+   }.frame(height:g.size.height).background(panel)
+  }
+ }
+ var binDivider:some View{
+  PanelDivider(value:$sidebar,range:190...320,horizontal:false,factor:rightBin ? -1:1,reset:235,label:"Largura da biblioteca")
+ }
+ var adjustableTrack:some View{
+  VStack(spacing:0){
+   PanelDivider(value:$trackHeight,range:56...140,horizontal:true,factor:-1,reset:78,label:"Altura da timeline")
+   queue
+  }.fixedSize(horizontal:false,vertical:true)
  }
  var workspace:some View {
-  HStack(spacing:4){
-   if !rightBin {library}
-   VStack(spacing:4){
+  HStack(spacing:0){
+   if !rightBin {library;binDivider}
+   VStack(spacing:0){
     if d.browsing {history}else{instant}
     screens
-    if showStrip {timeline}
-    if !wideTrack {queue}
+    if showStrip {
+     if !d.strip.isEmpty {
+      PanelDivider(value:$stripHeight,range:30...80,horizontal:true,factor:-1,reset:45,label:"Altura das miniaturas")
+     }
+     timeline
+    }
+    if !wideTrack {adjustableTrack}
    }
-   if rightBin {library}
+   if rightBin {binDivider;library}
   }
  }
 
@@ -616,9 +680,7 @@ struct Console:View {
    Button {d.trainVideos()} label:{
     Label(d.trainingPaths.isEmpty ? "Carregar treino…":"Trocar vídeos…",systemImage:"rectangle.stack").frame(maxWidth:.infinity)
    }.disabled(d.busy || d.live || !d.watched.isEmpty)
-   if d.trainingPaths.isEmpty {
-    Text(!d.watched.isEmpty ? "Desligue o acompanhamento ISO para treinar.":d.live ? "Pare a captura para treinar.":"1 a 4 vídeos em repetição sem áudio").foregroundStyle(.secondary)
-   } else {
+   if !d.trainingPaths.isEmpty {
     Text(d.live ? "Gravando · veja Monitores":"Pronto · clique em Iniciar treino").bold().foregroundStyle(d.live ? Color.green:Color.mint)
     ForEach(d.trainingPaths.indices,id:\.self){i in
      Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle).help(d.trainingPaths[i])
@@ -628,13 +690,13 @@ struct Console:View {
  }
  var library:some View{
   VStack(alignment:.leading,spacing:7){
-   Text("VÍDEO LOCAL").labelStyleRW()
+
    Button {d.load()} label:{
     Label("Importar vídeo…",systemImage:"film").frame(maxWidth:.infinity)
    }.buttonStyle(.borderedProminent).disabled(d.busy).keyboardShortcut("i")
-   Text("Vídeo completo · POI e cortes").font(.caption).foregroundStyle(.secondary)
+
    Divider()
-   trainingControls
+   if !d.trainingPaths.isEmpty {trainingControls}else{Button("Carregar treino…"){d.trainVideos()}.disabled(d.busy || d.live || !d.watched.isEmpty)}
    Divider()
    HStack{
     Text("CLIPES   /   \(d.clips.count)").labelStyleRW()
@@ -681,9 +743,9 @@ struct Console:View {
     Spacer()
 
     Picker("",selection:$d.speed){Text("1×").tag(1.0);Text("½×").tag(0.5);Text("¼×").tag(0.25)}.frame(width:65).disabled(d.curve != nil)
-    Button("+ Fila"){d.add()}.disabled(d.busy).buttonStyle(.borderedProminent)
+    Button(d.editingCut==nil ? "+ Fila":"Aplicar"){if d.editingCut==nil {d.add()}else{d.replaceSelected()}}.disabled(d.busy).buttonStyle(.borderedProminent)
    }
-  }.disabled(d.selected==nil).card()
+  }.disabled(d.openingVideo || d.selected==nil).card()
  }
  var program:some View{
   VStack(spacing:5){
@@ -720,7 +782,7 @@ struct Console:View {
      Button("Programa · sem áudio"){d.exportProgram()}
      Button("Original com áudio · sem curva ou zoom"){d.send("export",[:],"Exportação salva")}.disabled(d.dipFrames != 0 || d.cuts.contains{$0.curve != nil || $0.crop != nil})
     }.fixedSize().disabled(d.cuts.isEmpty || d.busy || d.exporting)}
-   if d.cuts.isEmpty {Text("Marque entrada e saída com I e O. Use + Fila para montar o replay.").foregroundStyle(.secondary).frame(height:72)}
+   if d.cuts.isEmpty {Text("Marque entrada e saída com I e O. Use + Fila para montar o replay.").foregroundStyle(.secondary).frame(height:trackHeight+26)}
    else{track}
   }.card()
  }
@@ -728,7 +790,7 @@ struct Console:View {
   VStack(spacing:7){
    top;capture
    workspace
-   if wideTrack {queue}
+   if wideTrack {adjustableTrack}
    HStack{Text(d.note).lineLimit(1);Spacer();if d.live {ForEach(Array(d.health.enumerated()),id:\.offset){i,h in
      Text(["A","B","C","D"][i]+" "+h.label).font(.caption.monospacedDigit()).foregroundStyle(h.alarm ? Color.orange : Color.green)
     }}}.foregroundStyle(.secondary)

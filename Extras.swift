@@ -113,10 +113,19 @@ extension Desk {
   keyMonitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] event in
    guard let self,event.window?.title=="REWIND",event.modifierFlags.intersection([.command,.control,.option]).isEmpty,!(event.window?.firstResponder is NSTextView),let key=event.charactersIgnoringModifiers?.lowercased() else{return event}
    guard event.window?.attachedSheet == nil else {return event}
+   return self.handleOperatorKey(key,repeating:event.isARepeat,code:event.keyCode,backward:event.modifierFlags.contains(.shift)) ? nil:event
+  }
+ }
+ func handleOperatorKey(_ key:String,repeating:Bool=false,code:UInt16=0,backward:Bool=false)->Bool{
+   guard !showInputs && !showKeys && !showLayout && !showOutput && !renaming && !openingVideo else{return false}
    let normalized=RWShortcuts.normalize(key)
    if let action=RWShortcuts.actions.first(where:{RWShortcuts.key($0,shuttle:self.shuttle)==normalized}) {
-    if event.isARepeat && action != "left" && action != "right" {return nil}
+    if repeating && action != "left" && action != "right" {return true}
     switch action {
+    case "preview":if preview.rate>0 {still()}else{if frame>=(selected?.frames ?? 1)-1 {seek(0)};playPreview(speed)}
+    case "queue":if !busy {if editingCut==nil {add()}else{replaceSelected()}}
+    case "toIn":seek(a)
+    case "toOut":seek(b-1)
     case "in":self.markIn()
     case "out":self.markOut()
     case "poi":self.poi()
@@ -125,23 +134,16 @@ extension Desk {
     case "right":self.still();self.seek(self.frame+1)
     default:break
     }
-    return nil
+    return true
    }
-   guard self.shuttle else {return event}
+   guard self.shuttle else {return false}
    let row:[UInt16:Int]=[18:1,19:2,20:3,21:4,23:5,22:6,26:7]
-   if let digit=row[event.keyCode] ?? Int(key),digit>=1,digit<=7 {
-    self.still();self.seek(self.frame+[1,2,3,5,10,15,30][digit-1]*(event.modifierFlags.contains(.shift) ? -1:1));return nil
+   if let digit=row[code] ?? Int(key),digit>=1,digit<=7 {
+    self.still();self.seek(self.frame+[1,2,3,5,10,15,30][digit-1]*(backward ? -1:1));return true
    }
-   guard ["k","a","u","p","h","l","b","0","d","n"].contains(key) else{return event}
-   if event.isARepeat{return nil}
+   guard ["u","p","b","0","d","n"].contains(key) else{return false}
+   if repeating{return true}
    switch key {
-   case "m":self.poi()
-   case "k":if self.preview.rate>0 {self.still()}else{self.playPreview(1)}
-   case "i":self.markIn()
-   case "o":self.markOut()
-   case "a":self.add()
-   case "h":self.seek(self.a)
-   case "l":self.seek(self.b-1)
    case "n","d":self.playPreview(key=="d" ? 0.5:1)
    case "u","p":
     let sorted=self.clips.sorted{$0.id<$1.id}
@@ -151,8 +153,7 @@ extension Desk {
     }
    default:self.still()
    }
-   return nil
-  }
+   return true
  }
 }
 extension Console {
@@ -191,9 +192,9 @@ extension Console {
 
 // Shared preferences are read on each key event, so edits apply immediately.
 private enum RWShortcuts {
- static let actions=["in","out","poi","program","left","right"]
- static let labels=["Entrada","Saída","POI","Programa","Quadro anterior","Quadro seguinte"]
- static let defaults=["i","o","p","space","left","right"]
+ static let actions=["in","out","poi","program","left","right","preview","queue","toIn","toOut"]
+ static let labels=["Entrada","Saída","POI","Programa","Quadro anterior","Quadro seguinte","Reproduzir PVW","Adicionar / aplicar","Ir à entrada","Ir à saída"]
+ static let defaults=["i","o","p","space","left","right","k","a","h","l"]
  static func normalize(_ value:String)->String {
   switch value {
   case " ":return "space"
@@ -214,7 +215,7 @@ private struct RWShortcutEditor:View {
  @ShortcutValue private var message=""
  private var valid:Bool {
   let keys=values.map{RWShortcuts.normalize($0)}
-  let reserved=["a","k","u","h","l","b","0","d","n","1","2","3","4","5","6","7"]
+  let reserved=["u","b","0","d","n","1","2","3","4","5","6","7"]
   return Set(keys).count==keys.count && keys.enumerated().allSatisfy{ index,key in
    !reserved.contains(key) && (!( ["p","m"].contains(key)) || index==2) && (key.count==1 && key.unicodeScalars.allSatisfy{CharacterSet.letters.contains($0)} || ["space","left","right"].contains(key))
   }
@@ -222,7 +223,7 @@ private struct RWShortcutEditor:View {
  var body:some View {
   VStack(alignment:.leading,spacing:12){
    Text("Atalhos do operador").font(.headline)
-   Text("Use uma letra, space, left ou right. Sem modificadores. Letras do Shuttle e números 0–7 ficam reservados.").font(.caption).foregroundStyle(.secondary)
+   Text("Use uma letra, space, left ou right. Sem modificadores. U, B, D e N ficam reservados ao Shuttle.").font(.caption).foregroundStyle(.secondary)
    ForEach(RWShortcuts.actions.indices,id:\.self){i in
     HStack {Text(RWShortcuts.labels[i]).frame(width:140,alignment:.leading);TextField("Tecla",text:$values[i])}
    }

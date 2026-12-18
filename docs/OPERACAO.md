@@ -82,13 +82,13 @@ O detector compara brilho médio, rejeita mudanças fracas, múltiplas ou separa
 Com a captura parada, use Fontes e arquivos → Acompanhar gravações e escolha até quatro vídeos. No menu ISO, confira o tamanho de cada arquivo pelas indicações de crescimento, estabilidade ou indisponibilidade. A leitura ocorre a cada dois segundos. Crescimento não garante que o vídeo já possa ser decodificado. POI ISO lê novamente os finais dos arquivos pelo intervalo escolhido. Os finais podem ter tempos diferentes. O acompanhamento dura até desligar pelo menu ou sair do app. Desligue antes de usar captura direta.
 
 ## Montagem
-Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar o vídeo completo em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste e adicione uma nova ocorrência. × retira a anterior da fila. A seta move para a esquerda.
+Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar o vídeo completo em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste I e O e escolha **Aplicar**. Somente a ocorrência selecionada muda. × remove o clipe da montagem. A seta move para a esquerda.
 
 Use + Fila. Na faixa V1, arraste o título para reordenar os clipes. Em Curva, no próprio clipe, escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Clique em Aplicar ao clipe. A prévia usa velocidade fixa. O programa aplica as curvas em blocos de até três quadros.
 
 ## Área de trabalho no Mac
 
-Use **Área de trabalho** para alternar entre Edição e Replay, mover a biblioteca, inverter os monitores, mudar a largura da lista e ajustar a altura da faixa, das linhas e das miniaturas. **Atalhos** configura I, O, POI, programa e avanço ou recuo por quadro. Para renomear, selecione o clipe e clique em **Renomear**. O arquivo original mantém seu nome.
+Use **Área de trabalho** para alternar entre Edição e Replay, mover a biblioteca, inverter os monitores, mudar a largura da lista e ajustar a altura da faixa, das linhas e das miniaturas. Arraste as divisórias da biblioteca, dos monitores, das miniaturas e da timeline. Dois cliques restauram a medida inicial. **Atalhos** configura dez ações, incluindo navegar até I e O, reproduzir PVW e aplicar o corte. Para renomear, selecione o clipe e clique em **Renomear**. O arquivo original mantém seu nome.
 
 Em **Transição**, escolha Dissolver para misturar o último quadro do clipe anterior com o início do seguinte. A duração da montagem é preservada. Esse modo usa o compositor padrão do Mac, mesmo com interpolação experimental selecionada.
 

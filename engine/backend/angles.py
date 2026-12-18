@@ -38,7 +38,7 @@ def link(c, base, other, anchor, match, label):
                 raise ValueError('Quadro de sincronismo fora da fonte')
             sources.append(row)
         if sources[0]['round_id'] != sources[1]['round_id']:
-            raise ValueError('Os clipes devem pertencer ao mesmo round')
+            raise ValueError('Os clipes devem pertencer à mesma sessão')
         if db.execute('SELECT 1 FROM angle_member WHERE clip_id=?', (other,)).fetchone():
             raise ValueError('A câmera já possui ligação; ligações anteriores são preservadas')
         member = db.execute('SELECT group_id,offset FROM angle_member WHERE clip_id=?', (base,)).fetchone()

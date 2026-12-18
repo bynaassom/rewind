@@ -130,11 +130,11 @@ Record in **Simulação** and mark a POI once the selected interval has elapsed.
 
 1. Click a clip thumbnail and fine-tune the position with the arrow keys.
 2. Set the in and out points with **I** and **O**. Both include the current frame. The number displayed for **O** is the first excluded frame.
-3. Click **+ Fila** to add an independent queue entry. To revise it, click its title in the sequence, adjust it, and add a new entry. Use **×** to remove the old entry. The arrow moves an entry left.
+3. Click **+ Fila** to add an independent queue entry. To revise it, click its title in the sequence, adjust I and O, then click **Aplicar**. Use **×** to remove an entry. The arrow moves an entry left.
 
 ### Link camera angles manually
 
-Pause Preview at a reference moment and click **Marcar referência**. Choose a different clip from the same fight and round and locate the same moment. **Sincronizar aqui** saves a permanent link. Links cannot be edited.
+Pause Preview at a reference moment and click **Marcar referência**. Choose a different clip from the same session and locate the same moment. **Sincronizar aqui** saves a permanent link. Links cannot be edited.
 
 Choose **Base** or another camera in **Fonte** (Source). Switching preserves the equivalent instant and limits the cut to the shared range. A group can contain up to eight recorded angles. Simultaneous capture supports up to four experimental inputs.
 

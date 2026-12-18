@@ -59,6 +59,54 @@ with tempfile.TemporaryDirectory() as folder:
   console.changeCurve(0,[100,50,100])
   wait{!d.busy}
   precondition(d.cuts.first?.curve==[100,50,100])
+  d.save(d.cuts+d.cuts)
+  wait{!d.busy}
+  let overrides=["rw.shortcut.in":"z","rw.shortcut.out":"x","rw.shortcut.queue":"q","rw.shortcut.toIn":"h","rw.shortcut.toOut":"l","rw.shortcut.right":"right","rw.shortcut.left":"left"]
+  UserDefaults.standard.setVolatileDomain(overrides,forName:UserDefaults.argumentDomain)
+  d.selectCut(1)
+  d.seek(850)
+  precondition(d.handleOperatorKey("z") && d.a==850)
+  d.seek(900)
+  precondition(d.handleOperatorKey("x") && d.b==901)
+  precondition(d.handleOperatorKey("h") && d.frame==850)
+  precondition(d.handleOperatorKey("right") && d.frame==851)
+  precondition(d.handleOperatorKey("l") && d.frame==900)
+  precondition(d.handleOperatorKey("left") && d.frame==899)
+  d.renaming=true
+  precondition(!d.handleOperatorKey("z") && d.a==850)
+  d.renaming=false
+  precondition(d.handleOperatorKey("q"))
+  wait{!d.busy}
+  precondition(d.cuts.count==2 && d.cuts[0].start==840 && d.cuts[1].start==850 && d.cuts[1].end==901)
+  precondition(PanelDivider.adjusted(235,180,1,190...320)==320)
+  precondition(PanelDivider.adjusted(78,50,-1,56...140)==56)
+  print("OK keyboard, rename guard, targeted trim and divider limits")
+  let suite=UUID().uuidString
+  let store=UserDefaults(suiteName:suite)!
+  defer {store.removePersistentDomain(forName:suite)}
+  let view=NSHostingView(rootView:console.defaultAppStorage(store))
+  let w=NSWindow(contentRect:NSRect(x:0,y:0,width:1320,height:800),styleMask:[.borderless],backing:.buffered,defer:false)
+  w.contentView=view
+  var sizes=[CGSize]()
+  func measure(_ v:NSView){
+   if v is AVPlayerView {sizes.append(v.frame.size)}
+   v.subviews.forEach{measure($0)}
+  }
+  for mode in 0...2 {
+   if mode>0 {
+    store.set(mode==1 ? 0.38:0.55,forKey:"layout.balance")
+    store.set(mode==1 ? 190:320,forKey:"layout.library")
+    store.set(mode==1 ? 60:140,forKey:"layout.track")
+    store.set(mode==2,forKey:"layout.full")
+    store.set(mode==2,forKey:"layout.right")
+   }
+   w.setContentSize(mode==2 ? NSSize(width:1190,height:720):NSSize(width:1320,height:800))
+   RunLoop.main.run(until:Date().addingTimeInterval(0.35))
+   view.layoutSubtreeIfNeeded()
+   sizes=[];measure(view)
+   print("Layout",mode,view.bounds,sizes)
+   precondition(sizes.count==2 && sizes.allSatisfy{$0.height>100 && abs($0.width/$0.height-16.0/9)<0.02})
+  }
   d.save([])
   wait{!d.busy}
   print("OK 960/960 frames, two POIs, IN 840 OUT 930, 3s program")
