@@ -74,17 +74,31 @@ class MotionRenderer:NSObject,AVVideoCompositing {
   [kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferMetalCompatibilityKey as String:true]
  }
  func renderContextChanged(_ newRenderContext:AVVideoCompositionRenderContext){}
+ // Return the original only when no composition or resizing is needed.
+ static func original(_ a:CVPixelBuffer,_ b:CVPixelBuffer,_ t:Float,_ transform:CGAffineTransform,_ size:CGSize)->CVPixelBuffer? {
+  guard transform.isIdentity,t.isFinite,t<=0.001 || t>=0.999 || a === b else{return nil}
+  let source=t>=0.999 ? b:a
+  guard CGFloat(CVPixelBufferGetWidth(source))==size.width,
+        CGFloat(CVPixelBufferGetHeight(source))==size.height,
+        CVPixelBufferGetPixelFormatType(source)==kCVPixelFormatType_32BGRA else{return nil}
+  return source
+ }
  func startRequest(_ r:AVAsynchronousVideoCompositionRequest){
   lock.lock();defer{lock.unlock()}
   func fail(){r.finish(with:NSError(domain:"REWIND",code:7,userInfo:[NSLocalizedDescriptionKey:"Metal indisponível. Use Fusão."]))}
   guard let ins=r.videoCompositionInstruction as? AVVideoCompositionInstruction,
         let main=ins.layerInstructions.last,let top=ins.layerInstructions.first,
-        let a=r.sourceFrame(byTrackID:main.trackID),let out=r.renderContext.newPixelBuffer() else{return fail()}
+        let a=r.sourceFrame(byTrackID:main.trackID) else{return fail()}
   let b=r.sourceFrame(byTrackID:top.trackID) ?? a
   var m=CGAffineTransform.identity,lo:Float=0,hi:Float=0,range=CMTimeRange.zero
   main.getTransformRamp(for:r.compositionTime,start:&m,end:nil,timeRange:nil)
   top.getOpacityRamp(for:r.compositionTime,startOpacity:&lo,endOpacity:&hi,timeRange:&range)
   let t=range.duration.seconds>0 ? lo+(hi-lo)*Float((r.compositionTime-range.start).seconds/range.duration.seconds):lo
+  if let source=Self.original(a,b,t,m,r.renderContext.size) {
+   r.finish(withComposedVideoFrame:source)
+   return
+  }
+  guard let out=r.renderContext.newPixelBuffer() else{return fail()}
   if m.isIdentity, let shared=self as? SharedMotionRenderer,
      shared.render(a,b,out,min(1,max(0,t))) {
    r.finish(withComposedVideoFrame:out)
@@ -191,6 +205,22 @@ final class SharedMotionRenderer:FastMotionRenderer {
  private var width=0
  private var failed=false
  deinit { if let ctx {SharedGPU.api?.2(ctx)} }
+ // Initialize the pipeline before the first interpolated frame when possible.
+ override func renderContextChanged(_ context:AVVideoCompositionRenderContext){
+  let size=context.size
+  guard size==CGSize(width:1280,height:720) || size==CGSize(width:1920,height:1080) else{return}
+  DispatchQueue.global(qos:.userInitiated).async { [weak self] in
+   guard let self else{return}
+   self.lock.lock();defer{self.lock.unlock()}
+   if self.width==0 {self.prepare(Int(size.width),Int(size.height))}
+  }
+ }
+ private func prepare(_ w:Int,_ h:Int){
+  guard width != w,let api=SharedGPU.api else{return}
+  if let ctx {api.2(ctx)}
+  ctx=api.0(UInt32(w),UInt32(h))
+  width=w
+ }
  func render(_ a:CVPixelBuffer,_ b:CVPixelBuffer,_ out:CVPixelBuffer,_ t:Float)->Bool {
   guard !failed, let api=SharedGPU.api else{return false}
   let w=CVPixelBufferGetWidth(out),h=CVPixelBufferGetHeight(out)
@@ -198,11 +228,7 @@ final class SharedMotionRenderer:FastMotionRenderer {
         [a,b,out].allSatisfy({CVPixelBufferGetWidth($0)==w && CVPixelBufferGetHeight($0)==h &&
           CVPixelBufferGetBytesPerRow($0)==w*4 && CVPixelBufferGetPixelFormatType($0)==kCVPixelFormatType_32BGRA}),
         a !== out,b !== out else{return false}
-  if width != w {
-   if let ctx {api.2(ctx)}
-   ctx=api.0(UInt32(w),UInt32(h))
-   width=w
-  }
+  prepare(w,h)
   guard let ctx,CVPixelBufferLockBaseAddress(a,.readOnly)==kCVReturnSuccess else{return false}
   defer {CVPixelBufferUnlockBaseAddress(a,.readOnly)}
   if a !== b && CVPixelBufferLockBaseAddress(b,.readOnly) != kCVReturnSuccess {return false}

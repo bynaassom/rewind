@@ -6,7 +6,7 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.4.7 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.4.8 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 ### Programa e câmera lenta em Full HD
 
@@ -121,3 +121,9 @@ Ligue a saída antes do primeiro lance. Aguarde o aquecimento e confira o recept
 OBS e SRT usam VideoToolbox (VT) diretamente quando a sessão de hardware está disponível. O FFmpeg empacota o H.264 em MPEG-TS. Se a criação da sessão falhar, o aplicativo usa o caminho anterior. Para comparação, inicie com `RW_RAW_OUTPUT=1`. NDI continua com o emissor próprio. A fila admite até quatro quadros aguardando em 60 fps ou dois em 30 fps, cerca de 67 ms nominais além da escrita ativa. A latência total depende também da rede e do receptor.
 
 A partir de duas perdas em uma janela de um segundo após a partida, uma nova fila usa no máximo Fusão. Com cinco, usa Original. A proteção dura cinco segundos após a última detecção. A fila em andamento, a resolução, a gravação e a qualidade escolhida para exportação permanecem como estavam. Para exigir VT nos testes locais, use `RW_REQUIRE_NATIVE=1 python3 test_program.py`. As contagens incluem aquecimento, pausa e preto. Quadros recebidos podem repetir conteúdo.
+
+### Interpolação no Apple Silicon
+
+A composição reutiliza o quadro original quando não precisa de recorte, escala ou interpolação. No modo Rust GPU, o aplicativo começa a preparar o contexto ao conhecer a resolução. Em Macs Apple Silicon com suporte do Metal, o motor lê o resultado diretamente do buffer de cálculo. Ainda há transferências de entrada e cópia para o quadro de saída. Para comparar com a leitura intermediária, execute o processo com `RW_STAGED_GPU=1`.
+
+Para testar com quatro fontes sintéticas, use `RW_FOUR=1 RW_REQUIRE_NATIVE=1 python3 test_program.py OBS` na pasta com o app atualizado. O teste verifica tomadas antes e depois da reprodução. Não mede a sincronia de câmeras físicas.

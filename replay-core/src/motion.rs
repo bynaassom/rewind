@@ -16,7 +16,7 @@ struct Motion {
     a: Buffer,
     b: Buffer,
     out: Buffer,
-    readback: Buffer,
+    readback: Option<Buffer>,
     params: Buffer,
     width: u32,
     height: u32,
@@ -54,9 +54,29 @@ impl Motion {
         if info.device_type == DeviceType::Cpu {
             return Err("Adaptador de software".into());
         }
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&DeviceDescriptor::default()))
-                .map_err(|e| e.to_string())?;
+        // Apple Silicon shares memory with Metal. Keep staging on discrete GPUs.
+        let direct = cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && info.backend == Backend::Metal
+            && adapter
+                .features()
+                .contains(Features::MAPPABLE_PRIMARY_BUFFERS)
+            && std::env::var_os("RW_STAGED_GPU").is_none();
+        let request = |required_features| {
+            pollster::block_on(adapter.request_device(&DeviceDescriptor {
+                required_features,
+                ..Default::default()
+            }))
+        };
+        let (device, queue) = if direct {
+            request(Features::MAPPABLE_PRIMARY_BUFFERS).or_else(|_| request(Features::empty()))
+        } else {
+            request(Features::empty())
+        }
+        .map_err(|e| e.to_string())?;
+        let direct = direct
+            && device
+                .features()
+                .contains(Features::MAPPABLE_PRIMARY_BUFFERS);
         device.push_error_scope(ErrorFilter::Validation);
         let module = device.create_shader_module(include_wgsl!("motion.wgsl"));
         let pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
@@ -81,8 +101,15 @@ impl Motion {
         };
         let a = buffer(BufferUsages::STORAGE | BufferUsages::COPY_DST);
         let b = buffer(BufferUsages::STORAGE | BufferUsages::COPY_DST);
-        let out = buffer(BufferUsages::STORAGE | BufferUsages::COPY_SRC);
-        let readback = buffer(BufferUsages::MAP_READ | BufferUsages::COPY_DST);
+        let out = buffer(
+            BufferUsages::STORAGE
+                | if direct {
+                    BufferUsages::MAP_READ
+                } else {
+                    BufferUsages::COPY_SRC
+                },
+        );
+        let readback = (!direct).then(|| buffer(BufferUsages::MAP_READ | BufferUsages::COPY_DST));
         let params = device.create_buffer(&BufferDescriptor {
             label: None,
             size: 16,
@@ -178,10 +205,15 @@ impl Motion {
             pass.set_bind_group(0, if reversed { &self.reverse } else { &self.group }, &[]);
             pass.dispatch_workgroups(self.width.div_ceil(32), self.height.div_ceil(32), 1);
         }
-        encoder.copy_buffer_to_buffer(&self.out, 0, &self.readback, 0, len as u64);
+        let result = if let Some(staging) = &self.readback {
+            encoder.copy_buffer_to_buffer(&self.out, 0, staging, 0, len as u64);
+            staging
+        } else {
+            &self.out
+        };
         self.queue.submit([encoder.finish()]);
         let (tx, rx) = std::sync::mpsc::channel();
-        self.readback.map_async(MapMode::Read, .., move |r| {
+        result.map_async(MapMode::Read, .., move |r| {
             let _ = tx.send(r);
         });
         self.device
@@ -190,8 +222,8 @@ impl Motion {
         rx.recv()
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
-        dst.copy_from_slice(&self.readback.get_mapped_range(..));
-        self.readback.unmap();
+        dst.copy_from_slice(&result.get_mapped_range(..));
+        result.unmap();
         Ok(())
     }
 }
@@ -454,7 +486,7 @@ fn encode(
 #[ignore = "requires a hardware GPU"]
 fn translation() {
     let gpu = Motion::new().unwrap();
-    println!("{}", gpu.name);
+    println!("{} direct={}", gpu.name, gpu.readback.is_none());
     let mut seed = 19u32;
     let a: Vec<u8> = (0..SIZE)
         .map(|_| {

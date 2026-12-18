@@ -11,6 +11,13 @@ import AVFoundation
     return p!
    }
    let a=frame(),b=frame(),out=frame()
+   let size=CGSize(width:w,height:h)
+   precondition(MotionRenderer.original(a,b,0,.identity,size) === a)
+   precondition(MotionRenderer.original(a,b,1,.identity,size) === b)
+   precondition(MotionRenderer.original(a,a,0.5,.identity,size) === a)
+   precondition(MotionRenderer.original(a,b,0.5,.identity,size)==nil)
+   precondition(MotionRenderer.original(a,b,0,CGAffineTransform(translationX:2,y:0),size)==nil)
+   precondition(MotionRenderer.original(a,b,1,.identity,.zero)==nil)
    func access(_ p:CVPixelBuffer,_ fn:(UnsafeMutablePointer<UInt32>)->Void){
     precondition(CVPixelBufferLockBaseAddress(p,[])==0)
     defer {CVPixelBufferUnlockBaseAddress(p,[])}

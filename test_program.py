@@ -33,11 +33,23 @@ with tempfile.TemporaryDirectory() as tmp:
         assert [info[k] for k in ('width','height','r_frame_rate')]==expected
         return int(info['nb_read_frames'])
     try:
-        call('start',device='',fps=60,fullHD=True,fight=1,round=1)
-        time.sleep(5.5)
-        c=call('mark',size=3)['clips'][0]
-        name=Path(c['url']).name
-        assert probe(root/"sessao"/name,[1920,1080,"60/1"])==180
+        four=os.getenv("RW_FOUR")=="1"
+        extra=dict(second='',third='',fourth='') if four else {}
+        call('start',device='',fps=60,fullHD=True,fight=1,round=1,**extra)
+        time.sleep(7 if four else 5.5)
+        seen=set()
+        def check_take():
+            clips=call('mark',size=3)['clips']
+            count=4 if four else 1
+            names=[Path(c['url']).name for c in clips if c['id'] not in seen]
+            seen.update(c['id'] for c in clips)
+            assert len(names)==len(set(names))==count,names
+            for name in names:
+                assert probe(root/"sessao"/name,[1920,1080,"60/1"])==180
+            return names[0]
+        name=check_take()
+        started=time.monotonic()
+        initial=call('status')['runs'][0]['seconds']
         for route in sys.argv[1:] or ['OBS','SRT','NDI']:
             children=[]
             with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
@@ -119,6 +131,13 @@ with tempfile.TemporaryDirectory() as tmp:
             assert len(frozen)==5 and all(sum(abs(a-b) for a,b in zip(f,frozen[-1]))/576<2 for f in frozen), "Freeze changed"
             print(route,"freeze and stop OK",flush=True)
             assert call('status')['live']
+        if four:
+            status=call('status')
+            seconds=status['runs'][0]['seconds']
+            print("four sources: elapsed",round(time.monotonic()-started,2),
+                  "capture progress",seconds-initial,"health",status['health'],flush=True)
+            assert seconds>initial+3, "capture did not advance"
+            check_take()
         call('stop')
     finally:
         p.stdin.close()

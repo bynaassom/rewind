@@ -1,4 +1,4 @@
-# REWIND Mac 0.4.7 · versão de bancada
+# REWIND Mac 0.4.8 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
 
