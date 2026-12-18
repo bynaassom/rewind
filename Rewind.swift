@@ -114,6 +114,10 @@ final class Desk:ObservableObject {
  @Published var inputs=[String:String]()
  @Published var route="Câmera"
  @Published var pgmInput=false
+ @Published var programRoute=ProgramRoute.obs
+ @Published var srtHost="127.0.0.1"; @Published var srtPort="9000"
+ @Published var fullHD=false
+ @Published var skippedOutput=0
  @Published var feed:LocalFeed?
  @Published var showInputs=false
  @Published var sizes=Array(repeating:"1280x720",count:4)
@@ -146,7 +150,8 @@ final class Desk:ObservableObject {
  }
  func tick(){
   fileTicks+=1;if fileTicks%4==0 {pollFiles()}
-  if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída OBS"}
+  skippedOutput=feed?.skipped ?? 0
+  if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída de programa"}
   if let item=preview.currentItem,item.status == .failed {recoverPreview(item)}
   if let c=selected,preview.rate>0 {
    let pos=preview.currentTime().seconds*previewSpeed
@@ -214,7 +219,7 @@ final class Desk:ObservableObject {
    if quality==4 {
     // Stretch the timeline so a 60 fps source also gets intermediate frames.
     let whole=Cut(id:clip.id,start:0,end:clip.frames,speed:rate)
-    let (asset,_,video)=try renderPlan([whole],[clip],blend:true,motion:true,shared:true)
+    let (asset,_,video)=try renderPlan([whole],[clip],blend:true,motion:true,shared:true,fullHD:fullHD)
     let item=AVPlayerItem(asset:asset);item.videoComposition=video
     previewFailure=NotificationCenter.default.addObserver(forName:AVPlayerItem.failedToPlayToEndTimeNotification,object:item,queue:.main){[weak self,weak item] _ in
      if let item {self?.recoverPreview(item)}
@@ -239,7 +244,7 @@ final class Desk:ObservableObject {
  func play(){
   guard !cuts.isEmpty else{return}
   do{
-   let (comp,times,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4)
+   let (comp,times,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4,fullHD:fullHD)
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times;program.replaceCurrentItem(with:item)
    remaining=Int(ceil(comp.duration.seconds));resume()
   }catch{note="Não foi possível abrir um dos lances"}
@@ -259,12 +264,12 @@ final class Desk:ObservableObject {
   let panel=NSOpenPanel()
   panel.allowedContentTypes=take ? [.json] : [.movie,.mpeg4Movie,.quickTimeMovie]
   panel.message=take ? "Escolha fight.json na pasta da tomada para extrair 5 s por câmera, sem áudio." : "Salvar os últimos 5 s a 50% ao lado do vídeo, sem áudio"
-  if gpu {panel.message="Para vídeos de 30 fps. Gera quadros sintéticos entre os originais. Use o modo original para analisar golpes."}
+  if gpu {panel.message=(fullHD ? "1080p60 · para vídeos de 60 fps.":"720p30 · para vídeos de 30 fps.")+" Gera quadros sintéticos entre os originais. Use o modo original para analisar golpes."}
   guard panel.runModal() == .OK, let url=panel.url else{return}
   if take && url.lastPathComponent != "fight.json" {note="Escolha o arquivo fight.json";return}
   let job=Process()
   job.executableURL=Bundle.main.resourceURL!.appendingPathComponent("runtime/rwnd")
-  job.arguments=gpu ? ["--gpu",url.path] : [url.path]
+  job.arguments=gpu ? [fullHD ? "--gpu-hd":"--gpu",url.path] : [url.path]
   let pipe=Pipe()
   job.standardOutput=pipe
   busy=true
@@ -324,13 +329,14 @@ struct Console:View {
     Button("Início de vídeo · 15 s"){d.load()}.keyboardShortcut("i")
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
-   Button(d.feed==nil ? "OBS · ligar":"OBS · desligar"){d.toggleFeed()}.help("UDP local · 720p30 sem áudio")
+   Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
+   if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Envios perdidos desde o início da saída")}
    Button("Saída limpa"){d.output()}
   }
  }
  var capture:some View {
   HStack(spacing:10){
-   Button("Entradas…"){d.showInputs=true}.popover(isPresented:$d.showInputs){routing}.disabled(d.live)
+   Button(d.fullHD ? "Entradas · 1080p":"Entradas…"){d.showInputs=true}.popover(isPresented:$d.showInputs){routing}.disabled(d.live)
    Text((d.device == -6 ? "TREINO · sem áudio":d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A"))+(d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route))).foregroundStyle(violet)
    if d.live && d.countInputs>1 && d.route != "Multiview" {syncMenu}
    Button("Monitores"){d.openInputs()}
@@ -342,7 +348,7 @@ struct Console:View {
     if d.live {d.send("stop",[:],"Captura parada")}
     else {
      var args:[String:Any]=["fight":d.fight,"round":d.round,"fps":d.fps,"device":d.sourceID(0)]
-     args["intra"]=d.intra;args["route"]=d.route;args["pgm"]=d.pgmInput;args["names"]=d.inputs
+     args["fullHD"]=d.fullHD;args["intra"]=d.intra;args["route"]=d.route;args["pgm"]=d.pgmInput;args["names"]=d.inputs
      for i in 0..<d.countInputs {args["size"+String(i)]=d.sizes[i];args["rate"+String(i)]=d.rates[i]}
      for i in 1..<d.countInputs {args[["second","third","fourth"][i-1]]=d.sourceID(i)}
      d.send("start",args,"Captura iniciada")

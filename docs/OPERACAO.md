@@ -1,8 +1,23 @@
-# REWIND Mac 0.3.8 · versão de bancada
+# REWIND Mac 0.4.6 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
 
 A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pacote. Compilado para o Mac Apple Silicon de desenvolvimento com assinatura local. Não requer navegador. Mantém o catálogo anterior em ~/Library/Application Support/REWIND/sessao. Use apenas uma instância.
+
+
+### Programa e câmera lenta em Full HD
+
+No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
+
+Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+
+**Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
+
+- **OBS** envia para `udp://127.0.0.1:19736` em MPEG-TS.
+- **SRT** envia em modo caller. Informe o IPv4 e a porta de um receptor listener. Esta saída não usa criptografia. Use apenas em rede confiável.
+- **NDI** anuncia **REWIND PGM** na rede. Exige o runtime NDI. Verifique os destinatários antes de ligar.
+
+No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. A prévia experimental usa Windows Media Player. Para exportar, coloque um FFmpeg compatível ao lado de RWND.exe. Em um vídeo de treino, avance pelo menos cinco segundos e use **Marcar 5 s** para gerar uma cópia em câmera lenta até a posição atual. O botão **GPU · 1080p60** usa o fim do arquivo. A prévia do Windows ainda não usa interpolação em tempo real.
 
 ## Câmera lenta e testes com lutas reais
 
@@ -28,7 +43,7 @@ A busca convencional reduzia o erro médio em 20,9% e 28,9% e superava a fusão 
 1. Em Entradas, selecione Rede · NDI nativo em uma das câmeras.
 2. Com o emissor ligado, clique em Buscar NDI. Escolha a fonte pelo nome. Se necessário, permita o acesso do aplicativo à rede local.
 3. Selecione exatamente a resolução e a cadência progressiva da fonte. São aceitos 720p ou 1080p a 25, 29,97, 30, 50, 59,94 ou 60 fps. Um formato diferente interrompe a entrada.
-4. Conclua, inicie a gravação e confira a imagem em Monitores. A gravação é 720p30 ou 720p60 com áudio silencioso. A contagem de lacunas usa o relógio reconstruído pelo FFmpeg e não mede perdas de pacotes NDI.
+4. Conclua, inicie a gravação e confira a imagem em Monitores. Por padrão a gravação é 720p30 ou 720p60 com áudio silencioso. A contagem de lacunas usa o relógio reconstruído pelo FFmpeg e não mede perdas de pacotes NDI.
 
 Compile com suporte NDI conforme o [guia](../README.md). A biblioteca /usr/local/lib/libndi.dylib é externa ao pacote. Use o [runtime oficial](https://ndi.link/NDIRedistV6Apple). O teste test_ndi.py usa um emissor sintético em grupo de teste no mesmo Mac. O receptor descobriu a fonte e salvou um lance com 90 quadros em 720p30, com mudança de imagem. Fontes externas e múltiplas entradas NDI ainda não foram validadas. Use rede de produção confiável.
 
@@ -65,7 +80,7 @@ Em Curva escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Con
 ## Zoom e saída
 Abra Zoom, ajuste a ampliação de 1 a 4× e desloque o quadro na horizontal e vertical. Confira na prévia e use + Fila. As miniaturas mostram o original. Cada ocorrência guarda seus ajustes. Pare o programa antes de trocar a opção Fusão. Ela mistura quadros vizinhos via composição do AVFoundation e pode produzir contornos duplos. Não há estimação de movimento nesse modo. A cadência real depende do Mac e da carga.
 
-Exportar MP4 → Programa grava a montagem em 1280 × 720 a 60 fps sem áudio, inclusive as curvas e o enquadramento. Aguarde a abertura no Finder antes de sair. Original com áudio usa o exportador anterior para cortes sem zoom e sem curva. O original na biblioteca permanece intacto.
+Exportar MP4 → Programa grava a montagem em 1280 × 720 / 1920 × 1080 a 60 fps sem áudio, inclusive as curvas e o enquadramento. Aguarde a abertura no Finder antes de sair. Original com áudio usa o exportador anterior para cortes sem zoom e sem curva. O original na biblioteca permanece intacto.
 
 ## Até quatro entradas
 Em Entradas, selecione A e ative B no modo Câmera para liberar C. Ative C para liberar D. Role o painel para ver as últimas fontes. Abra Monitores para conferir as imagens. A simulação espelha B, C e D. Um POI gera um lance por fonte do mesmo intervalo. O histórico considera somente segundos completos nas fontes ativas. Cada câmera grava em processo próprio. Confira o contador. Para entradas físicas selecione dispositivos distintos. Na simulação o vínculo é automático. Com câmeras reais, calibre antes dos POIs ou alinhe manualmente.
@@ -105,7 +120,7 @@ Encerre a versão anterior antes de abrir a nova. As duas compartilham o catálo
 6. A seleção de entrada não controla a mesa. Confira as opções do modelo em https://www.blackmagicdesign.com/products/atemmini e no manual https://documents.blackmagicdesign.com/UserManuals/ATEM_Mini_Manual.pdf . Se o replay volta à mesa, evite marcar um POI do próprio replay que já está no PGM.
 
 ## Saída local para OBS · experimental
-Em OBS · ligar, o app envia somente o programa sem áudio, via MPEG-TS/H.264, 720p30 nominal. No OBS use Fonte de mídia, desmarque Arquivo local, informe udp://127.0.0.1:19736 e formato mpegts. Verifique a prévia e a latência antes de usar. Não há comando de cenas nem confirmação de recepção. Apenas um receptor por porta. Processos locais podem ler o sinal. Desligue após o uso. Não use OBS Virtual Camera como entrada de uma cena que reproduz a própria saída.
+Em OBS · ligar, o app envia somente o programa sem áudio, via MPEG-TS/H.264, 720p30 ou 1080p60 nominal. No OBS use Fonte de mídia, desmarque Arquivo local, informe udp://127.0.0.1:19736 e formato mpegts. Verifique a prévia e a latência antes de usar. Não há comando de cenas nem confirmação de recepção. Apenas um receptor por porta. Processos locais podem ler o sinal. Desligue após o uso. Não use OBS Virtual Camera como entrada de uma cena que reproduz a própria saída.
 
 ## Validação
 python3 test_inputs.py verifica simulação PGM e monitor isolado. bash test.sh transmite a amostra localmente na mesma porta durante o ensaio, portanto use só em bancada com o OBS desconectado. Motion.swift é o compositor integrado. Para compilar com suporte opcional a SRT, defina `SRT_BIN` conforme o [guia de compilação](../README.md).

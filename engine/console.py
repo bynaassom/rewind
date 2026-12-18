@@ -180,6 +180,7 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         raise ValueError('Selecione entradas diferentes')
     global monitor
     config=config or {}
+    width,height=(1920,1080) if config.get("fullHD") is True else (1280,720)
     names=devices_list() if any(x.isdecimal() for x in devices) else {}
     if any(x.isdecimal() and (x not in names or names[x]!=config.get('names',{}).get(x)) for x in devices):
         raise ValueError('Dispositivo mudou. Atualize a lista e selecione novamente.')
@@ -205,7 +206,7 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
                     f'udp://0.0.0.0:{dev[4:]}?timeout=5000000&overrun_nonfatal=1&reuse=0']
         if dev:
             return ['-f','avfoundation','-framerate',rate,'-video_size',size,'-i',dev+':none']
-        return ['-re','-f','lavfi','-i',f'testsrc2=size=1280x720:rate={fps}']
+        return ['-re','-f','lavfi','-i',f'testsrc2=size={width}x{height}:rate={fps}']
     video='V' if training else 'v'
     def fit(width,height):
         scale=f'scale={width}:{height}'
@@ -224,12 +225,12 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     recording=devices[:1] if only else devices
     for i,dev in enumerate(recording):
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
-        vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(1280,720)},setsar=1,format=yuv420p'
+        vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(width,height)},setsar=1,format=yuv420p'
         args+=['-map',f'0:{video}:0','-map','1:a:0','-vf',vf,'-ar','48000','-c:v','libx264','-preset',
                'ultrafast','-g','1' if config.get('intra') is True else '10','-sc_threshold','0','-c:a','aac','-f','segment',
                '-segment_time','1','-reset_timestamps','1',str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+preview(i,0)
         commands.append(args)
-    buffer.runs[buffer.current].update(training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
+    buffer.runs[buffer.current].update(width=width,height=height,training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
     buffer.save(buffer.current)
     try:
         if only:monitor=launch(cmd+source(1,second)+preview(1,0))

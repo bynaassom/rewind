@@ -1,10 +1,25 @@
-# REWIND for Mac 0.3.8 · Operator guide
+# REWIND for Mac 0.4.6 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
 
 This experimental build uses SwiftUI and AVFoundation. The local build bundles Python, FFmpeg, and ffprobe and signs the app locally on Apple Silicon. No browser is required.
 
 **Quit any previous version first.** All versions share the catalog at `~/Library/Application Support/REWIND/sessao`. Only one instance can use it at a time. The interface is in Portuguese. Bold menu names match the controls on screen.
+
+
+### Full HD program and slow motion
+
+On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
+
+Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+
+**M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
+
+- **OBS** sends MPEG-TS to `udp://127.0.0.1:19736`.
+- **SRT** calls an IPv4 listener on the configured port. Output is unencrypted. Use a trusted network.
+- **NDI** publishes **REWIND PGM** on your network. The NDI runtime is required. Check recipients before starting.
+
+On Windows, extract the folder and open `Console.cmd` if permitted by local policy. Preview requires Windows Media Player. Place a compatible FFmpeg next to RWND.exe to export. Play at least five seconds and select **Marcar 5 s** to export a slow motion clip ending at the playhead. **GPU · 1080p60** uses the end of the file. Windows preview does not yet interpolate in real time.
 
 ## Set up cameras and ATEM
 
@@ -59,7 +74,7 @@ Build with [NDI support](../README.en.md). Install the [official runtime](https:
 1. In **Entradas**, select **Rede · NDI nativo** for one camera.
 2. Start the sender, click **Buscar NDI** (Find NDI), and choose the source by name. Allow local network access if prompted.
 3. Match the exact progressive resolution and rate. Supported formats are 720p and 1080p at 25, 29.97, 30, 50, 59.94, or 60 fps. A mismatch stops the input.
-4. Confirm, start recording, and check **Monitores**. Recordings use 720p30 or 720p60 with silent audio. The gap counter uses FFmpeg’s reconstructed clock and cannot measure NDI packet loss.
+4. Confirm, start recording, and check **Monitores**. By default recordings use 720p30 or 720p60 with silent audio. The gap counter uses FFmpeg’s reconstructed clock and cannot measure NDI packet loss.
 
 In `test_ndi.py`, a synthetic sender used a test group on the same Mac. The receiver discovered the source and saved 90 frames of changing video at 720p30. External sources and simultaneous NDI inputs remain unverified.
 
@@ -133,11 +148,11 @@ Watch for distortion along edges, where arms cross, during fast movements, and a
 
 ## Export and output
 
-**Exportar MP4 → Programa** saves a silent 1280 × 720 sequence at 60 fps with speed curves and framing. Wait for Finder to open before quitting. **Original com áudio** uses the earlier exporter for cuts without zoom or curves. Audio export occupies the engine until completion. The library original stays intact.
+**Exportar MP4 → Programa** saves a silent 1280 × 720 / 1920 × 1080 sequence at 60 fps with speed curves and framing. Wait for Finder to open before quitting. **Original com áudio** uses the earlier exporter for cuts without zoom or curves. Audio export occupies the engine until completion. The library original stays intact.
 
 ### Local OBS output · experimental
 
-Click **OBS · ligar** to send the silent Program feed as MPEG-TS/H.264 at a nominal 720p30. In OBS, add a Media Source, clear Local File, enter `udp://127.0.0.1:19736`, and set the input format to `mpegts`. Check the preview and latency before use.
+Click **OBS · ligar** to send the silent Program feed as MPEG-TS/H.264 at a nominal 720p30 or 1080p60. In OBS, add a Media Source, clear Local File, enter `udp://127.0.0.1:19736`, and set the input format to `mpegts`. Check the preview and latency before use.
 
 REWIND cannot switch OBS scenes or confirm reception. Use only one receiver per port. Local processes can read the stream. Turn it off when finished. Avoid feeding OBS Virtual Camera into a scene that plays its own output.
 

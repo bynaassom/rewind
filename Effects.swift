@@ -8,12 +8,12 @@ struct Crop:Codable {
   return CGAffineTransform(a:s,b:0,c:0,d:s,tx:(output.width-source.width*s)*x,ty:(output.height-source.height*s)*y)
  }
 }
-func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  let (asset,points)=try movie(cuts,clips)
  let base=asset.tracks(withMediaType:.video)[0]
  let video=AVMutableVideoComposition()
  video.frameDuration=CMTime(value:1,timescale:60)
- video.renderSize=CGSize(width:1280,height:720)
+ video.renderSize=fullHD ? CGSize(width:1920,height:1080):CGSize(width:1280,height:720)
  let next=blend ? asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid):nil
  var shifted=[AVCompositionTrackSegment](),instructions=[AVMutableVideoCompositionInstruction]()
  for (j,cut) in cuts.enumerated(){
@@ -61,7 +61,7 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
 extension Desk {
  func exportProgram(){
   do {
-   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4)
+   let (asset,_,video)=try renderPlan(cuts,clips,blend:blend,motion:quality>=2,wide:quality==3,shared:quality==4,fullHD:fullHD)
    guard let job=AVAssetExportSession(asset:asset,presetName:AVAssetExportPresetHighestQuality) else{throw CocoaError(.fileWriteUnknown)}
    let url=media.appendingPathComponent(UUID().uuidString+".mp4")
    job.outputURL=url;job.outputFileType = .mp4;job.videoComposition=video

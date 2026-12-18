@@ -5,12 +5,14 @@ use std::{
     process::Stdio,
 };
 use wgpu::*;
+#[cfg(test)]
 const SIZE: usize = 1280 * 720 * 4;
 struct Motion {
     device: Device,
     queue: Queue,
     pipeline: ComputePipeline,
     group: BindGroup,
+    reverse: BindGroup,
     a: Buffer,
     b: Buffer,
     out: Buffer,
@@ -87,28 +89,32 @@ impl Motion {
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let group = device.create_bind_group(&BindGroupDescriptor {
-            label: None,
-            layout: &pipeline.get_bind_group_layout(0),
-            entries: &[
-                BindGroupEntry {
-                    binding: 0,
-                    resource: a.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: b.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 2,
-                    resource: out.as_entire_binding(),
-                },
-                BindGroupEntry {
-                    binding: 3,
-                    resource: params.as_entire_binding(),
-                },
-            ],
-        });
+        let bind = |a: &Buffer, b: &Buffer| {
+            device.create_bind_group(&BindGroupDescriptor {
+                label: None,
+                layout: &pipeline.get_bind_group_layout(0),
+                entries: &[
+                    BindGroupEntry {
+                        binding: 0,
+                        resource: a.as_entire_binding(),
+                    },
+                    BindGroupEntry {
+                        binding: 1,
+                        resource: b.as_entire_binding(),
+                    },
+                    BindGroupEntry {
+                        binding: 2,
+                        resource: out.as_entire_binding(),
+                    },
+                    BindGroupEntry {
+                        binding: 3,
+                        resource: params.as_entire_binding(),
+                    },
+                ],
+            })
+        };
+        let group = bind(&a, &b);
+        let reverse = bind(&b, &a);
         Ok(Self {
             device,
             params,
@@ -117,6 +123,7 @@ impl Motion {
             queue,
             pipeline,
             group,
+            reverse,
             a,
             b,
             out,
@@ -124,10 +131,23 @@ impl Motion {
             name: format!("{:?} · {}", info.backend, info.name),
         })
     }
+    #[cfg(test)]
     fn midpoint(&self, a: &[u8], b: &[u8], dst: &mut [u8]) -> Result<(), String> {
         self.frame(a, b, dst, 0.5, false)
     }
     fn frame(&self, a: &[u8], b: &[u8], dst: &mut [u8], t: f32, bgra: bool) -> Result<(), String> {
+        self.dispatch(a, b, dst, t, bgra, None)
+    }
+    // Sequential export keeps the previous second frame resident for the next pair.
+    fn dispatch(
+        &self,
+        a: &[u8],
+        b: &[u8],
+        dst: &mut [u8],
+        t: f32,
+        bgra: bool,
+        reuse: Option<bool>,
+    ) -> Result<(), String> {
         let len = (self.width * self.height * 4) as usize;
         if [a.len(), b.len(), dst.len()] != [len; 3] || !(0.0..=1.0).contains(&t) {
             return Err("Quadro inválido".into());
@@ -145,13 +165,17 @@ impl Motion {
         .map(f32::to_le_bytes);
         self.queue
             .write_buffer(&self.params, 0, params.as_flattened());
-        self.queue.write_buffer(&self.a, 0, a);
-        self.queue.write_buffer(&self.b, 0, b);
+        if reuse.is_none() {
+            self.queue.write_buffer(&self.a, 0, a);
+        }
+        let reversed = reuse == Some(true);
+        self.queue
+            .write_buffer(if reversed { &self.a } else { &self.b }, 0, b);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &self.group, &[]);
+            pass.set_bind_group(0, if reversed { &self.reverse } else { &self.group }, &[]);
             pass.dispatch_workgroups(self.width.div_ceil(32), self.height.div_ceil(32), 1);
         }
         encoder.copy_buffer_to_buffer(&self.out, 0, &self.readback, 0, len as u64);
@@ -172,10 +196,13 @@ impl Motion {
     }
 }
 
-fn pump(gpu: &Motion, mut input: impl Read, mut output: impl Write) -> Result<(), String> {
-    let mut a = vec![0; SIZE];
-    let mut b = vec![0; SIZE];
-    let mut mid = vec![0; SIZE];
+fn pump(gpu: &Motion, mut input: impl Read, mut output: impl Write) -> Result<usize, String> {
+    let mut count = 1;
+    let size = (gpu.width * gpu.height * 4) as usize;
+    let mut reuse = None;
+    let mut a = vec![0; size];
+    let mut b = vec![0; size];
+    let mut mid = vec![0; size];
     input
         .read_exact(&mut a)
         .map_err(|_| "Sem vídeo decodificável")?;
@@ -191,28 +218,54 @@ fn pump(gpu: &Motion, mut input: impl Read, mut output: impl Write) -> Result<()
         input
             .read_exact(&mut b[1..])
             .map_err(|_| "Quadro incompleto")?;
-        gpu.midpoint(&a, &b, &mut mid)?;
+        gpu.dispatch(&a, &b, &mut mid, 0.5, false, reuse)?;
+        count += 1;
+        reuse = Some(!reuse.unwrap_or(false));
         write(&mut output, &mid)?;
         std::mem::swap(&mut a, &mut b);
     }
-    Ok(())
+    Ok(count)
 }
 
 pub fn export(source: &Path) -> Result<(PathBuf, String), String> {
+    export_profile(source, false, None)
+}
+pub fn export_profile(
+    source: &Path,
+    hd: bool,
+    end_ms: Option<u64>,
+) -> Result<(PathBuf, String), String> {
     let source = source.canonicalize().map_err(|_| "Arquivo indisponível")?;
     if !source.is_file() {
         return Err("Escolha um vídeo local".into());
     }
-    let out = super::output(&source)?;
-    let gpu = Motion::new()?;
+    let out;
+    if let Some(ms) = end_ms {
+        if ms < 5000 {
+            return Err("Avance até pelo menos 5 segundos".into());
+        }
+        let mut name = source.file_stem().ok_or("Nome inválido")?.to_owned();
+        name.push(format!("-RWND-{ms}ms.mp4"));
+        out = source.with_file_name(name);
+        if out.exists() {
+            return Err("Este lance já foi salvo".into());
+        }
+    } else {
+        out = super::output(&source)?;
+    }
+    let gpu = if hd {
+        Motion::sized(1920, 1080)?
+    } else {
+        Motion::new()?
+    };
     let hardware = hardware_encoder();
     let mut codec = hardware.unwrap_or("libx264");
-    if let Err(error) = encode(&source, &out, &gpu, codec) {
+    if let Err(error) = encode(&source, &out, &gpu, codec, end_ms) {
         if hardware.is_none() || error != "Falha ao salvar vídeo" {
             return Err(error);
         }
         codec = "libx264";
-        encode(&source, &out, &gpu, codec)?;
+        encode(&source, &out, &gpu, codec, end_ms)?;
     }
     Ok((out, format!("{} · {codec}", gpu.name)))
 }
@@ -285,15 +338,34 @@ fn configure_encoder(cmd: &mut std::process::Command, codec: &str) {
     ]);
 }
 
-fn encode(source: &Path, out: &Path, gpu: &Motion, codec: &str) -> Result<(), String> {
+fn encode(
+    source: &Path,
+    out: &Path,
+    gpu: &Motion,
+    codec: &str,
+    end_ms: Option<u64>,
+) -> Result<(), String> {
     let tmp = out.with_extension(format!("{}.gpu.part.mp4", std::process::id()));
     let file = std::fs::File::create_new(&tmp).map_err(|_| "Destino indisponível")?;
     // Own the temporary file before starting either process.
     let run = || -> Result<(), String> {
         let mut encoder = super::ffmpeg()?;
+        let hd = gpu.width == 1920;
+        let fps = if hd { "60" } else { "30" };
         encoder.args([
-            "-v", "error", "-nostdin", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "1280x720",
-            "-r", "30", "-i", "pipe:0",
+            "-v",
+            "error",
+            "-nostdin",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-s",
+            if hd { "1920x1080" } else { "1280x720" },
+            "-r",
+            fps,
+            "-i",
+            "pipe:0",
         ]);
         configure_encoder(&mut encoder, codec);
         let mut enc = encoder
@@ -309,11 +381,10 @@ fn encode(source: &Path, out: &Path, gpu: &Motion, codec: &str) -> Result<(), St
             .spawn()
             .map_err(|_| "Falha ao iniciar codificador")?;
         let result = (|| {
-            let filter = concat!(
-                "setpts=PTS-STARTPTS,fps=30,",
-                "scale=1280:720:force_original_aspect_ratio=decrease:reset_sar=1,",
-                "pad=1280:720:(ow-iw)/2:(oh-ih)/2"
-            );
+            let w = gpu.width;
+            let h = gpu.height;
+            let filter=format!("setpts=PTS-STARTPTS,fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease:reset_sar=1,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2");
+            let seek = end_ms.map(|ms| format!("{}.{:03}", ms / 1000 - 5, ms % 1000));
             let mut dec = super::ffmpeg()?
                 .args([
                     "-v",
@@ -322,8 +393,8 @@ fn encode(source: &Path, out: &Path, gpu: &Motion, codec: &str) -> Result<(), St
                     "-nostdin",
                     "-protocol_whitelist",
                     "file",
-                    "-sseof",
-                    "-5",
+                    if seek.is_some() { "-ss" } else { "-sseof" },
+                    seek.as_deref().unwrap_or("-5"),
                     "-i",
                 ])
                 .arg(&source)
@@ -332,9 +403,9 @@ fn encode(source: &Path, out: &Path, gpu: &Motion, codec: &str) -> Result<(), St
                     "0:V:0",
                     "-an",
                     "-vf",
-                    filter,
+                    &filter,
                     "-frames:v",
-                    "150",
+                    if hd { "300" } else { "150" },
                     "-pix_fmt",
                     "rgba",
                     "-f",
@@ -352,7 +423,10 @@ fn encode(source: &Path, out: &Path, gpu: &Motion, codec: &str) -> Result<(), St
                 let _ = dec.kill();
             }
             let status = dec.wait().map_err(|_| "Falha no decodificador")?;
-            result?;
+            let frames = result?;
+            if end_ms.is_some() && frames != if hd { 300 } else { 150 } {
+                return Err("Lance incompleto. Confira a posição no vídeo.".into());
+            }
             if !status.success() {
                 return Err("Falha ao ler vídeo".into());
             }
@@ -399,6 +473,14 @@ fn translation() {
         let end = (y + 1) * 5120 - 128;
         assert!(out[start..end] == a[start - 8..end - 8], "row {y}");
     }
+    let input = [&a[..], &b[..], &a[..], &a[..]].concat();
+    let mut output = Vec::new();
+    pump(&gpu, &input[..], &mut output).unwrap();
+    assert_eq!(output.len(), SIZE * 8);
+    assert!(&output[SIZE..2 * SIZE] == &out[..]);
+    gpu.midpoint(&b, &a, &mut out).unwrap();
+    assert!(&output[3 * SIZE..4 * SIZE] == &out[..]);
+    assert!(&output[5 * SIZE..6 * SIZE] == &a[..]);
     gpu.midpoint(&a, &a, &mut out).unwrap();
     assert!(out == a);
 }

@@ -1,12 +1,24 @@
-# RWND 0.4.5 · Windows x64 / macOS
+# RWND 0.4.6 · Windows x64 / macOS
 
 ## Português
 
 **Diagnóstico Windows x64** · Extraia tudo em uma pasta gravável e abra `Testar-GPU.cmd`. O `GPU-Check.exe` usa a `rwnd.dll` ao lado dele, sem FFmpeg ou vídeos pessoais. O relatório local `RWND-GPU-*.txt` identifica a placa e a interface, testa cinco posições de um deslocamento de quatro pixels (região interna nos intermediários) e mede 120 interpolações por resolução com transferências. O p95 é o tempo que cobre 95% das medições. Acima de 16,67 ms, a etapa já ultrapassa o tempo de um quadro a 60 fps. O teste exclui captura, reprodução e codificação. O RWND.exe usa o mesmo motor compilado internamente para exportar arquivos. O console de prévia ao vivo no Windows continua pendente.
 
+### Programa e câmera lenta em Full HD
+
+No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
+
+Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+
+- **OBS** envia para `udp://127.0.0.1:19736` em MPEG-TS.
+- **SRT** envia em modo caller. Informe o IPv4 e a porta de um receptor listener. Esta saída não usa criptografia. Use apenas em rede confiável.
+- **NDI** anuncia **REWIND PGM** na rede. Exige o runtime NDI. Verifique os destinatários antes de ligar.
+
+No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. A prévia experimental usa Windows Media Player. Para exportar, coloque um FFmpeg compatível ao lado de RWND.exe. Em um vídeo de treino, avance pelo menos cinco segundos e use **Marcar 5 s** para gerar uma cópia em câmera lenta até a posição atual. O botão **GPU · 1080p60** usa o fim do arquivo. A prévia do Windows ainda não usa interpolação em tempo real.
+
 ### Interpolação experimental por GPU
 
-No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a interpolação na prévia, na fila e na exportação de programa. A saída do console permanece em 720p60. O motor compartilhado processa quadros BGRA sem redimensionamento e com linhas contíguas. O compositor Metal nativo assume cortes com zoom, conversões de tamanho e falhas do motor compartilhado. Use **Original** para avaliar contato.
+No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a interpolação na prévia, na fila e na exportação de programa. O programa usa 720p60 ou 1080p60. O motor compartilhado processa quadros BGRA sem redimensionamento e com linhas contíguas. O compositor Metal nativo assume cortes com zoom, conversões de tamanho e falhas do motor compartilhado. Use **Original** para avaliar contato.
 
 Na exportação de arquivo pelo Rust, o REWIND testa o codificador H.264 antes de iniciar. No Mac usa VideoToolbox. No Windows tenta NVENC, Quick Sync e AMF, conforme o FFmpeg e os drivers disponíveis. Se nenhum funcionar, tenta libx264 na CPU. O aviso final identifica o codificador utilizado. A aceleração de codificação desta opção não muda a captura ou a saída OBS.
 
@@ -44,9 +56,21 @@ Use um vídeo fechado com pelo menos cinco segundos e duração conhecida em dis
 
 **Windows x64 diagnostics** · Extract everything to a writable folder and open `Testar-GPU.cmd`. `GPU-Check.exe` uses the adjacent `rwnd.dll` without FFmpeg or personal media. The local `RWND-GPU-*.txt` report names the adapter and backend, checks five positions of a four-pixel shift (interior pixels for intermediate frames), then times 120 interpolations per resolution including transfers. The p95 is the 95th percentile. Times above 16.67 ms exceed one frame at 60 fps. Capture, playback and encoding are excluded. RWND.exe embeds the same engine for file export. The live Windows preview console is still pending.
 
+### Full HD program and slow motion
+
+On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
+
+Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+
+- **OBS** sends MPEG-TS to `udp://127.0.0.1:19736`.
+- **SRT** calls an IPv4 listener on the configured port. Output is unencrypted. Use a trusted network.
+- **NDI** publishes **REWIND PGM** on your network. The NDI runtime is required. Check recipients before starting.
+
+On Windows, extract the folder and open `Console.cmd` if permitted by local policy. Preview requires Windows Media Player. Place a compatible FFmpeg next to RWND.exe to export. Play at least five seconds and select **Marcar 5 s** to export a slow motion clip ending at the playhead. **GPU · 1080p60** uses the end of the file. Windows preview does not yet interpolate in real time.
+
 ### Experimental GPU interpolation
 
-On Mac select **Montagem → 60 fps → Rust GPU · beta** to enable interpolation for preview, queue playback and program export. Console output remains 720p60. The shared renderer accepts unscaled tightly packed BGRA frames. Native Metal handles zoom, resizing and shared renderer failures. Choose **Original** to judge contact.
+On Mac select **Montagem → 60 fps → Rust GPU · beta** to enable interpolation for preview, queue playback and program export. Program output is 720p60 or 1080p60. The shared renderer accepts unscaled tightly packed BGRA frames. Native Metal handles zoom, resizing and shared renderer failures. Choose **Original** to judge contact.
 
 Rust file export probes H.264 encoders before starting. It tries VideoToolbox on Mac and NVENC, Quick Sync and AMF on Windows depending on the FFmpeg build and installed drivers. It falls back to CPU encoding with libx264. The completion message identifies the encoder. This change applies only to Rust file export. Capture and OBS output keep their own encoding paths.
 

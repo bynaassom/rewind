@@ -57,6 +57,22 @@ extension Console {
    }
    HStack{Text("Entradas de vídeo").font(.headline);Spacer()
     Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}.disabled(d.live || !d.trainingPaths.isEmpty)}
+   HStack{
+    Picker("Saída",selection:$d.programRoute){
+     ForEach(ProgramRoute.allCases,id:\.self){route in Text(route.rawValue).tag(route)}
+    }.frame(width:170)
+    if d.programRoute == .srt {
+     TextField("IPv4",text:$d.srtHost).frame(width:124)
+     TextField("Porta",text:$d.srtPort).frame(width:58)
+    }
+   }.disabled(d.feed != nil)
+   Text(d.programRoute == .ndi ? "REWIND PGM · visível na rede ao ligar":d.programRoute == .srt ? "Caller · sem criptografia · use rede confiável":"UDP local · porta 19736").font(.caption)
+   Toggle("Full HD · captura 1080p e programa 1080p60",isOn:$d.fullHD)
+    .disabled(d.live || d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
+    .onChange(of:d.fullHD){ enabled in
+     if enabled {d.fps=60}
+     d.refreshCutPreview()
+    }
    Toggle("Quadros independentes · câmera lenta (mais disco)",isOn:$d.intra)
    Text("Buscar dispositivos redefine as entradas para simulação e desliga B, C e D.").foregroundStyle(.secondary)
    ScrollView {

@@ -8,6 +8,7 @@ mkdir "$D/sessao"
 size=640x360
 if [ "${RW_SHARED:-0}" = 1 ]; then
  size=1280x720
+ if [ "${RW_HD:-0}" = 1 ]; then size=1920x1080; fi
  mkdir "$D/runtime"
  cp REWIND.app/Contents/Resources/runtime/librwnd.dylib "$D/runtime/"
  swiftc -O -suppress-warnings Motion.swift test_shared_gpu.swift -o "$D/shared"
@@ -18,7 +19,9 @@ swiftc -suppress-warnings "$D/Core.swift" Extras.swift Effects.swift Motion.swif
 "$D/test" demo.mp4
 ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames,duration "$D/sessao/check.mp4"
 python3 - "$D/sessao/check.mp4" <<'PY'
-import sys,subprocess
+import sys,subprocess,os
+if os.getenv('RW_HD')=='1':
+ assert subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=width,height,r_frame_rate','-of','csv=p=0',sys.argv[1]]).strip()==b'1920,1080,60/1'
 def pixels(x):
  return subprocess.check_output(['ffmpeg','-v','error','-i',sys.argv[1],'-vf',f'crop=100:100:{x}:100,scale=1:1,format=gray','-f','rawvideo','-'])
 a,b=pixels(100),pixels(1080)

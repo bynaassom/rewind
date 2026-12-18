@@ -6,11 +6,25 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.4.5 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.4.6 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+
+### Programa e câmera lenta em Full HD
+
+No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
+
+Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+
+**Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
+
+- **OBS** envia para `udp://127.0.0.1:19736` em MPEG-TS.
+- **SRT** envia em modo caller. Informe o IPv4 e a porta de um receptor listener. Esta saída não usa criptografia. Use apenas em rede confiável.
+- **NDI** anuncia **REWIND PGM** na rede. Exige o runtime NDI. Verifique os destinatários antes de ligar.
+
+No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. A prévia experimental usa Windows Media Player. Para exportar, coloque um FFmpeg compatível ao lado de RWND.exe. Em um vídeo de treino, avance pelo menos cinco segundos e use **Marcar 5 s** para gerar uma cópia em câmera lenta até a posição atual. O botão **GPU · 1080p60** usa o fim do arquivo. A prévia do Windows ainda não usa interpolação em tempo real.
 
 ### Interpolação experimental por GPU
 
-No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a interpolação na prévia, na fila e na exportação de programa. A saída do console permanece em 720p60. O motor compartilhado processa quadros BGRA sem redimensionamento e com linhas contíguas. O compositor Metal nativo assume cortes com zoom, conversões de tamanho e falhas do motor compartilhado. Use **Original** para avaliar contato.
+No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a interpolação na prévia, na fila e na exportação de programa. O programa usa 720p60 ou 1080p60. O motor compartilhado processa quadros BGRA sem redimensionamento e com linhas contíguas. O compositor Metal nativo assume cortes com zoom, conversões de tamanho e falhas do motor compartilhado. Use **Original** para avaliar contato.
 
 Na exportação de arquivo pelo Rust, o REWIND testa o codificador H.264 antes de iniciar. No Mac usa VideoToolbox. No Windows tenta NVENC, Quick Sync e AMF, conforme o FFmpeg e os drivers disponíveis. Se nenhum funcionar, tenta libx264 na CPU. O aviso final identifica o codificador utilizado. A aceleração de codificação desta opção não muda a captura ou a saída OBS.
 
@@ -34,11 +48,11 @@ Na versão 0.4.3 para Mac, os dois modos Metal evitam calcular movimento nos ext
 | 2. Motor Rust compartilhado | Em andamento | A seleção de trechos e a contagem de segundos completos já usam Rust. Migrar o controle dos gravadores, a reconexão e a limpeza sem perder sessões antigas. |
 | 3. Captura Windows x64 | Protótipo compilado | Testar uma câmera DirectShow e a simulação no Windows. Depois, ampliar para quatro canais e verificar se os demais continuam gravando quando um falha. |
 | 4. Catálogo e sincronia | Em andamento | Reabrir a mesma tomada nos dois sistemas preservando os rounds, cortes, vínculos e ajustes em quadros. O [CLI Rust](replay-core/README.md) já consulta quadros e planeja cortes sincronizados com quadros do replay portátil de 5 s ou da tomada original (`--resolve-source`, `--source-cut`). |
-| 5. Console Windows | Planejado | Completar o fluxo de marcação, prévia, fila, atalhos e saída limpa sem interromper a captura. |
+| 5. Console Windows | Protótipo | Completar o fluxo de marcação, prévia, fila, atalhos e saída limpa sem interromper a captura. |
 | 6. Câmera lenta e rede | Experimental | Comparar Metal e uma implementação para GPU no Windows com os mesmos vídeos. Validar SRT, UDP, NDI e gravações ISO com fontes externas. |
 | 7. Operação ao vivo | Pendente | Medir perdas de quadros, deriva, latência e uso de disco em gravações prolongadas. Conferir retorno à ATEM e recepção no OBS antes de recomendar uso em eventos. |
 
-**Protótipo Windows 0.4.5** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
+**Protótipo Windows 0.4.6** · [Guia do motor e do Windows](replay-core/README.md). A gravação Windows é limitada a uma fonte, sem áudio, por até 60 segundos de vídeo. O console multicâmera continua disponível apenas no Mac.
 
 ## Compilar no Mac
 
@@ -78,7 +92,7 @@ Para analisar contato, escolha **Original**. Fusão e Metal geram imagens interm
 | Arquivos | Importação e acompanhamento de até quatro fontes. Gravações abertas precisam permitir leitura e busca. |
 | MPEG-TS por UDP | Incluído na compilação básica. Use uma rede isolada e confiável. |
 | SRT e NDI | Opcionais, ensaiados em rede local. As opções continuam visíveis sem os componentes. |
-| Programa | Janela de saída limpa, envio local experimental ao OBS e exportação MP4 em 720p60. |
+| Programa | Janela de saída limpa, OBS, SRT, NDI e exportação MP4 em 720p60 ou 1080p60. |
 
 ### Componentes opcionais
 

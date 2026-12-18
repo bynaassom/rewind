@@ -224,7 +224,12 @@ mod tests {
                 delta_frames: Some(-299),
             }],
         };
+        // Recuperação preserva B calibrada mesmo quando A foi perdida.
         assert_eq!(c.validate(), Ok(300));
+        c.angles[0].delta_frames = Some(300);
+        assert!(c.validate().is_err());
+        c.angles[0].delta_frames = Some(-300);
+        assert!(c.validate().is_err());
         c.angles[0].delta_frames = Some(i32::MIN);
         assert!(c.validate().is_err());
         c.angles[0].delta_frames = None;

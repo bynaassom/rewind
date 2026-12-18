@@ -3,99 +3,216 @@ import SwiftUI
 import CoreImage
 
 // Programme-only feed. Keep the last frame while frozen, black on Stop.
+enum ProgramRoute:String,CaseIterable {
+ case obs="OBS",srt="SRT",ndi="NDI"
+}
 final class LocalFeed {
- let worker=DispatchQueue(label:"rewind.localfeed")
+ private var bridge:Process?
+ private let encoderDone=DispatchSemaphore(value:0)
+ private var destination="OBS"
+ let worker=DispatchQueue(label:"rewind.localfeed",qos:.userInitiated)
  let process=Process(),pipe=Pipe()
  var timer:Timer?
  var tap:AVPlayerItemVideoOutput?
  weak var attached:AVPlayerItem?
- let black=Data(count:1280*720*4)
+ let width:Int,height:Int,fps:Int
+ private var black:Data
+ private var nv12=false
+ private var termination:NSObjectProtocol?
+ private(set) var skipped=0
+ private var origin=0.0
+ private var ticks=0
+ init(fullHD:Bool=false){
+  width=fullHD ? 1920:1280; height=fullHD ? 1080:720; fps=fullHD ? 60:30
+  black=Data(count:width*height*4)
+ }
  var last:Data?
- var writing=false
+ private var pending=0
  var stopped=false
  var onFailure:((String)->Void)?
  private let context=CIContext(options:[.cacheIntermediates:false])
- func start(_ player:AVPlayer,executable:URL)throws{
+ func start(_ player:AVPlayer,executable:URL,route:ProgramRoute = .obs,host:String="127.0.0.1",port:Int=9000)throws{
   guard !stopped, timer == nil else {throw CocoaError(.executableLoad)}
   process.executableURL=executable
-  process.arguments=["-nostdin","-v","error","-f","rawvideo","-pix_fmt","bgra","-s","1280x720","-r","30","-i","pipe:0","-an","-c:v","libx264","-preset","ultrafast","-tune","zerolatency","-pix_fmt","yuv420p","-crf","18","-g","15","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
+  nv12 = route != .ndi && fps==60
+  if nv12 {
+   black=Data(repeating:16,count:width*height)
+   black.append(Data(repeating:128,count:width*height/2))
+  }
+  let encoder = fps==60 ? ["h264_videotoolbox","-realtime","1","-allow_sw","1","-bf","0","-b:v","14M"]:["libx264","-preset","ultrafast","-tune","zerolatency","-crf","18"]
+  process.arguments=["-nostdin","-v","error","-f","rawvideo","-pix_fmt",nv12 ? "nv12":"bgra","-s","\(width)x\(height)","-framerate","\(fps)","-use_wallclock_as_timestamps","1","-i","pipe:0","-fps_mode","cfr","-r","\(fps)","-an","-c:v"]+encoder+["-pix_fmt","yuv420p","-g","\(fps/2)","-flush_packets","1","-f","mpegts","udp://127.0.0.1:19736?pkt_size=1316"]
+  destination=route.rawValue
+  let folder=executable.deletingLastPathComponent()
+  var transport:(Pipe,Pipe)?
+  switch route {
+  case .obs:break
+  case .ndi:
+   process.executableURL=folder.appendingPathComponent("rw-ndi")
+   process.arguments=["--program",fps==60 ? "1080p60":"720p30"]
+  case .srt:
+   var address=in_addr()
+   guard inet_pton(AF_INET,host,&address)==1, !host.utf8.contains(0),
+         let first=host.split(separator:".").first.flatMap({Int($0)}),
+         (1...223).contains(first),(1024...65535).contains(port) else {throw CocoaError(.fileReadInvalidFileName)}
+   let relay=Process(),stream=Pipe()
+   relay.executableURL=folder.appendingPathComponent("srt-live-transmit")
+   relay.arguments=["-q","-c:1024","-buffering:256","file://con","srt://"+host+":"+String(port)+"?mode=caller&latency=400"]
+   relay.standardInput=stream
+   relay.standardOutput=FileHandle.nullDevice
+   let encoded=Pipe()
+   process.standardOutput=encoded
+   transport=(encoded,stream)
+   _ = fcntl(stream.fileHandleForWriting.fileDescriptor,F_SETNOSIGPIPE,1)
+   process.arguments=Array(process.arguments!.dropLast())+["pipe:1"]
+   relay.terminationHandler={ [weak self] _ in
+    DispatchQueue.main.async {
+     guard let self,!self.stopped else{return}
+     self.stop();self.onFailure?("Saída SRT interrompida")
+    }
+   }
+   bridge=relay
+  }
   process.standardInput=pipe
   _ = fcntl(pipe.fileHandleForWriting.fileDescriptor,F_SETNOSIGPIPE,1)
-  process.terminationHandler={ [weak self] task in
+  process.terminationHandler={ [weak self,encoderDone] task in
+   encoderDone.signal()
    DispatchQueue.main.async {
     guard let self,!self.stopped else{return}
     self.stop()
-    self.onFailure?("Saída OBS interrompida · FFmpeg encerrou (\(task.terminationStatus))")
+    self.onFailure?("Saída \(self.destination) interrompida · processo encerrou (\(task.terminationStatus))")
    }
   }
-  try process.run()
-  timer=Timer.scheduledTimer(withTimeInterval:1/30.0,repeats:true){[weak self] _ in self?.tick(player)}
+  do {try bridge?.run();try process.run()}catch{stop();throw error}
+  if let (encoded,stream)=transport {
+   DispatchQueue.global(qos:.userInitiated).async {
+    // file://con zero-pads short reads. Use blocks that divide the pipe
+    // buffer size, then complete the final block with whole TS null packets.
+    let input=encoded.fileHandleForReading,output=stream.fileHandleForWriting
+    defer {try? input.close();try? output.close()}
+    do {
+     var block=Data(),total=0
+     while let data=try input.read(upToCount:1024-block.count),!data.isEmpty {
+      block.append(data);total+=data.count
+      if block.count==1024 {
+       try output.write(contentsOf:block)
+       block.removeAll(keepingCapacity:true)
+      }
+     }
+     if total%188==0 {
+      while block.count%1024 != 0 {
+       block.append(contentsOf:[0x47,0x1f,0xff,0x10]);block.append(Data(repeating:255,count:184))
+      }
+      for i in stride(from:0,to:block.count,by:1024) {
+       try output.write(contentsOf:block[i..<i+1024])
+      }
+     }
+    } catch {return}
+   }
+  }
+  termination=NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main){[weak self] _ in self?.stop(quitting:true)}
+  origin=ProcessInfo.processInfo.systemUptime
+  timer=Timer(timeInterval:1/Double(fps),repeats:true){[weak self] _ in self?.tick(player)}
+  if let timer {RunLoop.main.add(timer,forMode:.common)}
  }
  func tick(_ player:AVPlayer){
-  guard !stopped,!writing,process.isRunning else{return}
+  guard !stopped,process.isRunning else{return}
+  let elapsed=ProcessInfo.processInfo.systemUptime-origin
+  let slot=Int(elapsed*Double(fps))
+  skipped+=max(0,slot-ticks-1)
+  ticks=max(ticks+1,slot)
+  guard pending<3 else {skipped += 1;return}
   if attached !== player.currentItem || player.currentItem==nil {
    if let tap {attached?.remove(tap)}
    last=nil;tap=nil;attached=player.currentItem
    if let attached {
-    let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA])
+    let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA])
     attached.add(output);tap=output
    }
   }
   let time=player.currentTime()
   if let tap,tap.hasNewPixelBuffer(forItemTime:time),let buffer=tap.copyPixelBuffer(forItemTime:time,itemTimeForDisplay:nil) {
-   // Normalize every source size to the fixed rawvideo contract, with letterboxing.
-   let source=CIImage(cvPixelBuffer:buffer)
-   let size=source.extent
-   if size.width>0 && size.height>0 {
-    let scale=min(1280/size.width,720/size.height)
-    let normalized=source.transformed(by:CGAffineTransform(translationX:-size.minX,y:-size.minY))
-     .transformed(by:CGAffineTransform(scaleX:scale,y:scale))
-     .transformed(by:CGAffineTransform(translationX:(1280-size.width*scale)/2,y:(720-size.height*scale)/2))
-    let bounds=CGRect(x:0,y:0,width:1280,height:720)
-    let image=normalized.composited(over:CIImage(color:.black).cropped(to:bounds))
-    var frame=Data(count:black.count)
-    frame.withUnsafeMutableBytes { bytes in
-     if let base=bytes.baseAddress {
-      context.render(image,toBitmap:base,rowBytes:5120,bounds:bounds,format:.BGRA8,colorSpace:CGColorSpaceCreateDeviceRGB())
-     }
-    }
-    last=frame
-   }
+   if let data=frameData(buffer){last=data}
   }
-  writing=true
+  pending+=1
   let data=last ?? black
   worker.async { [self] in
    do {try pipe.fileHandleForWriting.write(contentsOf:data)}
    catch {
     DispatchQueue.main.async {
      guard !self.stopped else{return}
-     self.stop();self.onFailure?("Falha ao enviar imagem para OBS: "+error.localizedDescription)
+     self.stop();self.onFailure?("Falha ao enviar imagem para \(self.destination): "+error.localizedDescription)
     }
    }
-   DispatchQueue.main.async { self.writing=false }
+   DispatchQueue.main.async { self.pending-=1 }
   }
  }
- func stop(){
+ private func frameData(_ source:CVPixelBuffer)->Data? {
+  let format=nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA
+  var buffer=source
+  if CVPixelBufferGetWidth(source) != width || CVPixelBufferGetHeight(source) != height || CVPixelBufferGetPixelFormatType(source) != format {
+   let image=CIImage(cvPixelBuffer:source),bounds=CGRect(x:0,y:0,width:width,height:height)
+   let scale=min(bounds.width/image.extent.width,bounds.height/image.extent.height)
+   let scaled=image.transformed(by:CGAffineTransform(scaleX:scale,y:scale))
+   let centered=scaled.transformed(by:CGAffineTransform(translationX:bounds.midX-scaled.extent.midX,y:bounds.midY-scaled.extent.midY))
+   var dst:CVPixelBuffer?
+   guard CVPixelBufferCreate(nil,width,height,format,[kCVPixelBufferIOSurfacePropertiesKey:[:] as NSDictionary] as CFDictionary,&dst)==0,let dst else{return nil}
+   context.render(centered.composited(over:CIImage(color:.black).cropped(to:bounds)),to:dst)
+   buffer=dst
+  }
+  guard CVPixelBufferLockBaseAddress(buffer,.readOnly)==0 else{return nil}
+  defer {CVPixelBufferUnlockBaseAddress(buffer,.readOnly)}
+  var result=last ?? Data(count:black.count)
+  last=nil
+  let success=result.withUnsafeMutableBytes{(bytes:UnsafeMutableRawBufferPointer)->Bool in
+   guard let base=bytes.baseAddress else{return false}
+   for plane in 0..<(nv12 ? 2:1){
+    let stride=nv12 ? CVPixelBufferGetBytesPerRowOfPlane(buffer,plane):CVPixelBufferGetBytesPerRow(buffer)
+    let row=nv12 ? width:width*4,lines=plane==0 ? height:height/2
+    let target=base.advanced(by:plane*width*height)
+    guard stride>=row,let src=nv12 ? CVPixelBufferGetBaseAddressOfPlane(buffer,plane):CVPixelBufferGetBaseAddress(buffer) else{return false}
+    if stride==row {memcpy(target,src,row*lines)}
+    else {for y in 0..<lines {memcpy(target.advanced(by:y*row),src.advanced(by:y*stride),row)}}
+   }
+   return true
+  }
+  return success ? result:nil
+ }
+ func stop(quitting:Bool=false){
   guard !stopped else{return}
   stopped=true;timer?.invalidate();timer=nil
+  if let termination {NotificationCenter.default.removeObserver(termination);self.termination=nil}
   if let tap {attached?.remove(tap)}
   tap=nil;attached=nil;last=nil
-  // Terminate before waiting for the writer: a full pipe must not block cleanup.
-  if process.isRunning {process.terminate()}
+  // Drain pending writes and the encoder before disconnecting the receiver.
   worker.async{[self] in try? pipe.fileHandleForWriting.close()}
+  if quitting {
+   if process.isRunning {process.terminate()}
+   if let bridge,bridge.isRunning {bridge.terminate()}
+   return
+  }
+  DispatchQueue.global(qos:.userInitiated).async{[self] in
+   if process.isRunning && encoderDone.wait(timeout:.now()+0.5) == .timedOut {
+    if process.isRunning {process.terminate()}
+    _=encoderDone.wait(timeout:.now()+0.3)
+   }
+   if let bridge,bridge.isRunning {
+    usleep(500000)
+    if bridge.isRunning {bridge.terminate()}
+   }
+  }
  }
 }
 extension Desk {
  func toggleFeed(){
-  if let feed {feed.stop();self.feed=nil;note="Saída OBS desligada";return}
-  let link=LocalFeed()
+  if let feed {feed.stop();self.feed=nil;note="Saída desligada";return}
+  let link=LocalFeed(fullHD:fullHD)
   link.onFailure={ [weak self,weak link] message in
    guard let self,let link,self.feed === link else{return}
    self.feed=nil;self.note=message
   }
   do{
-   try link.start(program,executable:Bundle.main.resourceURL!.appendingPathComponent("runtime/ffmpeg"))
-   feed=link;note="OBS · Fonte de mídia · udp://127.0.0.1:19736 · mpegts · sem áudio"
+   try link.start(program,executable:Bundle.main.resourceURL!.appendingPathComponent("runtime/ffmpeg"),route:programRoute,host:srtHost,port:Int(srtPort) ?? 0)
+   feed=link;note=programRoute == .ndi ? "NDI · REWIND PGM":programRoute == .srt ? "SRT · caller · "+srtHost+":"+srtPort:"OBS · Fonte de mídia · udp://127.0.0.1:19736 · mpegts · sem áudio"
   }catch{note=error.localizedDescription}
  }
 }
