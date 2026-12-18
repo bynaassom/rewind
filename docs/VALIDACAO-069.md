@@ -13,3 +13,42 @@
 14 IDs ausentes entre 1.200 esperados (1,17%). Na terceira rodada houve atividade de empacotamento no período do teste. A quarta falhou mesmo sem empacotamento. Na quinta, o emissor registrou três atrasos de temporizador, zero descartes por fila cheia e zero na partida. Nas duas primeiras, o contador do emissor incluía também 250 ms de retenção final, corrigido a partir da terceira. Isto não altera os IDs recebidos. Não há evidência de ganho sustentado. Investigar atrasos do temporizador e custo de preparação antes de aumentar filas.
 
 Outras verificações no Mac incluíram oito cenários de falha de saída, seis testes simulados de saúde e recuperação e barreira de lacunas. A comparação NDI descrita no README ocorreu antes da alteração do relógio e sem receptor. Faltam validação com quatro câmeras físicas, recepção NDI, SRT em rede real e execução em Windows. O Windows foi compilado para x64 e os scripts passaram por análise estática. A assinatura do Mac é local. Nenhum ensaio prolongado.
+
+## Reavaliação da RC1 em 18/12/2026
+
+Mac, uma carga de cada vez, sem mudança no aplicativo. Em três rodadas de
+`python3 test_frame_ids.py` (UDP local, 1080p60, 4 s), chegaram 239, 240 e 240
+IDs distintos em ordem, sem repetições internas. Faltou o ID 119 na primeira
+rodada, com um intervalo atrasado no emissor. Fila cheia e perdas na partida
+zeradas nas três. P95 estimado até o primeiro pacote de 46,9 / 51,4 / 49,2 ms.
+Uma perda em 720 (0,139%) excede 0,1%. Amostra curta, sem inferência sobre
+a taxa de falha em evento.
+
+O teste agora rejeita preto entre IDs e regressão após a primeira ocorrência
+do último ID. Com a verificação reforçada, uma rodada normal recebeu 240/240
+(p95 60,1 ms). Para reproduzir a falha, execute
+`RW_DELAY_TEST=1 python3 test_frame_ids.py`. Só a cópia temporária do emissor
+recebe três pausas de 39 ms. O teste deve continuar exigindo 240 IDs em ordem.
+Falhou com 234 IDs, três repetições, nenhum preto interno e p95 de 67 ms.
+Faltaram 41–42, 101–102 e 161–162. O emissor contou três atrasos, zero fila
+cheia e zero perda inicial. Uma execução preliminar reproduziu os mesmos IDs.
+
+Experimentos descartados sem alteração no motor:
+- Recuperar até dois intervalos no mesmo ciclo perdeu 13 IDs sob atraso.
+- Antecipar também a consulta em dois quadros perdeu os IDs 2 e 3.
+- Separar coleta e envio com antecipação de 1,5 intervalo recebeu 240, 237
+  e 236 IDs em condições normais, com 0, 3 e 4 repetições internas e p95 de
+  50,2 / 66,0 / 54,8 ms. Nenhuma perda de intervalo indicada no emissor.
+  Com pausas, recebeu 240 e 232 IDs. Sem ganho consistente.
+
+Com o runtime da RC1 e uma captura sintética, `python3 test_program.py OBS`
+e `RW_NDI_ASYNC=1 python3 test_program.py NDI` validaram separadamente
+recorte de 180 quadros, replay a 50%, congelamento, remoção do item, preto
+e encerramento. No emissor, quatro intervalos atrasados em OBS e cinco em
+NDI durante a reprodução, sem fila cheia ou perda inicial. Pico da coleta
+até escrita de 102 e 96 ms, respectivamente. O receptor NDI local coletou
+285 quadros completos após descoberta. Sem IDs e sem início simultâneo,
+esse total não mede perdas. OBS designa a rota UDP local sem abrir o OBS.
+Sem medição da tela, quatro fontes, rede externa ou Windows nesta rodada.
+
+Os oito cenários de falha e encerramento de `python3 test_output_failure.py` passaram.

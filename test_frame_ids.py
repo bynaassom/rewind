@@ -1,5 +1,5 @@
 """Local UDP loopback. IDs encoded in synthetic input only. No camera or OBS needed."""
-import bisect,json,socket,statistics,subprocess as sp,tempfile,time
+import os,bisect,json,socket,statistics,subprocess as sp,tempfile,time
 from pathlib import Path
 rt=Path("REWIND.app/Contents/Resources/runtime").resolve()
 with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
@@ -11,7 +11,22 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.S
     ts=root/'loop.ts'
     raw=b''.join(bytes(255 if i>>n&1 else 0 for n in range(16))*9 for i in range(1,241))
     sp.run([rt/'ffmpeg','-v','error','-f','rawvideo','-pix_fmt','gray','-s','16x9','-framerate','60','-i','-','-vf','scale=1920:1080:flags=neighbor','-pix_fmt','yuv420p','-c:v','libx264','-preset','ultrafast',src],input=raw,check=True)
-    (root/'Feed.swift').write_text(Path('Output.swift').read_text().split('extension Desk {')[0])
+    feed_source=Path('Output.swift').read_text().split('extension Desk {')[0]
+    inject=os.getenv("RW_DELAY_TEST")=="1"
+    if inject:
+        # Stall only the test copy, three times after startup, before reading timer data.
+        marker="let ticks=max(1,Int(source.data))"
+        assert feed_source.count(marker)==1
+        assert feed_source.count("var slot=0")==1
+        feed_source=feed_source.replace("var slot=0","var slot=0, nextDelay=100")
+        feed_source=feed_source.replace(marker, """
+   if slot>=nextDelay && nextDelay<=220 {
+    nextDelay+=60
+    Thread.sleep(forTimeInterval:0.039)
+    FileHandle.standardError.write(Data("injected stall 39 ms\\n".utf8))
+   }
+   """+marker)
+    (root/'Feed.swift').write_text(feed_source)
     (root/'main.swift').write_text("""
 import AVFoundation
 let player=AVPlayer(url:URL(fileURLWithPath:CommandLine.arguments[1]))
@@ -35,7 +50,7 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
 """)
     sp.run(['swiftc','-suppress-warnings',root/'Feed.swift',root/'main.swift','-o',root/'run'],check=True)
     offsets=[];arrival=[]
-    with (root/'clock').open('w') as out,ts.open('wb') as dst,sp.Popen([root/'run',src,rt/'ffmpeg'],stdout=out) as p:
+    with (root/'clock').open('w') as out,ts.open('wb') as dst,(root/'sender.log').open('w') as err,sp.Popen([root/'run',src,rt/'ffmpeg'],stdout=out,stderr=err) as p:
         deadline=time.monotonic()+15
         while True:
             if time.monotonic()>deadline:
@@ -47,12 +62,16 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
                 continue
             arrival.append(time.monotonic())
             offsets.append(dst.tell());dst.write(data)
-        assert p.wait()==0
+        status=p.wait()
+    log=(root/'sender.log').read_text()
+    print(log,end='')
+    assert status==0
+    if inject:assert log.count('injected stall 39 ms')==3
     samples=[tuple(map(float,l.split())) for l in (root/'clock').read_text().splitlines()]
     frames=json.loads(sp.check_output([rt/'ffprobe','-v','error','-select_streams','v','-show_frames','-show_entries','frame=pkt_pos','-of','json',ts]))['frames']
     raw=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','scale=16:1:flags=neighbor','-fps_mode','passthrough','-pix_fmt','gray','-f','rawvideo','-'])
     assert len(raw)==16*len(frames)
-    ids=[];delays=[]
+    ids=[];delays=[];positions=[]
     for j,f in enumerate(frames):
         i=sum((x>127)<<n for n,x in enumerate(raw[j*16:j*16+16]))
         if i==0:continue
@@ -61,11 +80,15 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
             t=(i-1)/60
             media,host=min(samples,key=lambda pair:abs(pair[0]-t))
             delays.append(1000*(arrival[bisect.bisect_right(offsets,int(f['pkt_pos']))-1]-host+media-t))
-        ids.append(i)
+        ids.append(i);positions.append(j)
     if len(set(ids))<2:raise AssertionError("No motion")
-    end=ids.index(ids[-1])+1; leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
+    leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
+    end=len(ids)
+    while end>1 and ids[end-2]==ids[-1]:end-=1
+    black=positions[-1]-positions[0]+1-len(ids)
+    print('internal black frames',black)
     print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
           'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
     print('missing IDs',sorted(set(range(1,241))-set(ids))[:20])
-    if ids[leading:end]!=list(range(1,241)):
+    if black or ids[leading:end]!=list(range(1,241)):
         raise AssertionError("Expected every ID once in order, excluding edge holds")
