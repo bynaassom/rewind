@@ -11,7 +11,22 @@ final class LocalFeed {
  private let encoderDone=DispatchSemaphore(value:0)
  private var destination="OBS"
  let worker=DispatchQueue(label:"rewind.localfeed",qos:.userInitiated)
- let process=Process(),pipe=Pipe()
+ let process=Process()
+ private var writer:FileHandle?
+ // Bound the local transport below one raw frame. No network listener.
+ private func connectInput()throws->FileHandle {
+  var fds=[Int32](repeating:-1,count:2)
+  guard socketpair(AF_UNIX,SOCK_STREAM,0,&fds)==0 else {throw CocoaError(.fileWriteUnknown)}
+  let reader=FileHandle(fileDescriptor:fds[0],closeOnDealloc:true)
+  let sender=FileHandle(fileDescriptor:fds[1],closeOnDealloc:true)
+  var bytes:Int32=1024*1024
+  let size=socklen_t(MemoryLayout<Int32>.size)
+  guard fcntl(fds[1],F_SETNOSIGPIPE,1)==0 else {throw CocoaError(.fileWriteUnknown)}
+  _=setsockopt(fds[0],SOL_SOCKET,SO_RCVBUF,&bytes,size)
+  _=setsockopt(fds[1],SOL_SOCKET,SO_SNDBUF,&bytes,size)
+  writer=sender
+  return reader
+ }
  var timer:Timer?
  var tap:AVPlayerItemVideoOutput?
  weak var attached:AVPlayerItem?
@@ -88,8 +103,9 @@ final class LocalFeed {
    }
    bridge=relay
   }
-  process.standardInput=pipe
-  _ = fcntl(pipe.fileHandleForWriting.fileDescriptor,F_SETNOSIGPIPE,1)
+  let reader=try connectInput()
+  defer {try? reader.close()}
+  process.standardInput=reader
   process.terminationHandler={ [weak self,encoderDone] task in
    encoderDone.signal()
    DispatchQueue.main.async {
@@ -181,8 +197,9 @@ final class LocalFeed {
    if clear {last=nil}
    if let buffer,let normalized=normalize(buffer){last=normalized}
    do {
-    let sent=try last.map {try writeFrame($0)} ?? false
-    if !sent {try pipe.fileHandleForWriting.write(contentsOf:black)}
+    guard let writer else {throw CocoaError(.fileWriteUnknown)}
+    let sent=try last.map {try writeFrame($0,to:writer)} ?? false
+    if !sent {try writer.write(contentsOf:black)}
     lock.lock();completed+=1;lock.unlock()
    }
    catch {
@@ -209,10 +226,9 @@ final class LocalFeed {
   }
   return buffer
  }
- private func writeFrame(_ buffer:CVPixelBuffer)throws->Bool {
+ private func writeFrame(_ buffer:CVPixelBuffer,to handle:FileHandle)throws->Bool {
   guard CVPixelBufferLockBaseAddress(buffer,.readOnly)==0 else{return false}
   defer {CVPixelBufferUnlockBaseAddress(buffer,.readOnly)}
-  let handle=pipe.fileHandleForWriting
   let planes=nv12 ? 2:1
   let row=nv12 ? width:width*4
   // Validate every plane before writing any bytes of the raw frame.
@@ -247,7 +263,7 @@ final class LocalFeed {
   clock?.cancel()
   lock.lock();closing=true;latest=nil;lock.unlock()
   // Drain pending writes and the encoder before disconnecting the receiver.
-  worker.async{[self] in try? pipe.fileHandleForWriting.close()}
+  worker.async{[self] in try? writer?.close()}
   if quitting {
    if process.isRunning {process.terminate()}
    if let bridge,bridge.isRunning {bridge.terminate()}

@@ -1,0 +1,38 @@
+"""Exercise the Mac program writer without cameras, network or a packaged app."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    source = Path("Output.swift").read_text().split("extension Desk {")[0]
+    (root/"Feed.swift").write_text(source)
+    (root/"main.swift").write_text("""
+import AVFoundation
+let player = AVPlayer()
+for mode in ["broken", "blocked"] {
+    let feed = LocalFeed(fullHD:true)
+    var errors = 0
+    feed.onFailure = { _ in errors += 1 }
+    try feed.start(player, executable:URL(fileURLWithPath:CommandLine.arguments[1]+"/"+mode))
+    RunLoop.main.run(until:Date().addingTimeInterval(0.4))
+    if mode == "blocked" {
+        precondition(feed.process.isRunning && feed.queueFull > 0)
+    }
+    feed.stop()
+    feed.stop()
+    RunLoop.main.run(until:Date().addingTimeInterval(1.2))
+    let drained = DispatchSemaphore(value:0)
+    feed.worker.async { drained.signal() }
+    precondition(drained.wait(timeout:.now()+1) == .success)
+    precondition(!feed.process.isRunning && errors == (mode == "broken" ? 1 : 0))
+    print(mode, "OK")
+}
+""")
+    for name, cmd in [("broken", "exec /bin/dd bs=4096 count=1 >/dev/null 2>/dev/null"),
+                      ("blocked", "exec /bin/sleep 10")]:
+        path = root/name
+        path.write_text("#!/bin/sh\n"+cmd+"\n")
+        path.chmod(0o700)
+    subprocess.run(["swiftc","-suppress-warnings",root/"Feed.swift",root/"main.swift","-o",root/"check"],check=True)
+    subprocess.run([root/"check",root],check=True,timeout=8)

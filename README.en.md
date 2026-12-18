@@ -14,6 +14,8 @@ On Mac, enable **Full HD** in **Entradas** before recording. Check each input fo
 
 Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals through the third complete frame written to the output process from later misses. Wait for “Iniciando…” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
 
+On Mac, run `python3 test_output_failure.py` to simulate an encoder that stops reading or exits mid-frame. With the rebuilt app and the NDI runtime installed, run `python3 test_program.py` followed by `RW_TEST_LIGHT=1 python3 test_program.py`. These tests check motion, freeze and return to black in samples received from each local output. Run one profile at a time.
+
 **M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
 
 - **OBS** sends MPEG-TS to `udp://127.0.0.1:19736`.

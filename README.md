@@ -14,6 +14,8 @@ No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o format
 
 Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos até a terceira escrita completa no processo de saída dos perdidos depois. Aguarde “Iniciando…” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
+No Mac, use `python3 test_output_failure.py` para simular um codificador que deixa de ler ou encerra no meio do quadro. Com o aplicativo recompilado e o runtime NDI instalado, rode `python3 test_program.py` e depois `RW_TEST_LIGHT=1 python3 test_program.py`. Os testes comparam movimento, congelamento e retorno ao preto em amostras recebidas de cada saída local. Execute um perfil por vez.
+
 **Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
 
 - **OBS** envia para `udp://127.0.0.1:19736` em MPEG-TS.
