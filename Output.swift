@@ -153,6 +153,14 @@ final class LocalFeed {
  private var startupLoss=0
  private(set) var starting=true
  private(set) var startupSkipped=0
+ private(set) var written=0
+ // Sender-side only. Excludes warm-up and writes still in flight.
+ var lossSummary:String {
+  let drops=max(0,skipped-startupSkipped)
+  let slots=max(0,written-fps/4)+drops
+  guard slots>0 else{return "Aguardando saída"}
+  return String(format:"Emissor após partida: %d/%d intervalos perdidos (%.2f%%)",drops,slots,100*Double(drops)/Double(slots))
+ }
  private var late=0
  private var full=0
  private var clock:DispatchSourceTimer?
@@ -298,7 +306,7 @@ final class LocalFeed {
   refreshPending=false
   peakAgeMS=Int(maxAge*1000)
   let lastWrite=lastCompletion
-  starting=completed<fps/4;startupSkipped=startupLoss
+  starting=completed<fps/4;startupSkipped=startupLoss;written=completed
   backlog=max(0,pending-1);peak=highWater
   pressureUntil=pressure.warning;criticalUntil=pressure.critical
   lateIntervals=late;queueFull=full;replaced=discarded

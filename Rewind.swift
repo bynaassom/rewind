@@ -367,7 +367,7 @@ struct Console:View {
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
    Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
-   if let feed=d.feed {Text(feed.status).font(.caption).foregroundStyle(feed.overloaded ? Color.orange:Color.secondary).help("Pico da fila: \(feed.peak) · pico da coleta à escrita: \(feed.peakAgeMS) ms · proteção aplicada ao iniciar uma nova fila")}
+   if let feed=d.feed {Text(feed.status).font(.caption).foregroundStyle(feed.overloaded ? Color.orange:Color.secondary).help(feed.lossSummary+" · Pico da fila: \(feed.peak) · pico da coleta à escrita: \(feed.peakAgeMS) ms · proteção aplicada ao iniciar uma nova fila")}
    if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Partida: \(d.feed?.startupSkipped ?? 0) · após partida: \(max(0,d.skippedOutput-(d.feed?.startupSkipped ?? 0))) · total por causa · temporizador atrasado: \(d.feed?.lateIntervals ?? 0) · fila cheia: \(d.feed?.queueFull ?? 0) · imagens substituídas (à parte): \(d.feed?.replaced ?? 0)")}
    Button("Saída limpa"){d.output()}
   }
