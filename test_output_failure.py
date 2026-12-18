@@ -9,6 +9,18 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/"Feed.swift").write_text(source)
     (root/"main.swift").write_text("""
 import AVFoundation
+var pressure=OutputPressure()
+pressure.record(1,at:0.95)
+precondition(pressure.warning==0)
+pressure.record(1,at:1.01)
+precondition(pressure.warning==6.01 && pressure.critical==0)
+pressure.record(3,at:1.1)
+precondition(pressure.critical==6.1)
+pressure.record(1,at:2.1)
+precondition(pressure.warning==6.1 && pressure.critical==6.1)
+pressure.record(5000,at:10)
+precondition(pressure.critical==15 && pressure.warning==15)
+print("rolling pressure OK")
 let player = AVPlayer()
 for mode in ["broken", "blocked", "ffmpeg", "timeout"] {
     let feed = LocalFeed(fullHD:true)

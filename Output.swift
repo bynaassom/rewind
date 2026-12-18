@@ -92,6 +92,21 @@ private final class ProgramEncoder {
 enum ProgramRoute:String,CaseIterable {
  case obs="OBS",srt="SRT",ndi="NDI"
 }
+// Called on the pacing queue under the feed lock. Only the last five
+// losses can affect the two thresholds, even after a long stall.
+struct OutputPressure {
+ private var recent=[TimeInterval]()
+ private(set) var warning:TimeInterval=0,critical:TimeInterval=0
+ mutating func record(_ count:Int,at now:TimeInterval) {
+  guard count>0 else{return}
+  recent.removeAll {now-$0>=1}
+  recent.append(contentsOf:repeatElement(now,count:min(count,5)))
+  if recent.count>5 {recent.removeFirst(recent.count-5)}
+  if recent.count>=2 {warning=now+5}
+  if recent.count>=5 {critical=now+5}
+ }
+}
+
 final class LocalFeed {
  private var bridge:Process?
  private let encoderDone=DispatchSemaphore(value:0)
@@ -142,8 +157,7 @@ final class LocalFeed {
  private var highWater=0
  private var pressureUntil:TimeInterval=0
  var overloaded:Bool {ProcessInfo.processInfo.systemUptime < pressureUntil}
- private var previousLoss=0
- private var windowStart:TimeInterval=0
+ private var pressure=OutputPressure()
  private var warmDeadline:TimeInterval=0
  private(set) var criticalUntil:TimeInterval=0
  var critical:Bool {ProcessInfo.processInfo.systemUptime < criticalUntil}
@@ -272,13 +286,10 @@ final class LocalFeed {
   lock.lock()
   starting=completed<fps/4;startupSkipped=startupLoss
   backlog=max(0,pending-1);peak=highWater
-  let loss=late+full-startupLoss
+  pressureUntil=pressure.warning;criticalUntil=pressure.critical
   lateIntervals=late;queueFull=full;replaced=discarded
   lock.unlock()
   let now=ProcessInfo.processInfo.systemUptime
-  if now-windowStart>=1 {windowStart=now;previousLoss=loss}
-  if loss-previousLoss>=2 {pressureUntil=now+5}
-  if loss-previousLoss>=5 {criticalUntil=now+5}
   if starting && now>warmDeadline {
    stop();onFailure?("Tempo esgotado ao preparar a saída");return
   }
@@ -307,6 +318,9 @@ final class LocalFeed {
   // Increase only on pressure, shrink after two quiet seconds.
   let ceiling=fps==60 ? 5:3
   if pending>=limit && limit<ceiling {limit+=1;stable=0}
+  if completed>=fps/4 && (missed>0 || pending>=limit) {
+   pressure.record(missed+(pending>=limit ? 1:0),at:ProcessInfo.processInfo.systemUptime)
+  }
   guard pending<limit else {
    stable=0
    full+=1;if completed<fps/4 {startupLoss+=1}
