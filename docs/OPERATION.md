@@ -99,7 +99,7 @@ Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS
 
 ## Preview a file
 
-Choose **Importar vídeo…** (⌘I) under **Lances**. The first 15 seconds or less play in Preview. Use **Enviar trecho ao programa** only when ready to replace the program. Training also creates a preview clip from source A.
+Choose **Importar vídeo…** (⌘I) under **Lances**. The full video plays in Preview. With capture and ISO monitoring off, **POI na prévia** saves the last 3, 5, 10 or 15 seconds through the current frame without interrupting playback. Select the marker in Lances to refine its range with I and O. Use **Enviar trecho ao programa** only when ready to replace the program. Training also creates a preview clip from source A.
 
 ## Training with videos
 
@@ -126,7 +126,7 @@ With capture stopped, choose **Fontes e arquivos → Acompanhar gravações** (M
 
 ## Build a replay sequence
 
-Record in **Simulação** and mark a POI once the selected interval has elapsed. Alternatively, a standard import takes up to the first 15 seconds at 720p. Sources at 30 or 29.97 fps become 30 fps. Other sources become 60 fps.
+Record in **Simulação** and mark a POI once the selected interval has elapsed. Alternatively, a standard import loads the full video at 720p. Sources at 30 or 29.97 fps become 30 fps. Other sources become 60 fps.
 
 1. Click a clip thumbnail and fine-tune the position with the arrow keys.
 2. Set the in and out points with **I** and **O**. Both include the current frame. The number displayed for **O** is the first excluded frame.

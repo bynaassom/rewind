@@ -29,6 +29,31 @@ with tempfile.TemporaryDirectory() as folder:
   wait{!d.busy && d.frame>0}
   let original=d.selected!.id
   d.still()
+  precondition(d.selected!.frames==960 && d.b==960)
+  d.seek(750)
+  d.poi(5)
+  wait{!d.busy}
+  precondition(d.clips.count==2 && d.selected?.id==original && d.program.currentItem==nil)
+  let marker=d.clips.last!
+  d.seek(959)
+  d.poi(3)
+  wait{!d.busy}
+  precondition(d.clips.last?.start==870 && d.clips.last?.end==960)
+  d.choose(marker)
+  precondition(d.a==601 && d.b==751 && d.frame==601)
+  d.seek(840);d.markIn()
+  d.seek(929);d.markOut()
+  d.add()
+  wait{!d.busy}
+  precondition(d.cuts.count==1 && d.cuts[0].start==840 && d.cuts[0].end==930)
+  d.quality=0
+  d.takePreview()
+  wait{d.program.currentTime().seconds>0}
+  precondition(abs(d.program.currentItem!.duration.seconds-3)<0.01)
+  d.stop()
+  d.save([])
+  wait{!d.busy}
+  print("OK 960/960 frames, two POIs, IN 840 OUT 930, 3s program")
   d.program.replaceCurrentItem(with:AVPlayerItem(url:d.selected!.file))
   let pgm=d.program.currentItem
   d.openVideo(second,training:[second,first])
@@ -68,5 +93,5 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.run(['swiftc','-parse-as-library','-suppress-warnings',harness,'Extras.swift','Effects.swift','Motion.swift','Inputs.swift','Output.swift','-o',binary],check=True)
     subprocess.run(['codesign','-s','-','--force',app],check=True)
     old=root/'old.mp4'
-    subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','smptebars=s=320x180:r=30','-t','2','-preset','ultrafast',old],check=True)
+    subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','smptebars=s=320x180:r=30','-t','32','-preset','ultrafast',old],check=True)
     subprocess.run([binary,root/'session',old,source],check=True,timeout=100)

@@ -86,7 +86,7 @@ The script signs the app locally and verifies the signature. Before rebuilding, 
 
 ## Your first replay without cameras
 
-**Local video** · Click **Importar vídeo…** (⌘I) to preview up to 15 seconds. **Enviar trecho ao programa** sends the selection to Program.
+**Local video** · Click **Importar vídeo…** (⌘I) to preview the entire video. With capture and ISO monitoring off, use **POI na prévia** to save the last few seconds. **Enviar trecho ao programa** sends the selection to Program.
 
 The interface is in Portuguese. The guides keep the labels you’ll see on screen.
 

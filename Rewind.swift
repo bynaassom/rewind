@@ -9,6 +9,7 @@ let panel = Color(red:0.105,green:0.108,blue:0.13)
 func stamp(_ s:Int)->String {String(format:"%02d:%02d",s/60,s%60)}
 struct Clip:Decodable,Identifiable {
  let id:Int,name:String,fps:Int,frames:Int,url:String,fight:String,round:String
+ var start:Int?,end:Int?
  var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
 }
 
@@ -164,7 +165,7 @@ final class Desk:ObservableObject {
   if skippedOutput != (feed?.skipped ?? 0) {skippedOutput=feed?.skipped ?? 0}
   if let feed,!feed.process.isRunning {feed.stop();self.feed=nil;note="Falha na saída de programa"}
   if let item=preview.currentItem,item.status == .failed {recoverPreview(item)}
-  if let c=selected,preview.rate>0 {
+  if let c=selected,preview.rate>0 || preview.currentTime().seconds*previewSpeed>=Double(c.frames)/Double(c.fps) {
    let pos=preview.currentTime().seconds*previewSpeed
    if pos.isFinite {frame=min(c.frames-1,Int(pos*Double(c.fps)))}
   }
@@ -177,7 +178,7 @@ final class Desk:ObservableObject {
  }
  func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[]){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
-  if op=="import" {still();openingVideo=true;importError=nil;note="Preparando os primeiros 15 segundos…"}
+  if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
   var body=args;body["op"]=op
   Delegate.engine.request(body){[self] r in
    if op=="status" {query=false} else {busy=false;note=ok}
@@ -218,7 +219,7 @@ final class Desk:ObservableObject {
   }
  }
  func choose(_ clip:Clip,_ cut:Cut?=nil){
-  crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? 0;b=cut?.end ?? clip.frames;speed=cut?.speed ?? 1
+  crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? clip.start ?? 0;b=cut?.end ?? clip.end ?? clip.frames;speed=cut?.speed ?? 1
   frame=a;refreshCutPreview()
  }
  private var previewFailure:NSObjectProtocol?
@@ -266,6 +267,8 @@ final class Desk:ObservableObject {
    note="Prévia Rust GPU indisponível: "+error.localizedDescription
   }
  }
+ func markIn(){still();a=frame;b=max(b,a+1)}
+ func markOut(){still();b=frame+1;a=min(a,frame)}
  func seek(_ n:Int){
   guard let clip=selected else{return}
   preview.pause();frame=max(0,min(n,clip.frames-1))
@@ -349,13 +352,15 @@ final class Desk:ObservableObject {
   do{try job.run()}catch{busy=false;note=error.localizedDescription}
  }
  func load(){
+  guard !live else {note="Pare a captura antes de importar o vídeo completo";return}
   let p=NSOpenPanel();p.allowedContentTypes=[.movie,.mpeg4Movie,.quickTimeMovie]
   p.prompt="Abrir na prévia"
-  p.message="Cria um lance com até 15 segundos do início. A saída de programa permanece como está."
+  p.message="Importa o vídeo completo em 720p. A saída de programa permanece como está."
   if p.runModal() == .OK,let url=p.url {openVideo(url)}
  }
  func openVideo(_ url:URL,training:[URL]=[]){
   guard !busy else{return}
+  guard !live else {note="Pare a captura antes de importar o vídeo completo";return}
   let message=training.isEmpty ? "Vídeo na prévia · ⌘ Return envia ao programa" : "Prévia da câmera A · Iniciar treino grava os vídeos completos em repetição"
   send("import",["path":url.path,"fight":fight,"round":round],message,training:training)
  }
@@ -372,7 +377,7 @@ struct Console:View {
    ForEach([5,10,15],id:\.self){n in
     Button(String(n)+" s   ⌥"+String(n/5)){d.poi(n)}
      .keyboardShortcut(KeyEquivalent(Character(String(n/5))),modifiers:.option)
-     .disabled(d.busy || (!d.live && d.watched.isEmpty))
+     .disabled(d.busy || (!d.live && d.watched.isEmpty && d.selected==nil))
    }
    Divider().frame(height:18)
    Text(d.selected.map{"Prévia · "+$0.name} ?? "Importe ou marque um lance").lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
@@ -412,7 +417,7 @@ struct Console:View {
     Button("Extrair tomada · 5 s por câmera…"){d.rustReplay(take:true)}.disabled(d.live || d.exporting)
     Button("Interpolar na GPU · 5 s a 50%…"){d.rustReplay(gpu:true)}.disabled(d.live || d.exporting || d.busy)
     Button("Exportar replay · 5 s a 50%…"){d.rustReplay()}.disabled(d.live || d.exporting)
-    Button("Importar na prévia · até 15 s…"){d.load()}
+    Button("Importar vídeo completo…"){d.load()}
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
    Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Entradas")
@@ -436,7 +441,7 @@ struct Console:View {
    }.buttonStyle(.borderedProminent).tint(.red).disabled(!d.live && !d.watched.isEmpty).help(d.watched.isEmpty ? "Controla a gravação das fontes em disco":"Desligue o acompanhamento ISO antes de gravar")
    Spacer()
    Picker("",selection:$d.size){ForEach([3,5,10,15],id:\.self){v in Text("\(v) s").tag(v)}}.frame(width:80)
-   Button(d.watched.isEmpty ? "◆  Marcar POI":"◆  POI ISO"){d.poi()}.buttonStyle(.borderedProminent).keyboardShortcut(d.shuttle ? "m":"p",modifiers:[]).disabled(!d.live && d.watched.isEmpty)
+   Button(!d.watched.isEmpty ? "◆  POI ISO":d.live ? "◆  Marcar POI":"◆  POI na prévia"){d.poi()}.buttonStyle(.borderedProminent).keyboardShortcut(d.shuttle ? "m":"p",modifiers:[]).disabled(!d.live && d.watched.isEmpty && d.selected==nil)
   }.disabled(d.busy).card()
  }
  var history:some View{
@@ -477,7 +482,7 @@ struct Console:View {
    Button {d.load()} label:{
     Label("Importar vídeo…",systemImage:"film").frame(maxWidth:.infinity)
    }.buttonStyle(.borderedProminent).disabled(d.busy).keyboardShortcut("i")
-   Text("Até 15 s do início na prévia").font(.caption).foregroundStyle(.secondary)
+   Text("Vídeo completo · POI e cortes").font(.caption).foregroundStyle(.secondary)
    Divider()
    trainingControls
    Divider()
@@ -489,7 +494,7 @@ struct Console:View {
       Button{d.choose(c)}label:{
        VStack(alignment:.leading,spacing:5){
         Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
-        Text("L\(c.fight)   R\(c.round)    ·    \(c.frames) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
+        Text("L\(c.fight)   R\(c.round)    ·    \((c.end ?? c.frames)-(c.start ?? 0)) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
        }.frame(maxWidth:.infinity,alignment:.leading).padding(10).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:7))
       }.buttonStyle(.plain)
      }
@@ -504,11 +509,11 @@ struct Console:View {
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
     }
-    Spacer();Text("Q \(d.frame)  /  \(d.selected?.frames ?? 0)").monospacedDigit()}
+    Spacer();if let c=d.selected {Text(stamp(d.frame/c.fps)+" / "+stamp(c.frames/c.fps)).monospacedDigit().help("Quadro "+String(d.frame))}}
    Color.black.overlay{Monitor(player:d.preview).aspectRatio(16/9,contentMode:.fit).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
     .overlay {
      if d.openingVideo {
-      ZStack {Color.black.opacity(0.85);ProgressView("Preparando vídeo…").controlSize(.small)}
+      ZStack {Color.black.opacity(0.85);ProgressView(d.note).controlSize(.small)}
      } else if d.selected == nil {
       Text("Importe um vídeo para começar").foregroundStyle(.secondary)
      }
@@ -517,8 +522,8 @@ struct Console:View {
    HStack{
     Button("◀"){d.still();d.seek(d.frame-1)}.keyboardShortcut(.leftArrow,modifiers:[])
     Button("▶"){d.still();d.seek(d.frame+1)}.keyboardShortcut(.rightArrow,modifiers:[])
-    Button("I  \(d.a)"){d.still();d.a=d.frame;d.b=max(d.b,d.a+1)}.keyboardShortcut("i",modifiers:[])
-    Button("O  \(d.b)"){d.still();d.b=d.frame+1;d.a=min(d.a,d.frame)}.keyboardShortcut("o",modifiers:[])
+    Button("I  \(d.a)"){d.markIn()}.keyboardShortcut("i",modifiers:[])
+    Button("O  \(d.b)"){d.markOut()}.keyboardShortcut("o",modifiers:[])
     Spacer()
     Button(d.curve==nil ? "Curva":"Curva ✓"){d.showCurve=true}.popover(isPresented:$d.showCurve){rampControls}
     Picker("",selection:$d.speed){Text("1×").tag(1.0);Text("½×").tag(0.5);Text("¼×").tag(0.25)}.frame(width:65).disabled(d.curve != nil)

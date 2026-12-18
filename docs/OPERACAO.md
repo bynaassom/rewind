@@ -82,7 +82,7 @@ O detector compara brilho médio, rejeita mudanças fracas, múltiplas ou separa
 Com a captura parada, use Fontes e arquivos → Acompanhar gravações e escolha até quatro vídeos. No menu ISO, confira o tamanho de cada arquivo pelas indicações de crescimento, estabilidade ou indisponibilidade. A leitura ocorre a cada dois segundos. Crescimento não garante que o vídeo já possa ser decodificado. POI ISO lê novamente os finais dos arquivos pelo intervalo escolhido. Os finais podem ter tempos diferentes. O acompanhamento dura até desligar pelo menu ou sair do app. Desligue antes de usar captura direta.
 
 ## Montagem
-Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar até 15 segundos do início em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste e adicione uma nova ocorrência. × retira a anterior da fila. A seta move para a esquerda.
+Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar o vídeo completo em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste e adicione uma nova ocorrência. × retira a anterior da fila. A seta move para a esquerda.
 
 Em Curva escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Conclua e use + Fila. A prévia usa velocidade fixa. O programa aplica as curvas em blocos de até três quadros.
 
@@ -96,7 +96,7 @@ Em Entradas, selecione A e ative B no modo Câmera para liberar C. Ative C para 
 
 ## Abrir um vídeo na prévia
 
-Em **Lances**, clique em **Importar vídeo…** (⌘I). O aplicativo cria um lance de até 15 segundos do início e reproduz na prévia. Use **Enviar trecho ao programa** só quando quiser substituir a imagem da saída. Configurar o treino também cria um lance da câmera A.
+Em **Lances**, clique em **Importar vídeo…** (⌘I). A prévia reproduz o vídeo completo. Sem captura nem acompanhamento ISO, **POI na prévia** salva os últimos 3, 5, 10 ou 15 segundos até o quadro atual, sem interromper a reprodução. Selecione o POI em Lances para recuperar os pontos I/O e refine com I e O. Use **Enviar trecho ao programa** só quando quiser substituir a imagem da saída. Configurar o treino também cria um lance da câmera A.
 
 ## Treino com vídeos
 

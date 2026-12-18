@@ -214,6 +214,10 @@ extension Desk {
   if live {send("mark",["size":size],"Lance salvo")}
   else if !watched.isEmpty {
    send("tails",["paths":watched,"size":size,"fight":fight,"round":round],"POI dos arquivos · confira os ângulos")
+  } else if let clip=selected {
+   let pos=preview.currentTime().seconds*previewSpeed
+   let q=preview.rate>0 && pos.isFinite ? min(clip.frames-1,max(0,Int(pos*Double(clip.fps)))):frame
+   send("preview_poi",["source":clip.id,"end":q+1,"size":size],"POI salvo em Lances · "+stamp(q/clip.fps))
   }
  }
 }
@@ -250,7 +254,7 @@ extension Desk {
   panel.allowsMultipleSelection=true;panel.canChooseDirectories=false
   panel.allowedFileTypes=["mov","mp4","m4v","mkv","mxf","ts"]
   panel.prompt="Carregar treino"
-  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. A prévia cria um lance de até 15 s da câmera A. Iniciar treino grava os vídeos inteiros em repetição, sem áudio."
+  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. A prévia abre o vídeo completo da câmera A. Iniciar treino grava os vídeos inteiros em repetição, sem áudio."
   guard panel.runModal() == .OK else{return}
   guard !live && !busy else{return}
   let urls=panel.urls

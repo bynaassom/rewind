@@ -378,7 +378,7 @@ def action(c, op, body):
                     if (row[0],row[1])!=(int(item['fight']),int(item['round'])):
                         raise ValueError('Câmera vinculada à luta e round originais')
                 a,b = item['start'],item['end']
-                if type(a)!=int or type(b)!=int or not 0<=a<b<=900:
+                if type(a)!=int or type(b)!=int or not 0<=a<b<=9223372036854775807:
                     raise ValueError('Corte inválido')
                 row = c.db.execute("""UPDATE clip SET name=?,start=?,end=?,round_id=(
                     SELECT id FROM round WHERE fight_id=? AND number=?)

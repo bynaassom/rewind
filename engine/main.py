@@ -19,21 +19,48 @@ def invoke(op,b):
         except (OSError,UnicodeError,subprocess.SubprocessError):
             raise ValueError('NDI indisponível · confira o runtime NDI para Mac')
     if op=='devices':return dict(devices=c.devices_list())
+    if op=='preview_poi':
+        if c.proc: raise ValueError('Captura em andamento')
+        db.preview_poi(b['source'],b['end'],b['size'])
+        return {}
     if op=='import':
         path=Path(b['path'])
         if not path.is_file(): raise ValueError('Arquivo indisponível')
         if shutil.disk_usage(c.DATA).free<3_200_000_000:raise ValueError('Pouco espaço livre')
         dst=c.DATA/(uuid.uuid4().hex+'.mp4')
         try:
-            rate=subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate','-of','csv=p=0',str(path)],timeout=8).strip()
-            fps=30 if rate in (b'30/1',b'30000/1001') else 60
-            audio=subprocess.check_output(['ffprobe','-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',str(path)],timeout=8).strip()
+            streams=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)],timeout=15))['streams']
+            video=next(x for x in streams if x['codec_type']=='video')
+            fps=30 if video.get('avg_frame_rate') in ('30/1','30000/1001') else 60
+            audio=any(x['codec_type']=='audio' for x in streams)
             inputs=['-i',str(path)]
             if not audio: inputs+=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
-            subprocess.run(['ffmpeg','-nostdin','-v','error','-n',*inputs,'-t','15','-map','0:v:0','-map','0:a:0' if audio else '1:a:0','-vf',f'fps={fps},scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p','-c:v','libx264','-preset','ultrafast','-g','1','-sc_threshold','0','-af','apad','-shortest','-ar','48000','-c:a','aac',str(dst)],check=True,timeout=90)
-            n,_,_=c.analisar(dst,'Importação')
+            cmd=['ffmpeg','-nostdin','-v','error','-xerror','-n',*inputs,
+                 '-map','0:v:0','-map','0:a:0' if audio else '1:a:0',
+                 '-vf',f'setpts=PTS-STARTPTS,fps={fps},scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p',
+                 '-c:v','libx264','-threads','3','-preset','veryfast','-crf','18','-g',str(fps),'-bf','0',
+                 '-af','asetpts=PTS-STARTPTS,apad','-shortest','-ar','48000','-c:a','aac',str(dst)]
+            # Check disk space during long conversions. Never register a partial file.
+            with subprocess.Popen(cmd) as job:
+                try:
+                    while job.poll() is None:
+                        if os.getppid()==1: raise InterruptedError()
+                        if shutil.disk_usage(c.DATA).free<2_000_000_000:
+                            raise OSError('Pouco espaço livre')
+                        try: job.wait(timeout=1)
+                        except subprocess.TimeoutExpired: pass
+                finally:
+                    if job.poll() is None: job.kill()
+                if job.returncode: raise ValueError('Conversão interrompida')
+            # MP4 records the frame count. Avoid decoding the entire movie again.
+            info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(dst)],timeout=15))['streams']
+            v=next(x for x in info if x['codec_type']=='video')
+            n=int(v['nb_frames'])
+            if n<1 or v['avg_frame_rate']!=f'{fps}/1' or not any(x.get('sample_rate')=='48000' for x in info):
+                raise ValueError('Vídeo inválido')
         except Exception:
             dst.unlink(missing_ok=True)
+            if shutil.disk_usage(c.DATA).free<3_200_000_000: raise ValueError('Pouco espaço para importar o vídeo completo.')
             raise ValueError('Não foi possível converter esse vídeo.')
         r=db.db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(b['fight'],b['round'])).fetchone()
         i=db.mark(r[0],path.stem[:64] or 'Lance')
