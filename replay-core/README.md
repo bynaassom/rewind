@@ -9,7 +9,7 @@ O executável foi compilado em um Mac. Ainda falta executar o programa no Window
 1. Abra RWND.exe. Na primeira pergunta, **Sim** abre arquivos e **Não** entra na captura.
 2. Na captura, **Não** inicia uma simulação. **Sim** lista câmeras com nomes únicos, uma por vez. Confirme o dispositivo para iniciar. **Cancelar** sai.
 3. Aguarde cinco segundos completos. A janela mostra um retrato do estado. **Sim** salva um replay, **Não** atualiza o contador e **Cancelar** encerra a gravação. A saída fica na pasta RWND criada ao lado do executável.
-4. A gravação produz até 60 segundos de vídeo 720p30 sem áudio. Se a fonte travar, encerre a sessão. O limite é de duração do vídeo. Os segmentos e o arquivo capture.log permanecem no disco.
+4. A gravação produz até 60 segundos de vídeo 720p30 sem áudio. Se a fonte travar, encerre a sessão. O limite é de duração do vídeo. Os segmentos e o arquivo capture.log permanecem no disco. Após os cinco segundos iniciais, use **Não** para atualizar o estado. Se o FFmpeg sair com erro, a janela indica a falha e aponta para capture.log. Ainda é possível tentar salvar os últimos cinco segundos completos. Não há reinício automático.
 
 ### Tomada multicâmera
 
@@ -35,7 +35,7 @@ Cross-compiled on Mac. Windows execution is unverified. Extract the ZIP to a wri
 1. Launch RWND.exe. In the first dialog, Yes opens files and No enters capture.
 2. Choose No for simulation or Yes to review uniquely named cameras one at a time. Confirm the device to start. Cancel exits.
 3. Wait for five complete seconds. The dialog shows a snapshot. Yes saves a replay, No refreshes the counter and Cancel stops capture. Look for the RWND folder beside the executable.
-4. Capture produces up to 60 seconds of silent 720p30 video. Stop manually if the source stalls. The limit applies to video duration. Segments and capture.log remain on disk.
+4. Capture produces up to 60 seconds of silent 720p30 video. Stop manually if the source stalls. The limit applies to video duration. Segments and capture.log remain on disk. After the first five seconds, choose **No** to refresh the status. If FFmpeg exits with an error, the dialog reports the failure and points to capture.log. You can still try to save the last five complete seconds. Capture does not restart automatically.
 
 ### Multi-camera takes
 

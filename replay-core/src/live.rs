@@ -45,6 +45,15 @@ pub fn devices() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+fn capture_message(status: std::io::Result<Option<std::process::ExitStatus>>) -> String {
+    match status {
+        Ok(None) => "Captura iniciada".into(),
+        Ok(Some(exit)) if exit.success() => "Captura encerrada".into(),
+        Ok(Some(exit)) => format!("Falha na captura ({exit}). Confira capture.log"),
+        Err(error) => format!("Não foi possível consultar a captura ({error})"),
+    }
+}
+
 pub struct Session {
     pub folder: PathBuf,
     child: Child,
@@ -83,6 +92,9 @@ impl Session {
     pub fn seconds(&mut self) -> Result<u32, String> {
         self.seconds = self.take.advance(&self.folder, self.seconds)?;
         Ok(self.seconds)
+    }
+    pub fn status_message(&mut self) -> String {
+        capture_message(self.child.try_wait())
     }
     pub fn running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
@@ -135,4 +147,20 @@ fn record_demo() {
     let dir = s.folder.clone();
     drop(s);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn capture_status_distinguishes_failure_from_completion() {
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+    assert_eq!(capture_message(Ok(None)), "Captura iniciada");
+    assert_eq!(
+        capture_message(Ok(Some(ExitStatus::from_raw(0)))),
+        "Captura encerrada"
+    );
+    let failed = capture_message(Ok(Some(ExitStatus::from_raw(7 << 8))));
+    assert!(failed.contains("capture.log") && failed.contains('7'));
+    let unknown = capture_message(Err(std::io::Error::other("consulta indisponível")));
+    assert!(unknown.contains("consulta indisponível"));
 }

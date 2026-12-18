@@ -182,11 +182,7 @@ fn bench() -> Result<(), String> {
     let mut note = String::new();
     loop {
         let seconds = s.seconds()?;
-        let state = if s.running() {
-            "Captura iniciada"
-        } else {
-            "Captura encerrada"
-        };
+        let state = s.status_message();
         let msg=format!("{state} • último controle: {seconds} s completos.\nLimite de 60 s. A janela não atualiza sozinha.\n{}\n{note}\nSim: salvar últimos 5 s. Não: atualizar. Cancelar: parar e sair.",s.folder.display());
         match ask(&msg) {
             IDYES => {
