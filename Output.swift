@@ -41,7 +41,11 @@ private final class ProgramEncoder {
   let done=DispatchSemaphore(value:0)
   var sample:CMSampleBuffer?
  }
- func encode(_ image:CVPixelBuffer?,key:Bool=false)throws->Data {
+ func encode(_ image:CVPixelBuffer?)throws->Data {
+  try submit(image,key:false)()
+ }
+ // The serial worker consumes these completions in submission order.
+ func submit(_ image:CVPixelBuffer?,key:Bool)throws->() throws ->Data {
   let result=Result(),failure=CocoaError(.fileWriteUnknown)
   let status=VTCompressionSessionEncodeFrame(session,imageBuffer:image ?? black,
    presentationTimeStamp:CMTime(value:index,timescale:fps),duration:CMTime(value:1,timescale:fps),
@@ -50,7 +54,12 @@ private final class ProgramEncoder {
     result.done.signal()
   }
   index+=1
-  guard status==0,result.done.wait(timeout:.now()+1) == .success,
+  guard status==0 else{throw failure}
+  return {try Self.packet(result)}
+ }
+ private static func packet(_ result:Result)throws->Data {
+  let failure=CocoaError(.fileWriteUnknown)
+  guard result.done.wait(timeout:.now()+1) == .success,
         let sample=result.sample,let desc=sample.formatDescription,let block=sample.dataBuffer else{throw failure}
   var bytes=Data(),count=0,header:Int32=0
   let prefix:[UInt8]=[0,0,0,1]
@@ -354,6 +363,8 @@ final class LocalFeed {
   source.schedule(deadline:.now()+interval,repeating:interval,leeway:.microseconds(250))
   source.resume()
  }
+ private var cutNumber=0
+ private var onPrimed:((Int)->Void)?
  private(set) var playoutDepth=0
  // Main queue only. Bind the new tap while paused and allow the worker
  // to prime the opening picture before advancing the media clock.
@@ -361,16 +372,15 @@ final class LocalFeed {
   player.pause()
   player.replaceCurrentItem(with:item)
   tick(player)
-  let deadline=CACurrentMediaTime()+0.75
-  func check(){
-   guard player.currentItem === item else{return}
-   lock.lock()
-   let primed = !cutPending && pending==0
-   lock.unlock()
-   if primed || stopped || CACurrentMediaTime()>=deadline {ready();return}
-   DispatchQueue.main.asyncAfter(deadline:.now()+0.005){check()}
+  // Wait for this cut only. Unrelated queued frames do not gate play.
+  lock.lock();let number=cutNumber;lock.unlock()
+  onPrimed={ [weak self,weak player,weak item] completed in
+   guard let self,completed==number else{return}
+   self.onPrimed=nil
+   guard let item,player?.currentItem === item else{return}
+   ready()
   }
-  check()
+  DispatchQueue.main.asyncAfter(deadline:.now()+0.75){[weak self] in self?.onPrimed?(number)}
  }
  private func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
@@ -395,6 +405,7 @@ final class LocalFeed {
    if let tap {attached?.remove(tap)}
    lock.lock()
    latest=nil;resetFrame=true
+   cutNumber &+= 1
    cutPending=clock != nil
    cutToBlack=player.currentItem==nil
    lock.unlock()
@@ -483,6 +494,7 @@ final class LocalFeed {
   // Hold the last picture until the new item actually has a sample.
   let cut=depth>0 && cutPending && (cutToBlack || latest != nil)
   let buffer=latest,clear=resetFrame && (depth==0 || !cutPending || cut)
+  let number=cutNumber
   if cut {cutPending=false}
   let stamp=preparedAt
   latest=nil;if clear {resetFrame=false}
@@ -496,9 +508,18 @@ final class LocalFeed {
      if let due {
       // Prime the new H.264 chain with the opening still only.
       let extra=cut ? depth:0
+      var waiting:[() throws ->Data]=[]
       for index in 0...extra {
        let restart=cut && index==0
-       let packet=try native.encode(last,key:restart)
+       // Limit hardware lookahead to three pictures of the same still.
+       while cut && waiting.count<3 && index+waiting.count<=extra {
+        waiting.append(try native.submit(last,key:restart && waiting.isEmpty))
+       }
+       let packet:Data
+       if cut {
+        let finish=waiting.removeFirst()
+        packet=try finish()
+       } else {packet=try native.encode(last)}
        let deadline=due-Double(extra-index)/Double(fps)
        guard space.wait(timeout:.now()+0.5) == .success else{throw CocoaError(.fileWriteUnknown)}
        let sampled=buffer == nil ? nil:stamp
@@ -532,6 +553,7 @@ final class LocalFeed {
         }
        }
       }
+      if cut {DispatchQueue.main.async { [weak self] in self?.onPrimed?(number) }}
       return
      }
      let packet=try native.encode(last)
@@ -620,6 +642,8 @@ final class LocalFeed {
   // Main thread. Keep the quit observer until an earlier Stop has finished.
   if !stopped {
    stopped=true;clock?.cancel()
+   if !quitting {onPrimed?(cutNumber)}
+   onPrimed=nil
    sampling.lock()
    if let tap {attached?.remove(tap)}
    reserve.removeAll();tap=nil;attached=nil

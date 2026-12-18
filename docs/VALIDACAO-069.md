@@ -276,3 +276,33 @@ o ID 1 (`RW_REPLACE_TEST=live RW_PLAYOUT_FRAMES=16 RW_QUEUE_STALL_MS=250 python3
 e expirações, 24,4 ms de intervalo máximo entre IDs e p95 de 308,1 ms.
 Nova rodada tocando com cores distintas 89,7 / 86,9 / 79,7 ms e preto
 em 63,3 ms. Oito cenários de test_output_failure.py passaram.
+
+### Desempenho da preparação de 16 quadros
+
+Comparação local com 5eef3bd, Mac, H.264 nativo, UDP 1080p60.
+O teste injeta a medição de preparação apenas na cópia temporária.
+Com `RW_LIVE_CUT=1 python3 test_playout_cut.py`, duas rodadas antes
+e duas depois (três trocas e preto por rodada). Medianas agrupadas:
+
+| Indicador | Antes | Depois |
+| --- | ---: | ---: |
+| Preparar e enfileirar a reserva, incluindo preto | 93,6 ms | 83,7 ms |
+| Pedido até chamar play() | 179,2 ms | 127,4 ms |
+
+A segunda rodada antiga falhou (intervalo de 184,9 ms e apenas cinco
+pacotes no primeiro corte). Tempos incluídos, sem excluir a falha.
+Apenas antecipar até três submissões ao codificador manteve a mediana
+por rodada até play() em 172,8 e 165,5 ms. A segunda mudança libera
+o player pela conclusão do corte correspondente, sem consultar a fila
+a cada 5 ms. O limite de segurança permanece em 750 ms.
+Repetição final em reprodução e pausa aprovada, primeiros pacotes das
+novas imagens em 74,5–100,0 ms e 78,7–81,3 ms, respectivamente.
+
+Com `RW_REPLACE_TEST=live RW_PLAYOUT_FRAMES=16 RW_QUEUE_STALL_MS=250 python3 test_frame_ids.py`,
+um par de medições do comando ao pacote do quadro 2 deu 669,4 e 553,0 ms.
+O bloqueio ocorre depois da entrada. Em ambos 240/240 ordenados, sem
+preto ou repetições internas, 12 ocorrências de fila cheia, zero atrasos
+do relógio, expirações e falhas de entrega. Maior intervalo entre IDs
+34,3 para 46,6 ms e p95 mídia-pacote 313,5 para 315,2 ms. Não se conclui
+melhora da cadência ou da latência sustentada. A medição termina na
+recepção local, antes da apresentação em tela. Sem medição de CPU ou GPU.

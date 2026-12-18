@@ -1,5 +1,5 @@
 """Measure paused A -> B -> black at the UDP receiver with a full playout queue."""
-import bisect,json,os,socket,subprocess as sp,tempfile,time
+import statistics,bisect,json,os,socket,subprocess as sp,tempfile,time
 from pathlib import Path
 rt=Path("REWIND.app/Contents/Resources/runtime").resolve()
 with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
@@ -8,7 +8,14 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.S
     root=Path(tmp)
     for color in ('white','gray'):
         sp.run([rt/'ffmpeg','-v','error','-f','lavfi','-i',f'color={color}:s=1920x1080:r=60','-frames:v','60','-c:v','libx264','-preset','ultrafast',root/(color+'.mp4')],check=True)
-    (root/'Feed.swift').write_text(Path('Output.swift').read_text().split('extension Desk {')[0])
+    source=Path('Output.swift').read_text().split('extension Desk {')[0]
+    marker="let extra=cut ? depth:0"
+    assert source.count(marker)==1
+    source=source.replace(marker,marker+"""
+      let begin=CACurrentMediaTime()
+      defer {if cut {print("prime",1000*(CACurrentMediaTime()-begin))}}
+    """)
+    (root/'Feed.swift').write_text(source)
     (root/'main.swift').write_text("""
 import AVFoundation
 let player=AVPlayer(url:URL(fileURLWithPath:"white.mp4"))
@@ -21,8 +28,9 @@ let live=ProcessInfo.processInfo.environment["RW_LIVE_CUT"]=="1"
 if live {player.play();wait(0.2)}
 for name in ["gray","white","gray",""] {
  let item=name.isEmpty ? nil:AVPlayerItem(url:URL(fileURLWithPath:name+".mp4"))
- print(CACurrentMediaTime(),feed.deliveryStats.pending)
- if live,let item {feed.cue(player,item:item){player.play()}}
+ let start=CACurrentMediaTime()
+ print(start,feed.deliveryStats.pending)
+ if live,let item {feed.cue(player,item:item){print("ready",1000*(CACurrentMediaTime()-start));player.play()}}
  else {player.replaceCurrentItem(with:item)}
  wait(0.7)
 }
@@ -46,7 +54,12 @@ precondition(feed.deliveryStats.pending==0 && feed.deliveryStats.failed==0 && !f
             arrival.append(time.monotonic())
             offsets.append(dst.tell());dst.write(data)
         assert p.wait()==0
-        cuts=[tuple(map(float,l.split())) for l in p.stdout.read().splitlines()]
+        lines=p.stdout.read().decode().splitlines()
+        for tag in ("prime","ready"):
+            times=[round(float(l.split()[1]),2) for l in lines if l.startswith(tag)]
+            if times:print(tag,"ms",times,"median",round(statistics.median(times),2))
+            assert len(times)==(4 if tag=="prime" else 3 if os.getenv("RW_LIVE_CUT")=="1" else 0)
+        cuts=[tuple(map(float,l.split())) for l in lines if not l.startswith(("prime","ready"))]
     frames=json.loads(sp.check_output([rt/'ffprobe','-v','error','-show_frames','-show_entries','frame=pkt_pos,key_frame','-of','json',ts]))['frames']
     raw=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','scale=1:1','-fps_mode','passthrough','-pix_fmt','gray','-f','rawvideo','-'])
     assert len(raw)==len(frames)

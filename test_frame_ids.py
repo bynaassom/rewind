@@ -45,6 +45,7 @@ let stall=Int(ProcessInfo.processInfo.environment["RW_QUEUE_STALL_MS"] ?? "0") ?
 precondition([0,115,250].contains(stall))
 var injected=false
 if ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" {
+ print(-1,CACurrentMediaTime())
  feed.cue(player,item:AVPlayerItem(url:URL(fileURLWithPath:CommandLine.arguments[1]))){player.play()}
 } else {player.play()}
 let deadline=Date().addingTimeInterval(7)
@@ -96,6 +97,7 @@ precondition(after.pending==0 && after.failed==0 && !feed.process.isRunning)
     assert status==0
     if inject:assert log.count('injected stall 39 ms')==3
     samples=[tuple(map(float,l.split())) for l in (root/'clock').read_text().splitlines()]
+    request=samples.pop(0)[1] if samples[0][0]==-1 else None
     frames=json.loads(sp.check_output([rt/'ffprobe','-v','error','-select_streams','v','-show_frames','-show_entries','frame=pkt_pos','-of','json',ts]))['frames']
     raw=sp.check_output([rt/'ffmpeg','-v','error','-xerror','-i',ts,'-vf','scale=16:1:flags=neighbor','-fps_mode','passthrough','-pix_fmt','gray','-f','rawvideo','-'])
     assert len(raw)==16*len(frames)
@@ -111,6 +113,7 @@ precondition(after.pending==0 && after.failed==0 && !feed.process.isRunning)
             delays.append(1000*(arrival[bisect.bisect_right(offsets,int(f['pkt_pos']))-1]-host+media-t))
         ids.append(i);positions.append(j)
     if len(set(ids))<2:raise AssertionError("No motion")
+    if request is not None and ids[0]==1 and 2 in ids:print("command to ID 2 ms",round((first[1]-request)*1000,1))
     leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
     end=len(ids)
     while end>1 and ids[end-2]==ids[-1]:end-=1
