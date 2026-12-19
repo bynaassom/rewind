@@ -262,7 +262,17 @@ final class Desk:ObservableObject {
     if op=="delete_clips" {
      let remainingIDs=Set(list.map{$0.id})
      checked.formIntersection(remainingIDs)
-     pendingDeletion=[];chosenCuts=[];editingCut=nil;laneIndex=nil;queuePlayback=false;reference=nil
+     pendingDeletion=[];queuePlayback=false;reference=nil
+     if cuts != (r.queue ?? []) {
+      chosenCuts=[];editingCut=nil;laneIndex=nil
+     } else {
+      // Stop at the first unreachable edit in each direction.
+      func reachable(_ stack:[[Cut]]) -> [[Cut]] {
+       guard let i=stack.lastIndex(where:{$0.contains{!remainingIDs.contains($0.id)}}) else{return stack}
+       return Array(stack.dropFirst(i+1))
+      }
+      past=reachable(past);future=reachable(future)
+     }
      if let id=selected?.id,!remainingIDs.contains(id) {
       stopObservingPreview();preview.pause();preview.replaceCurrentItem(with:nil)
       generator?.cancelAllCGImageGeneration();generator=nil;strip=[]
@@ -291,7 +301,7 @@ final class Desk:ObservableObject {
       past.append(cuts)
       if past.count>50 {past.removeFirst()}
      }
-    } else if op=="delete_clips" || cuts != nextCuts {
+    } else if cuts != nextCuts {
      past=[];future=[]
     }
     clips=list;cuts=nextCuts;angles=r.angles ?? [];if op=="angles"{reference=nil}

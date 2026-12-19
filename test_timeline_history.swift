@@ -87,7 +87,21 @@ import Foundation
   precondition(d.cuts.count==1 && d.cuts[0].end==48 && d.editingCut==0 && d.chosenCuts==[0])
   d.restoreTimeline(redo:false);settle()
   precondition(d.cuts[0].start==32 && d.cuts[0].end==50)
+  guard let marker=d.clips.first(where:{$0.marker==39}) else {fatalError("Missing POI")}
+  d.selectCut(0)
+  let before=d.past,after=d.future
+  d.send("delete_clips",["ids":[marker.id]]);settle()
+  precondition(!d.clips.contains{$0.id==marker.id})
+  precondition(d.past==before && d.future==after && d.editingCut==0 && d.chosenCuts==[0],"Unrelated POI deletion reset timeline")
   d.restoreTimeline(redo:true);settle();precondition(d.cuts[0].end==48)
+  d.selectCut(0);d.still();d.seek(39);d.poi(3);settle()
+  guard let other=d.clips.first(where:{$0.marker==39}) else {fatalError("Missing second POI")}
+  let prior=d.cuts
+  d.save(prior+[Cut(id:other.id,start:0,end:40,speed:1)]);settle()
+  precondition(d.cuts.count==2)
+  d.restoreTimeline(redo:false);settle();precondition(d.cuts==prior && !d.future.isEmpty)
+  d.send("delete_clips",["ids":[other.id]]);settle()
+  precondition(d.future.isEmpty && !d.past.isEmpty && d.cuts==prior)
   d.send("delete_clips",["ids":[id]]);settle()
   precondition(d.past.isEmpty && d.future.isEmpty && d.cuts.isEmpty)
   print("PASS timeline history")
