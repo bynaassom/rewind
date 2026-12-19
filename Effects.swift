@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 import Metal
-struct Crop:Codable {
+struct Crop:Codable,Equatable {
  var zoom=1.0,x=0.5,y=0.5
  func transform(_ source:CGSize,_ output:CGSize)->CGAffineTransform{
   let s=max(output.width/source.width,output.height/source.height)*zoom

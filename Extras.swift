@@ -7,7 +7,7 @@ struct Angle:Decodable,Identifiable {
   Int((Double(i*(60/c.fps)+offset-target.offset)*Double(clip.fps)/60).rounded())
  }
 }
-struct Cut:Codable {
+struct Cut:Codable,Equatable {
  let id:Int,start:Int,end:Int,speed:Double
  var curve:[Int]?=nil
  var crop:Crop?=nil
@@ -121,8 +121,15 @@ extension Desk {
     }
     return event
    }
-   guard let self,event.window?.title=="REWIND",event.modifierFlags.intersection([.command,.control,.option]).isEmpty,!(event.window?.firstResponder is NSTextView),let key=event.charactersIgnoringModifiers?.lowercased() else{return event}
+   guard let self,event.window?.title=="REWIND",!(event.window?.firstResponder is NSTextView),let key=event.charactersIgnoringModifiers?.lowercased() else{return event}
    guard event.window?.attachedSheet == nil else {return event}
+   let mods=event.modifierFlags.intersection([.command,.control,.option])
+   if mods == .command && key=="z" {
+    guard !self.renaming && !self.deleting && !self.openingVideo && self.laneIndex==nil else{return event}
+    if !event.isARepeat {self.restoreTimeline(redo:event.modifierFlags.contains(.shift))}
+    return nil
+   }
+   guard mods.isEmpty else{return event}
    return self.handleOperatorKey(key,repeating:event.isARepeat,code:event.keyCode,backward:event.modifierFlags.contains(.shift)) ? nil:event
   }
  }
