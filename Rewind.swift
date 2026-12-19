@@ -164,10 +164,11 @@ final class Desk:ObservableObject {
  }
  func moveCut(_ from:Int,to target:Int){
   guard !busy,cuts.indices.contains(from),cuts.indices.contains(target),from != target else{return}
-  var order=cuts
+  // Track original positions even when a source occurs more than once.
+  var order=Array(cuts.indices)
   let entry=order.remove(at:from)
   order.insert(entry,at:target)
-  save(order)
+  save(order.map{cuts[$0]},moveOrder:order)
  }
  @Published var queuePlayback=false
  @Published var captureHD=false
@@ -230,7 +231,7 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
- func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil){
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,moveOrder:[Int]?=nil){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
   if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
   var body=args;body["op"]=op
@@ -285,7 +286,11 @@ final class Desk:ObservableObject {
     if savedEdit {
      if let i=laneIndex,keepSelection,cuts.indices.contains(i),nextCuts.indices.contains(i),
         cuts[i].curve != nextCuts[i].curve {laneIndex=nil}
-     if !keepSelection {editingCut=nil;chosenCuts=[]}
+     if let order=moveOrder,order.count==cuts.count,order.map({cuts[$0]})==nextCuts {
+      let selection=chosenCuts
+      chosenCuts=Set(order.indices.filter{selection.contains(order[$0])})
+      editingCut=editingCut.flatMap{order.firstIndex(of:$0)}
+     } else if !keepSelection {editingCut=nil;chosenCuts=[]}
      else if let i=editingCut,cuts.indices.contains(i),nextCuts.indices.contains(i),
              cuts[i].curve != nextCuts[i].curve {
       curve=nextCuts[i].curve;speed=nextCuts[i].speed
@@ -404,9 +409,9 @@ final class Desk:ObservableObject {
   guard !busy,laneIndex==nil,let target=(redo ? future:past).last else{return}
   save(target,step:redo ? .redo:.undo)
  }
- func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil){
+ func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,moveOrder:[Int]?=nil){
   guard !busy,list != cuts else{return}
-  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection,trimFocus:trimFocus)
+  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection,trimFocus:trimFocus,moveOrder:moveOrder)
  }
  @Published var programRate=1.0
  @Published var dipFrames=0; @Published var browsing=false
@@ -705,7 +710,7 @@ struct Console:View {
       d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
      }).help("Arraste para navegar na fonte")
     HStack(spacing:4){
-     Button("↶"){var q=d.cuts;q.swapAt(i,i-1);d.save(q)}.disabled(i==0).help("Mover à esquerda")
+     Button("↶"){d.moveCut(i,to:i-1)}.disabled(i==0).help("Mover à esquerda")
      Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
       .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0 {d.laneIndex=nil}})){curvePanel(i)}
      Button("＋"){var q=d.cuts;q.insert(x,at:i);d.save(q)}.help("Duplicar")
