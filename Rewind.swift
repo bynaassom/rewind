@@ -351,6 +351,12 @@ final class Desk:ObservableObject {
   guard !busy,cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
   checked=[];choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
  }
+ func openCurve(_ index:Int,expected snapshot:[Cut]){
+  guard !busy,laneIndex==nil,cuts==snapshot,cuts.indices.contains(index) else{return}
+  let x=cuts[index]
+  shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3)
+  laneIndex=index
+ }
  func changeCurve(_ index:Int,_ values:[Int]?){
   guard laneIndex==index,cuts.indices.contains(index),!busy else{return}
   var q=cuts
@@ -731,7 +737,7 @@ struct Console:View {
      }).help("Arraste para navegar na fonte")
     HStack(spacing:4){
      Button("↶"){d.moveCut(i,to:i-1,expected:snapshot)}.disabled(i==0).help("Mover à esquerda")
-     Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
+     Button("Curva"){d.openCurve(i,expected:snapshot)}
       .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0,d.laneIndex==i {d.laneIndex=nil}})){curvePanel(i)}
      Button("＋"){d.duplicateCut(i,expected:snapshot)}.help("Duplicar")
      Button("×"){d.removeCut(i,expected:snapshot)}.help("Remover da montagem")
