@@ -8,11 +8,11 @@ struct Crop:Codable,Equatable {
   return CGAffineTransform(a:s,b:0,c:0,d:s,tx:(output.width-source.width*s)*x,ty:(output.height-source.height*s)*y)
  }
 }
-func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0,sources:PlanSources=PlanSources())throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  // Negative values request a source-over cross dissolve. Use the standard
  // compositor: the motion compositor interprets layer two as a temporal pair.
  if dipFrames<0 && cuts.count>1 {
-  let (asset,points,video)=try renderPlan(cuts,clips,blend:blend,motion:false,wide:wide,shared:shared,fullHD:fullHD,dipFrames:0)
+  let (asset,points,video)=try renderPlan(cuts,clips,blend:blend,motion:false,wide:wide,shared:shared,fullHD:fullHD,dipFrames:0,sources:sources)
   var result=[AVMutableVideoCompositionInstruction]()
   let original=video.instructions as! [AVMutableVideoCompositionInstruction]
   for j in cuts.indices {
@@ -20,14 +20,14 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
    guard j>0 else {result.append(ins);continue}
    let duration=CMTimeMinimum(CMTime(value:Int64(dipFrames == Int.min ? Int.max : -dipFrames),timescale:60),CMTimeMinimum(ins.timeRange.duration,original[j-1].timeRange.duration))
    let previous=cuts[j-1],clip=clips.first{$0.id==previous.id}!
-   let (prior,_)=try movie([previous],[clip])
+   let (prior,_)=try movie([previous],[clip],sources:sources)
    let source=prior.tracks(withMediaType:.video)[0]
    let track=asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid)!
    // Hold the final rendered frame; never replay the outgoing tail.
    let frame=CMTimeMinimum(CMTime(value:1,timescale:60),prior.duration)
    try track.insertTimeRange(CMTimeRange(start:prior.duration-frame,duration:frame),of:source,at:points[j])
    track.scaleTimeRange(CMTimeRange(start:points[j],duration:frame),toDuration:duration)
-   let src=AVURLAsset(url:clip.file).tracks(withMediaType:.video)[0]
+   let src=try sources.video(clip.file)
    let bounds=CGRect(origin:.zero,size:src.naturalSize).applying(src.preferredTransform)
    let matrix=src.preferredTransform.concatenating(CGAffineTransform(translationX:-bounds.minX,y:-bounds.minY)).concatenating((previous.crop ?? Crop()).transform(bounds.size,video.renderSize))
    let outgoing=AVMutableVideoCompositionLayerInstruction(assetTrack:track)
@@ -47,7 +47,7 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
   video.instructions=result
   return (asset,points,video)
  }
- let (asset,points)=try movie(cuts,clips)
+ let (asset,points)=try movie(cuts,clips,sources:sources)
  let base=asset.tracks(withMediaType:.video)[0]
  let video=AVMutableVideoComposition()
  video.frameDuration=CMTime(value:1,timescale:60)
@@ -56,7 +56,7 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
  var shifted=[AVCompositionTrackSegment](),instructions=[AVMutableVideoCompositionInstruction]()
  for (j,cut) in cuts.enumerated(){
   let clip=clips.first{$0.id==cut.id}!
-  let src=AVURLAsset(url:clip.file).tracks(withMediaType:.video)[0]
+  let src=try sources.video(clip.file)
   let orientation=src.preferredTransform
   let bounds=CGRect(origin:.zero,size:src.naturalSize).applying(orientation)
   let upright=orientation.concatenating(CGAffineTransform(translationX:-bounds.minX,y:-bounds.minY))
