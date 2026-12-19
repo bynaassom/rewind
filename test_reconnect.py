@@ -50,3 +50,41 @@ with patch("health.time.monotonic",return_value=0) as clock:
  frame(0,2)
  assert not h.expired()
 print('PASS timeout boundary, duplicate after reset and resumed progress')
+with patch('health.time.monotonic',return_value=0) as clock:
+ h=Health(1)
+ frame(0,1)
+ for n in range(1,11):
+  clock.return_value=n*.05
+  frame(0,1)
+ clock.return_value=1.2
+ frame(0,1)
+ assert not h.expired()
+ for n in range(1,21):
+  clock.return_value=1.2+n*.05
+  frame(0,1)
+ assert h.expired()==[0]
+ frame(0,2)
+ assert not h.expired()
+ h.reset(0)
+ assert not h.expired()
+ print('PASS short burst, pause, sustained duplicates and reset')
+with patch('health.time.monotonic',return_value=0) as clock:
+ h=Health(1)
+ frame(0,1)
+ for n in range(10):
+  clock.return_value=n*.09
+  frame(0,1)
+ assert not h.expired()
+ clock.return_value=.9
+ frame(0,1)
+ assert h.expired()==[0]
+ clock.return_value=1.25
+ frame(0,1)
+ assert not h.expired()
+ for n in range(1,11):
+  clock.return_value=1.25+n*.125
+  frame(0,1)
+ assert h.expired()==[0]
+ clock.return_value=2.75
+ assert not h.expired()
+ print('PASS sustained duration and stale duplicate boundaries')

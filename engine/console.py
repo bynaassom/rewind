@@ -28,13 +28,15 @@ lock = threading.Lock()
 proc = None
 buffer = Buffer(DATA/'fight-buffer')
 def guard():
+    maintenance=time.monotonic()+2
     while True:
-        time.sleep(2)
+        time.sleep(.15)
         with lock:
             try:
                 if proc:
                     proc.expire(health.expired())
-                if proc and shutil.disk_usage(DATA).free<3_000_000_000:
+                due=time.monotonic()>=maintenance
+                if due and proc and shutil.disk_usage(DATA).free<3_000_000_000:
                     buffer.warning='Captura interrompida · verifique a fonte e o espaço livre'
                     stop()
                 if proc and buffer.current:
@@ -49,7 +51,9 @@ def guard():
                     if proc.poll() is not None and all(n>=3 for n in proc.attempts):
                         buffer.warning='Sem fontes após 3 tentativas · reinicie a captura'
                         stop()
-                buffer.clean(time.time())
+                if due:
+                    maintenance=time.monotonic()+2
+                    buffer.clean(time.time())
             except (OSError,subprocess.TimeoutExpired) as e:
                 buffer.warning=str(e)
 
