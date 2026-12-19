@@ -368,9 +368,8 @@ final class LocalFeed {
  private var cutNumber=0
  private var onPrimed:((Int,Bool)->Void)?
  private(set) var playoutDepth=0
- // Direct 720p sampling looks one tick ahead. Bind the tap while paused so
- // the first deadline cannot skip the opening frame of a new replay.
- var primeDirectOBS:Bool {fps==30 && nativeActive && destination==ProgramRoute.obs.rawValue}
+ // Both direct OBS rates look ahead. Prime while paused before advancing.
+ var primeDirectOBS:Bool {playoutDepth==0 && nativeActive && destination==ProgramRoute.obs.rawValue}
  var needsCue:Bool {playoutDepth>0 || primeDirectOBS}
  // Main queue only. Bind the new tap while paused and allow the worker
  // to prime the opening picture before advancing the media clock.

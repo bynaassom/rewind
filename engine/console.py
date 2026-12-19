@@ -245,11 +245,14 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     recording=devices[:1] if only else devices
     # Bound filter pools so four ffmpeg processes do not each claim all cores.
     if len(recording)>=3: baseargs+=['-filter_threads','2']
+    # Bound x264 frame buffers only for the measured four-channel HD profile.
+    encoder_threads = ['-threads:v','2'] if (len(recording)==4 and width==1920 and fps==60
+                                            and config.get('intra') is not True) else []
     for i,dev in enumerate(recording):
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
         vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(width,height)},setsar=1,format=yuv420p'
         args+=['-map',f'0:{video}:0','-map','1:a:0','-vf',vf,'-ar','48000','-c:v','libx264','-preset',
-               'ultrafast','-g','1' if config.get('intra') is True else '10','-sc_threshold','0','-c:a','aac','-f','segment',
+               'ultrafast',*encoder_threads,'-g','1' if config.get('intra') is True else '10','-sc_threshold','0','-c:a','aac','-f','segment',
                '-segment_time','1','-reset_timestamps','1',str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+preview(i,0)
         commands.append(args)
     buffer.runs[buffer.current].update(width=width,height=height,training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)

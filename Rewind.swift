@@ -474,10 +474,12 @@ final class Desk:ObservableObject {
   guard feed?.starting != true else {note="Aguarde o aquecimento da saída";return}
   do{
    let level=feed?.critical==true ? 0:feed?.overloaded==true ? min(quality,1):quality
-   let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD,dipFrames:dipFrames)
+   let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD,dipFrames:dipFrames,directFPS:feed?.primeDirectOBS == true ? feed?.fps:nil)
    if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times
    queuePlayback=selection==nil;programRate=1;remaining=Int(ceil(comp.duration.seconds))
+   // The shifted blend track may otherwise start at the next keyframe.
+   if comp.tracks(withMediaType:.video).count>1 {item.seek(to:.zero,toleranceBefore:.zero,toleranceAfter:.zero,completionHandler:nil)}
    if let feed,feed.needsCue {
     playing=true;pgm="Preparando"
     feed.cue(program,item:item,failed:{[weak self] in
