@@ -145,11 +145,8 @@ final class Desk:ObservableObject {
   let x=q[i],lo=left ? min(x.end-1,max(0,value)):x.start
   let hi=left ? x.end:max(lo+1,min(c.frames,value))
   guard lo != x.start || hi != x.end else{return}
-  checked=[]
   q[i]=Cut(id:x.id,start:lo,end:hi,speed:x.speed,curve:x.curve,crop:x.crop)
-  choose(c,q[i]);seek(left ? lo:hi-1)
-  chosenCuts=[i];editingCut=i
-  save(q,keepSelection:true)
+  save(q,trimFocus:(i,left))
  }
  @Published var checked=Set<Int>()
  @Published var deleting=false
@@ -230,7 +227,7 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
- func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false){
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
   if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
   var body=args;body["op"]=op
@@ -271,7 +268,8 @@ final class Desk:ObservableObject {
     }
     if (op=="rename" || op=="label_clips"),let id=selected?.id {selected=list.first{$0.id==id}}
     let nextCuts=r.queue ?? []
-    if op=="save" && cuts != nextCuts {
+    let savedEdit = op=="save" && cuts != nextCuts
+    if savedEdit {
      if !keepSelection {editingCut=nil;chosenCuts=[]}
      else if let i=editingCut,cuts.indices.contains(i),nextCuts.indices.contains(i),
              cuts[i].curve != nextCuts[i].curve {
@@ -292,7 +290,12 @@ final class Desk:ObservableObject {
      past=[];future=[]
     }
     clips=list;cuts=nextCuts;angles=r.angles ?? [];if op=="angles"{reference=nil}
-    if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
+    // Move preview and selection only after the catalog accepts the trim.
+    if savedEdit,let focus=trimFocus,cuts.indices.contains(focus.index) {
+     let cut=cuts[focus.index]
+     selectCut(focus.index)
+     seek(focus.left ? cut.start:cut.end-1)
+    } else if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
      choose(clip)
      if op=="import" {
       if !training.isEmpty {configureTraining(training)}
@@ -385,9 +388,9 @@ final class Desk:ObservableObject {
   guard !busy,laneIndex==nil,let target=(redo ? future:past).last else{return}
   save(target,step:redo ? .redo:.undo)
  }
- func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false){
+ func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil){
   guard !busy,list != cuts else{return}
-  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection)
+  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection,trimFocus:trimFocus)
  }
  @Published var programRate=1.0
  @Published var dipFrames=0; @Published var browsing=false
