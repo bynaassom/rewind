@@ -17,6 +17,29 @@ import Foundation
   let x=Cut(id:id,start:0,end:30,speed:1,curve:[100,50,100],crop:Crop(zoom:1.5))
   let y=Cut(id:id,start:30,end:50,speed:0.5)
   d.save([x,y]);settle();precondition(d.cuts==[x,y],d.note)
+  let layout=Console.Layout(sidebar:260,rowPadding:5,trackHeight:94,scale:64,stripHeight:55,balance:0.4,rightBin:true,showStrip:false,reverse:true,wideTrack:false)
+  let restored=try! JSONDecoder().decode(Console.Layout.self,from:JSONEncoder().encode(layout))
+  precondition(restored.sidebar==260 && restored.balance==0.4 && restored.reverse && restored.rightBin && !restored.showStrip && !restored.wideTrack)
+  let ready=DispatchSemaphore(value:0)
+  let thumb=LibraryThumbnailStore.shared.image(url:d.clips[0].file,frame:0,fps:d.clips[0].fps){image in
+   precondition(image != nil && image!.size.width<=128 && image!.size.height<=72)
+   ready.signal()
+  }
+  let deadline=Date().addingTimeInterval(4)
+  while ready.wait(timeout:.now()) != .success {
+   precondition(Date()<deadline)
+   RunLoop.main.run(until:Date().addingTimeInterval(0.02))
+  }
+  thumb.cancel()
+  precondition(x.frameAt(-1)==0 && x.frameAt(1)==29 && y.frameAt(2)==49)
+  d.scrub(1,expected:[x,y],fraction:0.5)
+  precondition(d.frame==40 && d.editingCut==1)
+  d.scrub(0,expected:[y,x],fraction:0)
+  precondition(d.frame==40 && d.editingCut==1)
+  d.openCurve(1,expected:[x,y])
+  d.scrub(0,expected:[x,y],fraction:0)
+  precondition(d.frame==40 && d.laneIndex==1)
+  d.laneIndex=nil
   for panel in [\Desk.showInputs,\Desk.showKeys,\Desk.showLayout,\Desk.showOutput,\Desk.renaming,\Desk.deleting,\Desk.openingVideo] {
    d[keyPath:panel]=true
    precondition(!d.handleHistoryKey(redo:false,repeating:false) && !d.busy)
