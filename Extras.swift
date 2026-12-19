@@ -22,7 +22,7 @@ struct Cut:Codable {
   for i in 0..<n {
    var rate=speed
    if let v=curve {
-    let x=(Double(i)+0.5)*2/Double(n),k=Int(x)
+    let x=(Double(i)+0.5)*Double(v.count-1)/Double(n),k=Int(x)
     let u=x-Double(k)
     rate=(Double(v[k])+Double(v[k+1]-v[k])*u*u*(3-2*u))/100
    }
@@ -110,7 +110,17 @@ extension Desk {
   if let c=selected {save(cuts+[Cut(id:c.id,start:a,end:b,speed:curve==nil ? speed:1,curve:curve,crop:crop.zoom>1 ? crop:nil)])}
  }
  func watchKeys(){
-  keyMonitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] event in
+  keyMonitor=NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown]){[weak self] event in
+   if event.type == .leftMouseDown {
+    guard event.window?.title=="REWIND",event.window?.attachedSheet==nil,
+          !event.modifierFlags.intersection([.control,.command]).isEmpty else{return event}
+    for view in SelectionArea.Area.visible.allObjects where view.window === event.window && !view.isHiddenOrHasHiddenAncestor {
+     if view.bounds.intersection(view.visibleRect).contains(view.convert(event.locationInWindow,from:nil)){
+      view.action?();return nil
+     }
+    }
+    return event
+   }
    guard let self,event.window?.title=="REWIND",event.modifierFlags.intersection([.command,.control,.option]).isEmpty,!(event.window?.firstResponder is NSTextView),let key=event.charactersIgnoringModifiers?.lowercased() else{return event}
    guard event.window?.attachedSheet == nil else {return event}
    return self.handleOperatorKey(key,repeating:event.isARepeat,code:event.keyCode,backward:event.modifierFlags.contains(.shift)) ? nil:event
@@ -118,6 +128,18 @@ extension Desk {
  }
  func handleOperatorKey(_ key:String,repeating:Bool=false,code:UInt16=0,backward:Bool=false)->Bool{
    guard !showInputs && !showKeys && !showLayout && !showOutput && !renaming && !deleting && !openingVideo else{return false}
+   guard laneIndex==nil else{return false}
+   if code==51 || code==117 || key=="\u{7f}" || key=="\u{f728}" {
+    guard !chosenCuts.isEmpty else{return false}
+    if !repeating && !busy {removeChosen()}
+    return true
+   }
+   if ["+","=","-"].contains(key) {
+    let defaults=UserDefaults.standard
+    let old=defaults.object(forKey:"layout.zoom") as? Double ?? 52
+    defaults.set(max(10,min(300,old*(key=="-" ? 0.8:1.25))),forKey:"layout.zoom")
+    return true
+   }
    let normalized=RWShortcuts.normalize(key)
    if let action=RWShortcuts.actions.first(where:{RWShortcuts.key($0,shuttle:self.shuttle)==normalized}) {
     if repeating && action != "left" && action != "right" {return true}
@@ -191,9 +213,9 @@ extension Console {
 }
 
 // Shared preferences are read on each key event, so edits apply immediately.
-private enum RWShortcuts {
+enum RWShortcuts {
  static let actions=["in","out","poi","program","left","right","preview","queue","toIn","toOut"]
- static let labels=["Entrada","Saída","POI","Programa","Quadro anterior","Quadro seguinte","Reproduzir PVW","Adicionar / aplicar","Ir à entrada","Ir à saída"]
+ static let labels=["Entrada","Saída","POI","Reproduzir PGM","Quadro anterior","Quadro seguinte","Reproduzir PVW","Adicionar / aplicar","Ir à entrada","Ir à saída"]
  static let defaults=["i","o","p","space","left","right","k","a","h","l"]
  static func normalize(_ value:String)->String {
   switch value {
@@ -247,4 +269,21 @@ private struct RWShortcutEditor:View {
 }
 extension Console {
  var shortcutEditor:some View {RWShortcutEditor()}
+}
+
+// Catch modified clicks before AppKit translates Control-click into a menu.
+// Only visible source rows and timeline clips participate.
+struct SelectionArea:NSViewRepresentable {
+ let pick:()->Void
+ final class Area:NSView {
+  static let visible=NSHashTable<Area>.weakObjects()
+  var action:(()->Void)?
+  override func viewDidMoveToWindow(){
+   super.viewDidMoveToWindow()
+   if window != nil {Self.visible.add(self)}else{Self.visible.remove(self)}
+  }
+  override func hitTest(_ point:NSPoint)->NSView? {nil}
+ }
+ func makeNSView(context:Context)->Area {Area()}
+ func updateNSView(_ view:Area,context:Context){view.action=pick}
 }

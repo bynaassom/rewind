@@ -22,8 +22,11 @@ with tempfile.TemporaryDirectory() as tmp:
         for end in (18,27):
             state = call('preview_poi',source=source,end=end,size=3)
         a,b,c = [clip['id'] for clip in state['clips']]
+        state = call('label_clips',ids=[b,c],tint=4)
+        assert [(x['marker'],x['tint']) for x in state['clips']]==[(None,0),(17,4),(26,4)]
+        call('rename',id=b,title='Detalhe')
         queue = [dict(id=i,speed=1,start=0,end=12) for i in (b,c,b,a)]
-        queue[2].update(curve=[100,50,100],start=3)
+        queue[2].update(curve=[100,70,25,45,100],start=3,end=29)
         saved = call('save',clips=[],queue=queue)['queue']
         assert [item['id'] for item in saved] == [b,c,b,a]
         files = {p:p.read_bytes() for p in (home/'sessao').glob('*.mp4')}
@@ -32,6 +35,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert result['queue']==saved[::2]
     with launch() as process:
         state = call('state')
+        clip=state['clips'][0]
+        assert (clip['name'],clip['tint'],clip['marker'])==('Detalhe',4,17)
         assert state['queue']==saved[::2] and [x['id'] for x in state['clips']]==[b]
         state = call('delete_clips',ids=[b])
         assert not state['clips'] and not state['queue']

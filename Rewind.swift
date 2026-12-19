@@ -5,11 +5,11 @@ import UniformTypeIdentifiers
 let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REWIND")
 let media = home.appendingPathComponent("sessao")
 let violet = Color(red:0.33,green:0.60,blue:0.78)
-let panel = Color(white:0.135)
+let panel = Color(white:0.115)
 func stamp(_ s:Int)->String {String(format:"%02d:%02d",s/60,s%60)}
 struct Clip:Decodable,Identifiable {
  let id:Int,name:String,fps:Int,frames:Int,url:String,fight:String,round:String
- var start:Int?,end:Int?
+ var start:Int?,end:Int?,tint:Int?,marker:Int?
  var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
 }
 
@@ -120,6 +120,34 @@ final class Desk:ObservableObject {
  @Published var pgmInput=false
  @Published var programRoute=ProgramRoute.obs
  @Published var srtHost="127.0.0.1"; @Published var srtPort="9000"
+ @Published var chosenCuts=Set<Int>()
+ func removeChosen(){
+  guard !busy,!chosenCuts.isEmpty else{return}
+  save(cuts.enumerated().compactMap{chosenCuts.contains($0.offset) ? nil:$0.element})
+ }
+ func pickCut(_ i:Int,_ multi:Bool){
+  guard cuts.indices.contains(i) else{return}
+  var next=multi ? chosenCuts:Set<Int>()
+  if next.contains(i){next.remove(i)}else{next.insert(i)}
+  if !multi {selectCut(i)}else{editingCut=nil}
+  chosenCuts=next;checked=[]
+ }
+ func pickSource(_ c:Clip,_ multi:Bool){
+  chosenCuts=[];editingCut=nil
+  if multi {
+   if checked.isEmpty,let id=selected?.id,id != c.id {checked.insert(id)}
+   if checked.contains(c.id){checked.remove(c.id)}else{checked.insert(c.id)}
+  }else{checked=[];choose(c)}
+ }
+ func trim(_ i:Int,left:Bool,value:Int){
+  guard !busy,cuts.indices.contains(i),let c=clips.first(where:{$0.id==cuts[i].id}) else{return}
+  var q=cuts
+  let x=q[i],lo=left ? min(x.end-1,max(0,value)):x.start
+  let hi=left ? x.end:max(lo+1,min(c.frames,value))
+  q[i]=Cut(id:x.id,start:lo,end:hi,speed:x.speed,curve:x.curve,crop:x.crop)
+  choose(c,q[i]);seek(left ? lo:hi-1)
+  save(q);chosenCuts=[i];editingCut=i
+ }
  @Published var checked=Set<Int>()
  @Published var deleting=false
  var pendingDeletion=Set<Int>()
@@ -231,14 +259,14 @@ final class Desk:ObservableObject {
     if op=="delete_clips" {
      let remainingIDs=Set(list.map{$0.id})
      checked.formIntersection(remainingIDs)
-     pendingDeletion=[];editingCut=nil;laneIndex=nil;queuePlayback=false;reference=nil
+     pendingDeletion=[];chosenCuts=[];editingCut=nil;laneIndex=nil;queuePlayback=false;reference=nil
      if let id=selected?.id,!remainingIDs.contains(id) {
       stopObservingPreview();preview.pause();preview.replaceCurrentItem(with:nil)
       generator?.cancelAllCGImageGeneration();generator=nil;strip=[]
       selected=nil;frame=0;a=0;b=1;curve=nil;crop=Crop();speed=1
      }
     }
-    if op=="rename",let id=selected?.id {selected=list.first{$0.id==id}}
+    if (op=="rename" || op=="label_clips"),let id=selected?.id {selected=list.first{$0.id==id}}
     clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
     if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
      choose(clip)
@@ -254,7 +282,7 @@ final class Desk:ObservableObject {
  }
  func selectCut(_ index:Int){
   guard cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
-  choose(c,cuts[index]);editingCut=index
+  choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
  }
  func replaceSelected(){
   guard let i=editingCut,cuts.indices.contains(i),let c=selected,cuts[i].id==c.id,!busy,a>=0,b>a,b<=c.frames else{return}
@@ -263,7 +291,7 @@ final class Desk:ObservableObject {
   save(list)
  }
  func choose(_ clip:Clip,_ cut:Cut?=nil){
-  editingCut=nil
+  editingCut=nil;chosenCuts=[]
   crop=cut?.crop ?? Crop();thumbs(clip);curve=cut?.curve;selected=clip;a=cut?.start ?? clip.start ?? 0;b=cut?.end ?? clip.end ?? clip.frames;speed=cut?.speed ?? 1
   frame=a;refreshCutPreview()
  }
@@ -271,7 +299,7 @@ final class Desk:ObservableObject {
  private func stopObservingPreview(){
   if let token=previewFailure {NotificationCenter.default.removeObserver(token);previewFailure=nil}
  }
- deinit {stopObservingPreview()}
+ deinit {if let keyMonitor {NSEvent.removeMonitor(keyMonitor)};stopObservingPreview()}
  private func recoverPreview(_ item:AVPlayerItem){
   guard item === preview.currentItem,previewFailure != nil,let clip=selected else{return}
   stopObservingPreview()
@@ -320,7 +348,7 @@ final class Desk:ObservableObject {
   preview.seek(to:CMTime(value:Int64(frame)*Int64((1/previewSpeed).rounded()),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
  }
  func save(_ list:[Cut]){
-  editingCut=nil;queuePlayback=false
+  editingCut=nil;chosenCuts=[];queuePlayback=false
   send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
  }
  @Published var programRate=1.0
@@ -417,7 +445,7 @@ final class Desk:ObservableObject {
  }
 }
 extension View {
- func card()->some View {padding(8).background(panel,in:RoundedRectangle(cornerRadius:3))}
+ func card()->some View {padding(7).background(panel)}
  func labelStyleRW()->some View {font(.system(size:11,weight:.bold)).tracking(1.4).foregroundStyle(.secondary)}
 }
 private typealias EditorState<T> = SwiftUI.State<T>
@@ -434,7 +462,7 @@ private struct PanelDivider:View {
   min(range.upperBound,max(range.lowerBound,initial+delta*factor))
  }
  var body:some View{
-  Rectangle().fill(hover || origin != nil ? violet:Color(white:0.075))
+  Rectangle().fill(hover || origin != nil ? violet:Color(white:0.052))
    .frame(width:horizontal ? nil:7,height:horizontal ? 7:nil)
    .overlay{Capsule().fill(Color.white.opacity(0.42)).frame(width:horizontal ? 30:2,height:horizontal ? 2:30)}
    .contentShape(Rectangle())
@@ -455,12 +483,16 @@ struct Console:View {
  @AppStorage("layout.row") var rowPadding=6.0
  @AppStorage("layout.right") var rightBin=false
  @AppStorage("layout.strip") var showStrip=true
- @AppStorage("layout.track") var trackHeight=78.0
+ @AppStorage("layout.track") var trackHeight=106.0
  @AppStorage("layout.zoom") var scale=52.0
  @AppStorage("layout.stripHeight") var stripHeight=45.0
  @AppStorage("layout.swap") var reverse=false
  @AppStorage("layout.balance") var balance=0.5
- @AppStorage("layout.full") var wideTrack=false
+ @AppStorage("layout.full") var wideTrack=true
+ func keyName(_ action:String)->String {
+  let key=RWShortcuts.key(action,shuttle:d.shuttle)
+  return ["space":"Espaço","left":"←","right":"→"][key] ?? key.uppercased()
+ }
  func rename(_ c:Clip){d.editID=c.id;d.title=c.name;d.renaming=true}
  func preset(_ edit:Bool){
   balance=0.5;sidebar=edit ? 260:210;rowPadding=edit ? 5:7;rightBin=false
@@ -494,26 +526,48 @@ struct Console:View {
   VStack(alignment:.leading,spacing:12){
    Text("Velocidade · clipe "+String(i+1)).font(.headline)
    HStack{Button("Impacto"){d.shape=[100,25,100]};Button("Final"){d.shape=[100,50,25]};Button("Constante"){changeCurve(i,nil)}}
-   graph(d.shape).frame(height:55).background(Color.black.opacity(0.3))
-   ForEach(0..<3,id:\.self){k in
-    HStack{
-     Text(["Início","Meio","Fim"][k]).frame(width:45)
-     Slider(value:Binding(get:{Double(d.shape[k])},set:{d.shape[k]=Int($0)}),in:25...100,step:1)
-     Text("\(d.shape[k])%").monospacedDigit().frame(width:45)
+   Text("Arraste cada ponto para ajustar a velocidade · 25 a 100%").font(.caption)
+   GeometryReader{g in
+    ZStack(alignment:.topLeading){
+     ForEach(0..<4,id:\.self){j in
+      Rectangle().fill(Color.white.opacity(0.14)).frame(height:1).offset(y:CGFloat(j)*40)
+     }
+     graph(d.shape)
+     ForEach(d.shape.indices,id:\.self){k in
+      let x=g.size.width*CGFloat(k)/CGFloat(d.shape.count-1)
+      let y=2+CGFloat(100-d.shape[k])*116/75
+      Circle().fill(Color.white).frame(width:10,height:10).padding(6).contentShape(Rectangle())
+       .position(x:x,y:y)
+       .gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("speed"))
+        .onChanged{v in d.shape[k]=min(100,max(25,100-Int(((v.location.y-2)*75/116).rounded())))})
+     }
+    }.coordinateSpace(name:"speed")
+   }.frame(height:120).padding(12).background(Color.black.opacity(0.4))
+   HStack{
+    ForEach(d.shape.indices,id:\.self){k in
+     Text("\(d.shape[k])%").font(.caption.monospacedDigit()).frame(maxWidth:.infinity)
     }
    }
+   HStack{
+    Button("− Ponto"){d.shape.remove(at:d.shape.count-2)}.disabled(d.shape.count<=3)
+    Button("+ Ponto"){
+     let n=d.shape.count
+     d.shape.insert((d.shape[n-2]+d.shape[n-1])/2,at:n-1)
+    }.disabled(d.shape.count>=9)
+    Text("Intervalos iguais").foregroundStyle(.secondary)
+   }
    Button("Aplicar ao clipe"){changeCurve(i,d.shape)}.buttonStyle(.borderedProminent)
-  }.padding().frame(width:330)
+  }.padding().frame(width:410)
  }
  func graph(_ values:[Int])->some View{
   GeometryReader{g in
    Path{p in
-    let w=g.size.width/2
-    func y(_ i:Int)->CGFloat{(1-Double(values[i])/100)*(g.size.height-4)+2}
+    let w=g.size.width/CGFloat(values.count-1)
+    func y(_ i:Int)->CGFloat{Double(100-values[i])/75*max(0,g.size.height-4)+2}
     p.move(to:CGPoint(x:0,y:y(0)))
-    for k in 1...2{
+    for k in 1..<values.count{
      let mid=w*(CGFloat(k)-0.5)
-     p.addCurve(to:CGPoint(x:w*CGFloat(k),y:y(k)),control1:CGPoint(x:mid,y:y(k-1)),control2:CGPoint(x:mid,y:y(k)))
+     p.addCurve(to:CGPoint(x:w*CGFloat(k),y:y(k)),control1:CGPoint(x:mid-w/6,y:y(k-1)),control2:CGPoint(x:mid+w/6,y:y(k)))
     }
    }.stroke(Color.yellow,lineWidth:1.5)
   }
@@ -523,8 +577,51 @@ struct Console:View {
   if x.curve==nil {return Double(x.end-x.start)/Double(fps)/x.speed}
   return Double(x.ranges(fps).reduce(Int64(0)){$0+$1.1})/60000
  }
+ var multiple:Bool {!NSEvent.modifierFlags.intersection([.command,.control]).isEmpty}
+ var swatches:[Color]{[Color(red:0.37,green:0.53,blue:0.66),.cyan,.mint,.yellow,.orange,.pink,.purple]}
+ func tint(_ c:Clip)->Color {swatches[min(6,max(0,c.tint ?? 0))]}
+ func labels(_ ids:Set<Int>)->some View {
+  ForEach(0...6,id:\.self){k in
+   Button(["Sem rótulo","Azul","Verde","Amarelo","Laranja","Rosa","Violeta"][k]){
+    d.send("label_clips",["ids":ids.sorted(),"tint":k],"Cor atualizada")
+   }.disabled(d.busy)
+  }
+ }
+ func trackIDs(_ i:Int)->Set<Int>{
+  let indices=d.chosenCuts.contains(i) ? d.chosenCuts:[i]
+  return Set(indices.compactMap{d.cuts.indices.contains($0) ? d.cuts[$0].id:nil})
+ }
+ @GestureState private var trimming:(Int,Bool,Int)?
+ func edgeHandle(_ i:Int,_ x:Cut,_ c:Clip,_ width:Double,_ left:Bool)->some View {
+  let active=trimming?.0==i && trimming?.1==left
+  func frame(_ dx:CGFloat)->Int{
+   let delta=Int((dx*Double(x.end-x.start)/width).rounded())
+   return left ? min(x.end-1,max(0,x.start+delta)):max(x.start+1,min(c.frames,x.end+delta))
+  }
+  return ZStack{
+   Rectangle().fill(active ? Color.orange:Color.black.opacity(0.4))
+   Rectangle().fill(active ? Color.black:Color.white.opacity(0.75)).frame(width:2,height:20)
+  }.frame(width:10,height:trackHeight).contentShape(Rectangle())
+   .gesture(DragGesture(minimumDistance:1,coordinateSpace:.global)
+    .updating($trimming){v,state,_ in state=(i,left,frame(v.translation.width))}
+    .onEnded{v in d.trim(i,left:left,value:frame(v.translation.width))})
+   .help(left ? "Arraste para ajustar IN":"Arraste para ajustar OUT")
+ }
+ func markers(_ c:Clip,_ cut:Cut,_ width:Double)->some View {
+  let marks=d.clips.filter{$0.url==c.url && ($0.marker ?? -1)>=cut.start && ($0.marker ?? -1)<cut.end}
+  return ZStack(alignment:.topLeading){
+   ForEach(marks){m in
+    let pos=Double((m.marker ?? 0)-cut.start)/Double(cut.end-cut.start)
+    VStack(spacing:0){
+     Image(systemName:"diamond.fill").font(.system(size:9))
+     Rectangle().frame(width:1)
+    }.foregroundStyle(m.tint==0 ? Color.orange:tint(m)).frame(width:10,height:max(12,trackHeight-44))
+     .offset(x:10+pos*(width-30))
+   }
+  }.frame(width:width,alignment:.leading).allowsHitTesting(false)
+ }
  @GestureState private var moving:Int?
- func clipWidth(_ duration:Double)->Double {max(145,min(5000,duration*scale))}
+ func clipWidth(_ duration:Double)->Double {min(5000,max(158 + max(0,scale-52)*1.5,duration*scale))}
  func destination(_ point:CGPoint)->Int? {
   guard point.y >= -8,point.y <= trackHeight+34,point.x >= -8 else{return nil}
   var edge=0.0
@@ -544,29 +641,42 @@ struct Console:View {
      Text("\(i+1)  "+c.name).bold().lineLimit(1)
      Spacer(minLength:0)
     }.frame(height:20).contentShape(Rectangle())
-     .onTapGesture{d.selectCut(i)}
+     .onTapGesture{d.pickCut(i,multiple)}
      .gesture(DragGesture(minimumDistance:4,coordinateSpace:.named("track"))
       .updating($moving){v,state,_ in if !d.busy {state=destination(v.location)}}
       .onEnded{v in if let target=destination(v.location){d.moveCut(i,to:target)}})
      .help("Arraste ↔ até o clipe que ocupa a posição desejada")
-    if trackHeight>80 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
+    if trackHeight>86 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
     graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
      .contentShape(Rectangle())
      .gesture(DragGesture(minimumDistance:0).onChanged{v in
       if d.editingCut != i {d.selectCut(i)}
-      let fraction=max(0,min(1,v.location.x/max(1,width-10)))
+      let fraction=max(0,min(1,v.location.x/max(1,width-30)))
       d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
      }).help("Arraste para navegar na fonte")
     HStack(spacing:4){
      Button("↶"){var q=d.cuts;q.swapAt(i,i-1);d.save(q)}.disabled(i==0).help("Mover à esquerda")
-     Button("Curva"){d.shape=x.curve ?? [100,50,100];d.laneIndex=i}
+     Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
       .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0 {d.laneIndex=nil}})){curvePanel(i)}
      Button("＋"){var q=d.cuts;q.insert(x,at:i);d.save(q)}.help("Duplicar")
      Button("×"){var q=d.cuts;q.remove(at:i);d.save(q)}.help("Remover da montagem")
     }.controlSize(.mini).disabled(d.busy)
-   }.padding(5).frame(width:width,height:trackHeight,alignment:.leading).background(Color(red:0.15,green:0.31,blue:0.43))
+   }.padding(.horizontal,15).padding(.vertical,3).frame(width:width,height:trackHeight,alignment:.leading)
+    .background(tint(c).opacity(0.33))
+    .overlay(alignment:.top){Rectangle().fill(tint(c)).frame(height:2).allowsHitTesting(false)}
+    .overlay(alignment:.topLeading){markers(c,x,width).offset(y:22)}
+    .overlay(alignment:.leading){edgeHandle(i,x,c,width,true)}
+    .overlay(alignment:.trailing){edgeHandle(i,x,c,width,false)}
+    .contextMenu{labels(trackIDs(i))}
+    .background(SelectionArea{d.pickCut(i,true)}.frame(width:width,height:trackHeight))
+
   }.frame(width:width,alignment:.leading)
-   .overlay{if d.editingCut==i {Rectangle().strokeBorder(Color.yellow,lineWidth:1.5).allowsHitTesting(false)}}
+   .overlay(alignment:.topLeading){
+    if let t=trimming,t.0==i {
+     Text((t.1 ? " IN  ":" OUT  ")+String(t.2)+" q ").font(.caption.monospacedDigit()).foregroundStyle(.black).background(Color.orange).allowsHitTesting(false)
+    }
+   }
+   .overlay{if d.chosenCuts.contains(i) {Rectangle().strokeBorder(Color.white,lineWidth:1.5).allowsHitTesting(false)}}
    .overlay(alignment:.leading){
     if d.queuePlayback && d.points.indices.contains(i) {
      TimelineView(.periodic(from:.now,by:1/20.0)){_ in
@@ -650,8 +760,8 @@ struct Console:View {
  }
  var top:some View {
   HStack(spacing:8){
-   Image(systemName:"backward.fill").foregroundStyle(violet).font(.title)
-   Text("REWIND").font(.system(size:20,weight:.black)).tracking(1)
+   Image(systemName:"backward.fill").foregroundStyle(violet).font(.headline)
+   Text("REWIND").font(.system(size:15,weight:.bold)).tracking(1)
    Button("Área de trabalho"){d.showLayout=true};Button("Atalhos"){d.showKeys=true}
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
@@ -754,15 +864,16 @@ struct Console:View {
    }
    if !d.clips.isEmpty {
     HStack{
-     Button(d.checked.isEmpty ? "Todos":"Desmarcar"){
-      d.checked=d.checked.isEmpty ? Set(d.clips.map{$0.id}):[]
+     Button(d.checked.isEmpty ? "Todos":"Limpar"){
+      d.chosenCuts=[];d.editingCut=nil;d.checked=d.checked.isEmpty ? Set(d.clips.map{$0.id}):[]
      }
      Spacer()
+     Menu("Cor"){labels(d.checked.isEmpty ? Set([d.selected?.id].compactMap{$0}):d.checked)}.fixedSize()
      Button(role:.destructive){
       if !d.checked.isEmpty {d.askDelete(d.checked)}
       else if let id=d.selected?.id {d.askDelete([id])}
-     }label:{Label(d.checked.isEmpty ? "Excluir":"Excluir (\(d.checked.count))",systemImage:"trash")}
-      .disabled(d.busy || (d.checked.isEmpty && d.selected==nil))
+     }label:{Label(d.checked.isEmpty ? "Excluir":String(d.checked.count),systemImage:"trash")}
+      .help("Excluir da biblioteca").disabled(d.busy || (d.checked.isEmpty && d.selected==nil))
     }.controlSize(.small)
    }
    if d.clips.isEmpty {Text("Ou grave e marque um lance.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
@@ -771,14 +882,17 @@ struct Console:View {
      ForEach(d.clips.reversed()){c in
       HStack(spacing:4){
        Toggle(isOn:Binding(get:{d.checked.contains(c.id)},set:{on in
-        if on {d.checked.insert(c.id)}else{d.checked.remove(c.id)}
+        d.chosenCuts=[];d.editingCut=nil;if on {d.checked.insert(c.id)}else{d.checked.remove(c.id)}
        })){Text("Marcar "+c.name)}.toggleStyle(.checkbox).labelsHidden()
-       Button{d.choose(c)}label:{
+       Button{d.pickSource(c,multiple)}label:{
        VStack(alignment:.leading,spacing:5){
         Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
         Text("\((c.end ?? c.frames)-(c.start ?? 0)) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
-       }.frame(maxWidth:.infinity,alignment:.leading).padding(rowPadding).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:2))
-      }.buttonStyle(.plain).contextMenu{
+       }.frame(maxWidth:.infinity,alignment:.leading).padding(rowPadding)
+        .overlay(alignment:.leading){Rectangle().fill(tint(c)).frame(width:3)}
+        .background((d.checked.isEmpty ? d.selected?.id==c.id:d.checked.contains(c.id)) ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:2))
+      }.buttonStyle(.plain).background(GeometryReader{g in SelectionArea{d.pickSource(c,true)}.frame(width:g.size.width,height:g.size.height)}).contextMenu{
+        Menu("Cor"){labels(d.checked.contains(c.id) ? d.checked:[c.id])}
         Button("Renomear…"){rename(c)}
         Button("Excluir da biblioteca…",role:.destructive){d.askDelete([c.id])}
        }
@@ -791,7 +905,7 @@ struct Console:View {
  var preview:some View{
   VStack(spacing:5){
    HStack{Text("PVW").font(.caption.bold()).foregroundStyle(.mint);Button(String(format:"Zoom %.2f×",d.crop.zoom)){d.showCrop=true}.popover(isPresented:$d.showCrop){framing};Spacer()
-    Button("▶︎ / Ⅱ  Prévia"){
+    Button("▶︎ / Ⅱ   "+keyName("preview")){
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
     }
@@ -827,7 +941,7 @@ struct Console:View {
      .help("Multiplica a velocidade do programa sem áudio. Não altera a exportação.");Spacer();Text(d.pgm).lineLimit(1);Text(stamp(d.remaining)).monospacedDigit()}
    Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.program)}.clipped()
    HStack{
-    Button(d.points.isEmpty ? "▶ Tocar fila":(d.playing ? "Congelar":"Retomar")){
+    Button((d.points.isEmpty ? "▶ Tocar":(d.playing ? "Congelar":"Retomar"))+"   "+keyName("program")){
      d.toggleProgram()
     }.buttonStyle(.borderedProminent).disabled(d.points.isEmpty && (d.cuts.isEmpty || d.outputStarting))
     Group{
@@ -843,7 +957,8 @@ struct Console:View {
  }
  var queue:some View{
   VStack(alignment:.leading){
-   HStack{Text("V1   /   \(d.cuts.count)").labelStyleRW();Slider(value:$scale,in:10...100).frame(width:80).help("Zoom da timeline");Spacer()
+   HStack{Text("TIMELINE    V1   /   \(d.cuts.count)").labelStyleRW();Text("−").foregroundStyle(.secondary);Slider(value:$scale,in:10...300).frame(width:70).help("Zoom da timeline  − / +");Text("+").foregroundStyle(.secondary);Spacer()
+    if let i=d.chosenCuts.first {Text(String(d.chosenCuts.count)+" sel.").foregroundStyle(.secondary);Menu("Cor"){labels(trackIDs(i))}.fixedSize()}
     Picker("Transição",selection:$d.dipFrames){
      Text("Corte").tag(0);Text("Dissolver · 0,2 s").tag(-12);Text("Dissolver · 0,4 s").tag(-24);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
     }.fixedSize().disabled(!d.points.isEmpty).help("Transição da montagem e do MP4 de programa")
@@ -857,14 +972,14 @@ struct Console:View {
   }.card()
  }
  var body:some View {
-  VStack(spacing:7){
+  VStack(spacing:3){
    top;capture
    workspace
    if wideTrack {adjustableTrack}
    HStack{Text(d.note).lineLimit(1);Spacer();if d.live {ForEach(Array(d.health.enumerated()),id:\.offset){i,h in
      Text(["A","B","C","D"][i]+" "+h.label).font(.caption.monospacedDigit()).foregroundStyle(h.alarm ? Color.orange : Color.green)
     }}}.foregroundStyle(.secondary)
-  }.padding(7).controlSize(.small).frame(minWidth:1190,minHeight:720).background(Color(white:0.075)).preferredColorScheme(.dark).tint(violet)
+  }.padding(4).controlSize(.small).frame(minWidth:1190,minHeight:720).background(Color(white:0.052)).preferredColorScheme(.dark).tint(violet)
    .sheet(isPresented:$d.showKeys){shortcutEditor}
    .sheet(isPresented:$d.showLayout){layoutControls}
    .sheet(isPresented:$d.showOutput){outputSettings}
