@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/REWIND")
 let media = home.appendingPathComponent("sessao")
 let violet = Color(red:0.33,green:0.60,blue:0.78)
-let panel = Color(white:0.115)
+let panel = Color(red:0.105,green:0.115,blue:0.13)
 func stamp(_ s:Int)->String {String(format:"%02d:%02d",s/60,s%60)}
 struct Clip:Decodable,Identifiable {
  let id:Int,name:String,fps:Int,frames:Int,url:String,fight:String,round:String
@@ -347,6 +347,12 @@ final class Desk:ObservableObject {
    if op=="export",let url=r.url {NSWorkspace.shared.activateFileViewerSelecting([media.appendingPathComponent((url as NSString).lastPathComponent)])}
   }
  }
+ func scrub(_ index:Int,expected snapshot:[Cut],fraction:Double){
+  guard !busy,laneIndex==nil,cuts==snapshot,cuts.indices.contains(index) else{return}
+  if editingCut != index {selectCut(index)}
+  guard editingCut==index,selected?.id==cuts[index].id else{return}
+  seek(cuts[index].frameAt(fraction))
+ }
  func selectCut(_ index:Int){
   guard !busy,cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
   checked=[];choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
@@ -533,7 +539,7 @@ final class Desk:ObservableObject {
  }
 }
 extension View {
- func card()->some View {padding(7).background(panel)}
+ func card()->some View {padding(.vertical,3).padding(.horizontal,6).background(panel).overlay(Rectangle().strokeBorder(.white.opacity(0.06)).allowsHitTesting(false))}
  func labelStyleRW()->some View {font(.system(size:11,weight:.bold)).tracking(1.4).foregroundStyle(.secondary)}
 }
 private typealias EditorState<T> = SwiftUI.State<T>
@@ -565,13 +571,127 @@ private struct PanelDivider:View {
    .accessibilityLabel(label).help(label+" · arraste ou clique duas vezes para restaurar")
  }
 }
+extension Cut {
+ func frameAt(_ fraction:Double)->Int{
+  start+Int((min(1,max(0,fraction))*Double(max(0,end-start-1))).rounded())
+ }
+}
+// Local files only. Two decoders, at most 24 admitted requests, 96 cached images.
+final class LibraryThumbnailStore: @unchecked Sendable {
+    static let shared = LibraryThumbnailStore()
+    private let queue: OperationQueue = {
+        let q = OperationQueue()
+        q.name = "REWIND.LibraryThumbnail"
+        q.maxConcurrentOperationCount = 2
+        q.qualityOfService = .utility
+        return q
+    }()
+    private let cache = NSCache<NSString, NSImage>()
+    private let lock = NSLock()
+    private var admitted = 0
+
+    final class Request: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+        private var generator: AVAssetImageGenerator?
+        func cancel() {
+            lock.lock(); cancelled = true; let g = generator; lock.unlock()
+            g?.cancelAllCGImageGeneration()
+        }
+        func install(_ g: AVAssetImageGenerator) -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            guard !cancelled else { return false }
+            generator = g
+            return true
+        }
+        var isCancelled: Bool {
+            lock.lock(); defer { lock.unlock() }; return cancelled
+        }
+    }
+
+    private init() {
+        cache.countLimit = 96
+        cache.totalCostLimit = 8 * 1024 * 1024
+    }
+
+    func image(url: URL, frame: Int, fps: Int,
+               completion: @escaping @Sendable (NSImage?) -> Void) -> Request {
+        let request = Request()
+        lock.lock()
+        guard admitted < 24 else {
+            lock.unlock()
+            DispatchQueue.main.async { if !request.isCancelled { completion(nil) } }
+            return request
+        }
+        admitted += 1
+        lock.unlock()
+        queue.addOperation { [self] in
+            defer { lock.lock(); admitted -= 1; lock.unlock() }
+            guard !request.isCancelled, url.isFileURL else { return }
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let key = "\(url.path)|\(values?.fileSize ?? -1)|\(values?.contentModificationDate?.timeIntervalSince1970 ?? 0)|\(frame)|\(fps)" as NSString
+            var result = cache.object(forKey: key)
+            if result == nil {
+                let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                generator.appliesPreferredTrackTransform = true
+                generator.maximumSize = CGSize(width: 128, height: 72)
+                guard request.install(generator) else { return }
+                let time = CMTime(seconds: Double(max(0, frame)) / Double(max(1, fps)), preferredTimescale: 60000)
+                if let cg = try? generator.copyCGImage(at: time, actualTime: nil), !request.isCancelled {
+                    let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                    cache.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
+                    result = image
+                }
+            }
+            guard !request.isCancelled else { return }
+            let delivered = result
+            DispatchQueue.main.async { if !request.isCancelled { completion(delivered) } }
+        }
+        return request
+    }
+}
+
+struct LibraryThumbnail: View {
+    let clip: Clip
+    final class Model: ObservableObject {
+        @Published var image: NSImage?
+        var request: LibraryThumbnailStore.Request?
+        func load(_ clip: Clip) {
+            request?.cancel()
+            image = nil
+            request = LibraryThumbnailStore.shared.image(url: clip.file, frame: clip.start ?? 0, fps: clip.fps) { [weak self] result in
+                self?.image = result
+            }
+        }
+        deinit { request?.cancel() }
+    }
+    @StateObject private var model = Model()
+    private var identity: String { "\(clip.id)|\(clip.file.path)|\(clip.start ?? 0)|\(clip.fps)" }
+
+    var body: some View {
+        ZStack {
+            Color(white: 0.08)
+            if let image=model.image {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                Image(systemName: "film").font(.system(size: 14)).foregroundColor(.secondary)
+            }
+        }
+        .frame(width: 64, height: 36).clipped().cornerRadius(3)
+        .accessibilityLabel("Miniatura de \(clip.name)")
+        .onAppear { model.load(clip) }
+        .onChange(of: identity) { _ in model.load(clip) }
+        .onDisappear { model.request?.cancel(); model.request = nil }
+    }
+}
+
 struct Console:View {
  @StateObject var d=Desk()
  @AppStorage("layout.library") var sidebar=235.0
  @AppStorage("layout.row") var rowPadding=6.0
  @AppStorage("layout.right") var rightBin=false
  @AppStorage("layout.strip") var showStrip=true
- @AppStorage("layout.track") var trackHeight=106.0
+ @AppStorage("layout.track") var trackHeight=94.0
  @AppStorage("layout.zoom") var scale=52.0
  @AppStorage("layout.stripHeight") var stripHeight=45.0
  @AppStorage("layout.swap") var reverse=false
@@ -586,10 +706,29 @@ struct Console:View {
   balance=0.5;sidebar=edit ? 260:210;rowPadding=edit ? 5:7;rightBin=false
   showStrip=edit;trackHeight=edit ? 94:60;wideTrack=edit;reverse=false;scale=edit ? 64:32;stripHeight=edit ? 55:36
  }
+ @AppStorage("layout.custom") private var savedLayout=Data()
+ struct Layout:Codable {
+  let sidebar,rowPadding,trackHeight,scale,stripHeight,balance:Double
+  let rightBin,showStrip,reverse,wideTrack:Bool
+ }
+ func saveLayout(){
+  let state=Layout(sidebar:sidebar,rowPadding:rowPadding,trackHeight:trackHeight,scale:scale,stripHeight:stripHeight,balance:balance,rightBin:rightBin,showStrip:showStrip,reverse:reverse,wideTrack:wideTrack)
+  if let data=try? JSONEncoder().encode(state){savedLayout=data}
+ }
+ func restoreLayout(){
+  guard let state=try? JSONDecoder().decode(Layout.self,from:savedLayout) else{return}
+  sidebar=state.sidebar;rowPadding=state.rowPadding;trackHeight=state.trackHeight
+  scale=state.scale;stripHeight=state.stripHeight;balance=state.balance
+  rightBin=state.rightBin;showStrip=state.showStrip;reverse=state.reverse;wideTrack=state.wideTrack
+ }
  var layoutControls:some View{
   VStack(alignment:.leading,spacing:14){
    Text("Área de trabalho").font(.headline)
    HStack{Button("Edição"){preset(true)};Button("Replay"){preset(false)}}
+   HStack{
+    Button(savedLayout.isEmpty ? "Salvar meu layout":"Atualizar meu layout"){saveLayout()}
+    Button("Restaurar meu layout"){restoreLayout()}.disabled(savedLayout.isEmpty)
+   }
    Toggle("Biblioteca à direita",isOn:$rightBin)
    Toggle("PGM à esquerda",isOn:$reverse)
    Toggle("Miniaturas da fonte",isOn:$showStrip)
@@ -603,8 +742,21 @@ struct Console:View {
   }.padding(22).frame(width:420)
  }
  func curvePanel(_ i:Int)->some View{
-  VStack(alignment:.leading,spacing:12){
-   Text("Velocidade · clipe "+String(i+1)).font(.headline)
+  VStack(alignment:.leading,spacing:7){
+   let cut=d.cuts[i]
+   HStack{
+    Text("INSPETOR   /   V1").labelStyleRW()
+    Spacer()
+    Button("Fechar"){d.laneIndex=nil}
+   }
+   Text("\(i+1)   "+(d.clips.first{$0.id==cut.id}?.name ?? "Clipe")).font(.headline).lineLimit(2)
+   Grid(alignment:.leading,horizontalSpacing:18,verticalSpacing:5){
+    GridRow{Text("IN / OUT");Text("\(cut.start) – \(cut.end) q")}
+    GridRow{Text("Duração");Text(String(format:"%.2f s",seconds(cut)))}
+    GridRow{Text("Zoom");Text(String(format:"%.2f×",cut.crop?.zoom ?? 1))}
+   }.monospacedDigit()
+   Divider()
+   Text("CURVA DE VELOCIDADE").labelStyleRW()
    HStack{Button("Impacto"){d.shape=[100,25,100]};Button("Final"){d.shape=[100,50,25]};Button("Constante"){d.changeCurve(i,nil)}}
    Text("Arraste cada ponto para ajustar a velocidade · 25 a 100%").font(.caption)
    GeometryReader{g in
@@ -637,7 +789,7 @@ struct Console:View {
     Text("Intervalos iguais").foregroundStyle(.secondary)
    }
    Button("Aplicar ao clipe"){d.changeCurve(i,d.shape)}.buttonStyle(.borderedProminent)
-  }.disabled(d.busy).padding().frame(width:410)
+  }.disabled(d.busy).padding(12).frame(width:300)
  }
  func graph(_ values:[Int])->some View{
   GeometryReader{g in
@@ -711,10 +863,29 @@ struct Console:View {
   }
   return d.cuts.indices.last
  }
+ // Ruler marks use source frames. Playback speed changes the segment width.
+ func ruler(_ i:Int,_ cut:Cut,_ snapshot:[Cut],_ width:Double,_ offset:Double)->some View{
+  let divisions=max(2,Int(width/68))
+  return ZStack(alignment:.topLeading){
+   Color.black.opacity(0.28)
+   HStack(spacing:0){
+    ForEach(0..<divisions,id:\.self){k in
+     let frame=cut.frameAt(Double(k)/Double(divisions))
+     HStack(spacing:3){
+      Rectangle().fill(.secondary).frame(width:1,height:9)
+      Text(k==0 ? String(format:"%02d:%02d.%02d",Int(offset)/60,Int(offset)%60,Int(offset*100)%100):String(frame)+"q").font(.system(size:9,design:.monospaced)).lineLimit(1)
+     }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+   }.foregroundStyle(.secondary)
+  }.frame(width:width,height:14).contentShape(Rectangle())
+   .gesture(DragGesture(minimumDistance:0).onChanged{v in
+    d.scrub(i,expected:snapshot,fraction:v.location.x/width)
+   }).help("Início na montagem · arraste para conferir os quadros da fonte no PVW")
+ }
  func segment(_ i:Int,_ x:Cut,_ snapshot:[Cut],_ c:Clip,_ offset:Double,_ duration:Double)->some View{
   let width=clipWidth(duration)
   return VStack(alignment:.leading,spacing:2){
-   Text(stamp(Int(offset))+"   ┊   "+String(format:"%.2f s",duration)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+   ruler(i,x,snapshot,width,offset)
    VStack(alignment:.leading,spacing:2){
     HStack(spacing:4){
      Image(systemName:"arrow.left.and.right").foregroundStyle(.white)
@@ -730,15 +901,11 @@ struct Console:View {
     graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
      .contentShape(Rectangle())
      .gesture(DragGesture(minimumDistance:0).onChanged{v in
-      guard !d.busy,d.cuts.indices.contains(i),d.cuts[i]==x else{return}
-      if d.editingCut != i {d.selectCut(i)}
-      let fraction=max(0,min(1,v.location.x/max(1,width-30)))
-      d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
+      d.scrub(i,expected:snapshot,fraction:v.location.x/max(1,width-30))
      }).help("Arraste para navegar na fonte")
     HStack(spacing:4){
      Button("↶"){d.moveCut(i,to:i-1,expected:snapshot)}.disabled(i==0).help("Mover à esquerda")
      Button("Curva"){d.openCurve(i,expected:snapshot)}
-      .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0,d.laneIndex==i {d.laneIndex=nil}})){curvePanel(i)}
      Button("＋"){d.duplicateCut(i,expected:snapshot)}.help("Duplicar")
      Button("×"){d.removeCut(i,expected:snapshot)}.help("Remover da montagem")
     }.controlSize(.mini).disabled(d.busy)
@@ -764,6 +931,11 @@ struct Console:View {
       let t=d.program.currentTime().seconds-offset
       if t>=0 && t<duration {Rectangle().fill(.red).frame(width:2).offset(x:width*t/duration)}
      }.allowsHitTesting(false)
+    }
+   }
+   .overlay(alignment:.leading){
+    if d.editingCut==i,d.frame>=x.start,d.frame<x.end {
+     Rectangle().fill(.mint).frame(width:2).offset(x:(width-2)*Double(d.frame-x.start)/Double(max(1,x.end-x.start-1))).allowsHitTesting(false)
     }
    }
    .overlay{if moving==i {Rectangle().strokeBorder(Color.mint,lineWidth:3).allowsHitTesting(false)}}
@@ -805,7 +977,7 @@ struct Console:View {
  }
  var workspace:some View {
   HStack(spacing:0){
-   if !rightBin {library;binDivider}
+   if !rightBin && d.laneIndex==nil {library;binDivider}
    VStack(spacing:0){
     if d.browsing {history}else{instant}
     screens
@@ -815,9 +987,11 @@ struct Console:View {
      }
      timeline
     }
-    if !wideTrack {adjustableTrack}
+    if !wideTrack {adjustableTrack.disabled(d.laneIndex != nil)}
    }
-   if rightBin {binDivider;library}
+   if let index=d.laneIndex,d.cuts.indices.contains(index){
+    ScrollView{curvePanel(index)}.frame(width:300).background(panel)
+   }else if rightBin {binDivider;library}
   }
  }
 
@@ -844,6 +1018,10 @@ struct Console:View {
   HStack(spacing:8){
    Image(systemName:"backward.fill").foregroundStyle(violet).font(.headline)
    Text("REWIND").font(.system(size:15,weight:.bold)).tracking(1)
+   let snapshot=d.cuts
+   let selectedIndex=d.editingCut
+   Button("Inspetor"){if let i=selectedIndex {d.openCurve(i,expected:snapshot)}}
+    .disabled(d.busy || d.editingCut==nil || d.laneIndex != nil)
    Button("Área de trabalho"){d.showLayout=true};Button("Atalhos"){d.showKeys=true}
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
@@ -967,10 +1145,13 @@ struct Console:View {
         d.chosenCuts=[];d.editingCut=nil;if on {d.checked.insert(c.id)}else{d.checked.remove(c.id)}
        })){Text("Marcar "+c.name)}.toggleStyle(.checkbox).labelsHidden().disabled(d.busy)
        Button{d.pickSource(c,multiple)}label:{
-       VStack(alignment:.leading,spacing:5){
-        Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
-        Text("\((c.end ?? c.frames)-(c.start ?? 0)) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
-       }.frame(maxWidth:.infinity,alignment:.leading).padding(rowPadding)
+       HStack(spacing:6){
+        LibraryThumbnail(clip:c)
+        VStack(alignment:.leading,spacing:3){
+         Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
+         Text("\((c.end ?? c.frames)-(c.start ?? 0)) q · \(c.fps) fps").font(.caption2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+       }.padding(.vertical,rowPadding).padding(.horizontal,6)
         .overlay(alignment:.leading){Rectangle().fill(tint(c)).frame(width:3)}
         .background((d.checked.isEmpty ? d.selected?.id==c.id:d.checked.contains(c.id)) ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:2))
       }.buttonStyle(.plain).background(GeometryReader{g in SelectionArea{d.pickSource(c,true)}.frame(width:g.size.width,height:g.size.height)}).disabled(d.busy).contextMenu{
@@ -1060,7 +1241,7 @@ struct Console:View {
   VStack(spacing:3){
    top;capture
    workspace
-   if wideTrack {adjustableTrack}
+   if wideTrack {adjustableTrack.disabled(d.laneIndex != nil)}
    HStack{Text(d.note).lineLimit(1);Spacer();if d.live {ForEach(Array(d.health.enumerated()),id:\.offset){i,h in
      Text(["A","B","C","D"][i]+" "+h.label).font(.caption.monospacedDigit()).foregroundStyle(h.alarm ? Color.orange : Color.green)
     }}}.foregroundStyle(.secondary)
