@@ -129,7 +129,9 @@ final class Desk:ObservableObject {
   guard !busy,cuts.indices.contains(i) else{return}
   var next=multi ? chosenCuts:Set<Int>()
   if next.contains(i){next.remove(i)}else{next.insert(i)}
-  if !multi {selectCut(i)}else{editingCut=nil}
+  // A single remaining cut must use Apply, just like a direct click.
+  if next.count==1,let remaining=next.first {selectCut(remaining)}
+  else {editingCut=nil}
   chosenCuts=next;checked=[]
  }
  func pickSource(_ c:Clip,_ multi:Bool){
