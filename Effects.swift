@@ -9,6 +9,44 @@ struct Crop:Codable {
  }
 }
 func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+ // Negative values request a source-over cross dissolve. Use the standard
+ // compositor: the motion compositor interprets layer two as a temporal pair.
+ if dipFrames<0 && cuts.count>1 {
+  let (asset,points,video)=try renderPlan(cuts,clips,blend:blend,motion:false,wide:wide,shared:shared,fullHD:fullHD,dipFrames:0)
+  var result=[AVMutableVideoCompositionInstruction]()
+  let original=video.instructions as! [AVMutableVideoCompositionInstruction]
+  for j in cuts.indices {
+   let ins=original[j]
+   guard j>0 else {result.append(ins);continue}
+   let duration=CMTimeMinimum(CMTime(value:Int64(dipFrames == Int.min ? Int.max : -dipFrames),timescale:60),CMTimeMinimum(ins.timeRange.duration,original[j-1].timeRange.duration))
+   let previous=cuts[j-1],clip=clips.first{$0.id==previous.id}!
+   let (prior,_)=try movie([previous],[clip])
+   let source=prior.tracks(withMediaType:.video)[0]
+   let track=asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid)!
+   // Hold the final rendered frame; never replay the outgoing tail.
+   let frame=CMTimeMinimum(CMTime(value:1,timescale:60),prior.duration)
+   try track.insertTimeRange(CMTimeRange(start:prior.duration-frame,duration:frame),of:source,at:points[j])
+   track.scaleTimeRange(CMTimeRange(start:points[j],duration:frame),toDuration:duration)
+   let src=AVURLAsset(url:clip.file).tracks(withMediaType:.video)[0]
+   let bounds=CGRect(origin:.zero,size:src.naturalSize).applying(src.preferredTransform)
+   let matrix=src.preferredTransform.concatenating(CGAffineTransform(translationX:-bounds.minX,y:-bounds.minY)).concatenating((previous.crop ?? Crop()).transform(bounds.size,video.renderSize))
+   let outgoing=AVMutableVideoCompositionLayerInstruction(assetTrack:track)
+   outgoing.setTransform(matrix,at:points[j])
+   outgoing.setOpacityRamp(fromStartOpacity:1,toEndOpacity:0,timeRange:CMTimeRange(start:points[j],duration:duration))
+   let dissolve=AVMutableVideoCompositionInstruction()
+   dissolve.timeRange=CMTimeRange(start:points[j],duration:duration)
+   dissolve.layerInstructions=[outgoing]+ins.layerInstructions
+   result.append(dissolve)
+   if duration<ins.timeRange.duration {
+    let rest=AVMutableVideoCompositionInstruction()
+    rest.timeRange=CMTimeRange(start:points[j]+duration,end:ins.timeRange.end)
+    rest.layerInstructions=ins.layerInstructions
+    result.append(rest)
+   }
+  }
+  video.instructions=result
+  return (asset,points,video)
+ }
  let (asset,points)=try movie(cuts,clips)
  let base=asset.tracks(withMediaType:.video)[0]
  let video=AVMutableVideoComposition()

@@ -47,16 +47,9 @@ extension Console {
    }
   }
  }
- var routing:some View {
+ var outputSettings:some View {
   VStack(alignment:.leading,spacing:14){
-   if !d.trainingPaths.isEmpty {
-    Text("TREINO · vídeos em repetição contínua, sem áudio").font(.headline)
-    ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
-    Text("Clique em Gravar para iniciar. A prévia aparece em Monitores.")
-    Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live || d.busy)
-   }
-   HStack{Text("Entradas de vídeo").font(.headline);Spacer()
-    Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}.disabled(d.live || !d.trainingPaths.isEmpty)}
+   Text("Saída de programa").font(.headline)
    HStack{
     Picker("Saída",selection:$d.programRoute){
      ForEach(ProgramRoute.allCases,id:\.self){route in Text(route.rawValue).tag(route)}
@@ -67,11 +60,28 @@ extension Console {
     }
    }.disabled(d.feed != nil)
    Text(d.programRoute == .ndi ? "REWIND PGM · visível na rede ao ligar":d.programRoute == .srt ? "Caller · sem criptografia · use rede confiável":"UDP local · porta 19736").font(.caption)
-   Toggle("Full HD · captura 1080p e programa 1080p60",isOn:$d.fullHD)
-    .disabled(d.live || d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
-    .onChange(of:d.fullHD){ enabled in
+   Toggle("Programa Full HD · 1080p60",isOn:$d.fullHD)
+    .disabled(d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
+    .onChange(of:d.fullHD){_ in d.refreshCutPreview()}
+   Button(d.feed==nil ? "Ligar saída":"Desligar saída"){d.toggleFeed()}
+   Button("Concluir"){d.showOutput=false}.keyboardShortcut(.defaultAction)
+  }.padding(20).frame(width:440)
+ }
+ var routing:some View {
+  VStack(alignment:.leading,spacing:14){
+   if !d.trainingPaths.isEmpty {
+    Text("TREINO · vídeos em repetição contínua, sem áudio").font(.headline)
+    ForEach(d.trainingPaths.indices,id:\.self){i in Text(["A","B","C","D"][i]+" · "+(d.trainingPaths[i] as NSString).lastPathComponent)}
+    Text("Iniciar treino grava em repetição. Veja todas as fontes em Monitores.")
+    Button("Sair do treino · usar simulação"){d.stopTraining()}.disabled(d.live || d.busy)
+   }
+   HStack{Text("Entradas de vídeo").font(.headline);Spacer()
+    Button("Buscar dispositivos"){d.send("devices",[:],"Lista atualizada · escolha as fontes")}.disabled(d.live || !d.trainingPaths.isEmpty)}
+   Toggle("Captura Full HD · 1080p",isOn:$d.captureHD)
+    .disabled(d.live || d.busy)
+    .onChange(of:d.captureHD){ enabled in
      if enabled {d.fps=60}
-     d.refreshCutPreview()
+
     }
    Toggle("Quadros independentes · câmera lenta (mais disco)",isOn:$d.intra)
    Text("Buscar dispositivos redefine as entradas para simulação e desliga B, C e D.").foregroundStyle(.secondary)
@@ -113,11 +123,11 @@ struct InputWall:View {
      VStack(alignment:.leading,spacing:12) {
       HStack {
        VStack(alignment:.leading,spacing:3) {
-        Text("MONITOR DE ENTRADAS").font(.headline)
+        Text(d.trainingPaths.isEmpty ? "MONITOR DE ENTRADAS":"FONTES DO TREINO").font(.headline)
         Text("Prévia das fontes · sem áudio").font(.caption).foregroundStyle(Color.white.opacity(0.7))
        }
        Spacer()
-       Label(d.live ? "CAPTURA ATIVA":"CAPTURA PARADA",systemImage:d.live ? "record.circle":"pause.circle")
+       Label(d.trainingPaths.isEmpty ? (d.live ? "CAPTURA ATIVA":"CAPTURA PARADA"):(d.live ? "EM EXECUÇÃO":"AGUARDANDO INÍCIO"),systemImage:d.live ? "record.circle":"pause.circle")
         .font(.caption.bold()).foregroundStyle(d.live ? Color.green:Color.white)
       }
       LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:geometry.size.width<700 ? 1:2),spacing:12) {
@@ -214,6 +224,10 @@ extension Desk {
   if live {send("mark",["size":size],"Lance salvo")}
   else if !watched.isEmpty {
    send("tails",["paths":watched,"size":size,"fight":fight,"round":round],"POI dos arquivos · confira os ângulos")
+  } else if let clip=selected {
+   let pos=preview.currentTime().seconds*previewSpeed
+   let q=preview.rate>0 && pos.isFinite ? min(clip.frames-1,max(0,Int(pos*Double(clip.fps)))):frame
+   send("preview_poi",["source":clip.id,"end":q+1,"size":size],"POI salvo em Lances · "+stamp(q/clip.fps))
   }
  }
 }
@@ -249,18 +263,22 @@ extension Desk {
   let panel=NSOpenPanel()
   panel.allowsMultipleSelection=true;panel.canChooseDirectories=false
   panel.allowedFileTypes=["mov","mp4","m4v","mkv","mxf","ts"]
-  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. Depois clique em Gravar. Repetição contínua, sem áudio."
+  panel.prompt="Carregar treino"
+  panel.message="Escolha 1–4 vídeos para A–D, na ordem exibida. A prévia abre o vídeo completo da câmera A. Iniciar treino grava os vídeos inteiros em repetição, sem áudio."
   guard panel.runModal() == .OK else{return}
   guard !live && !busy else{return}
   let urls=panel.urls
   guard (1...4).contains(urls.count),urls.allSatisfy({$0.isFileURL && ["mov","mp4","m4v","mkv","mxf","ts"].contains($0.pathExtension.lowercased()) && FileManager.default.isReadableFile(atPath:$0.path)}) else {
    note="Escolha de 1 a 4 vídeos locais legíveis MOV, MP4, M4V, MKV, MXF ou TS";return
   }
+  openVideo(urls[0],training:urls)
+ }
+ func configureTraining(_ urls:[URL]){
   trainingPaths=urls.map{$0.path}
   device = -6;second=urls.count>1 ? -6 : -2
   extra=[urls.count>2 ? -6 : -2,urls.count>3 ? -6 : -2]
   route="Câmera";pgmInput=false
   watched=[];fileLabels=[];lastBytes=[]
-  note="TREINO · clique em Gravar · repetição contínua sem áudio · confira Monitores"
+
  }
 }

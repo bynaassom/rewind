@@ -10,7 +10,7 @@ def ingest(db,data,b):
         raise ValueError('Escolha de um a quatro vídeos diferentes e uma duração válida')
     row=db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(b['fight'],b['round'])).fetchone()
     if not row or shutil.disk_usage(data).free<3200000000:
-        raise ValueError('Confira o round e reserve 3,2 GB livres')
+        raise ValueError('Confira a sessão e reserve 3,2 GB livres')
     jobs=[]
     for path in paths:
         try:

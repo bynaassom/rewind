@@ -18,7 +18,7 @@ A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pa
 
 No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
 
-Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+Configure a resolução do programa e o destino em **Saídas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 **Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
 
@@ -79,12 +79,18 @@ Antes da luta, inicie a gravação com duas a quatro câmeras. Após 5 segundos 
 O detector compara brilho médio, rejeita mudanças fracas, múltiplas ou separadas por mais de meio segundo. Pode confundir iluminação e mudanças de cena. Não use com cortes de programa. Um erro de medição mantém o ajuste anterior. Ao aplicar, os novos POIs da tomada e novas extrações do histórico dessa tomada usam o ajuste, sem alterar os lances já salvos. Remover desativa o ajuste. Repita ao reiniciar a captura ou se notar deriva. Não há correção contínua de relógio nem preenchimento de quadros fora do intervalo comum.
 
 ## Arquivos acompanhados
-Com a captura parada, use Importar → Acompanhar gravações e escolha até quatro vídeos. No menu ISO, confira o tamanho de cada arquivo pelas indicações de crescimento, estabilidade ou indisponibilidade. A leitura ocorre a cada dois segundos. Crescimento não garante que o vídeo já possa ser decodificado. POI ISO lê novamente os finais dos arquivos pelo intervalo escolhido. Os finais podem ter tempos diferentes. O acompanhamento dura até desligar pelo menu ou sair do app. Desligue antes de usar captura direta.
+Com a captura parada, use Fontes e arquivos → Acompanhar gravações e escolha até quatro vídeos. No menu ISO, confira o tamanho de cada arquivo pelas indicações de crescimento, estabilidade ou indisponibilidade. A leitura ocorre a cada dois segundos. Crescimento não garante que o vídeo já possa ser decodificado. POI ISO lê novamente os finais dos arquivos pelo intervalo escolhido. Os finais podem ter tempos diferentes. O acompanhamento dura até desligar pelo menu ou sair do app. Desligue antes de usar captura direta.
 
 ## Montagem
-Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar até 15 segundos do início em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste e adicione uma nova ocorrência. × retira a anterior da fila. A seta move para a esquerda.
+Grave em Simulação e marque um POI após o tempo selecionado. Também é possível importar o vídeo completo em 720p, preservando 30 fps para fontes 30 ou 29,97 e usando 60 nas demais. Clique numa miniatura do lance e refine com as setas. I e O incluem o quadro atual. O número exibido em O é o primeiro quadro excluído. Cada toque em + Fila cria uma ocorrência independente. Para refazer um trecho, clique no título na montagem, ajuste I e O e escolha **Aplicar**. Somente a ocorrência selecionada muda. × remove o clipe da montagem. A seta move para a esquerda.
 
-Em Curva escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Conclua e use + Fila. A prévia usa velocidade fixa. O programa aplica as curvas em blocos de até três quadros.
+Use + Fila. Na faixa V1, arraste o título para reordenar os clipes. Em Curva, no próprio clipe, escolha Impacto ou Final. Ajuste Início, Meio e Fim de 25% a 100%. Clique em Aplicar ao clipe. A prévia usa velocidade fixa. O programa aplica as curvas em blocos de até três quadros.
+
+## Área de trabalho no Mac
+
+Use **Área de trabalho** para alternar entre Edição e Replay, mover a biblioteca, inverter os monitores, mudar a largura da lista e ajustar a altura da faixa, das linhas e das miniaturas. Arraste as divisórias da biblioteca, dos monitores, das miniaturas e da timeline. Dois cliques restauram a medida inicial. **Atalhos** configura dez ações, incluindo navegar até I e O, reproduzir PVW e aplicar o corte. Para renomear, selecione o clipe e clique em **Renomear**. O arquivo original mantém seu nome.
+
+Em **Transição**, escolha Dissolver para misturar o último quadro do clipe anterior com o início do seguinte. A duração da montagem é preservada. Esse modo usa o compositor padrão do Mac, mesmo com interpolação experimental selecionada.
 
 ## Zoom e saída
 Abra Zoom, ajuste a ampliação de 1 a 4× e desloque o quadro na horizontal e vertical. Confira na prévia e use + Fila. As miniaturas mostram o original. Cada ocorrência guarda seus ajustes. Pare o programa antes de trocar a opção Fusão. Ela mistura quadros vizinhos via composição do AVFoundation e pode produzir contornos duplos. Não há estimação de movimento nesse modo. A cadência real depende do Mac e da carga.
@@ -94,17 +100,21 @@ Exportar MP4 → Programa grava a montagem em 1280 × 720 / 1920 × 1080 a 60 fp
 ## Até quatro entradas
 Em Entradas, selecione A e ative B no modo Câmera para liberar C. Ative C para liberar D. Role o painel para ver as últimas fontes. Abra Monitores para conferir as imagens. A simulação espelha B, C e D. Um POI gera um lance por fonte do mesmo intervalo. O histórico considera somente segundos completos nas fontes ativas. Cada câmera grava em processo próprio. Confira o contador. Para entradas físicas selecione dispositivos distintos. Na simulação o vínculo é automático. Com câmeras reais, calibre antes dos POIs ou alinhe manualmente.
 
+## Abrir um vídeo na prévia
+
+Em **Lances**, clique em **Importar vídeo…** (⌘I). A prévia reproduz o vídeo completo. Sem captura nem acompanhamento ISO, **POI na prévia** salva os últimos 3, 5, 10 ou 15 segundos até o quadro atual, sem interromper a reprodução. Selecione o POI em Lances para recuperar os pontos I/O e refine com I e O. Use **Enviar trecho ao programa** só quando quiser substituir a imagem da saída. Configurar o treino também cria um lance da câmera A.
+
 ## Treino com vídeos
 
-1. Com a captura parada no Mac, escolha **Importar → Treinar com vídeos…**. Selecione de um a quatro arquivos diferentes (MOV, MP4, M4V, MKV, MXF ou TS). Confira a ordem A–D no menu **TREINO**.
-2. Escolha 30 fps e 3 s. Clique em **Gravar** e abra **Monitores**. Cada vídeo começa do início e se repete sem áudio. Para treinar troca de ângulo, prefira gravações com a mesma duração e confira a sincronia por imagem. Cada vídeo reinicia quando chega ao fim.
+1. Com a captura parada no Mac, escolha **Carregar treino…**. Selecione de um a quatro arquivos diferentes (MOV, MP4, M4V, MKV, MXF ou TS). Confira a ordem A–D no menu **TREINO**.
+2. Escolha 30 fps e 3 s. Clique em **Iniciar treino** e abra **Monitores**. Cada vídeo começa do início e se repete sem áudio. Para treinar troca de ângulo, prefira gravações com a mesma duração e confira a sincronia por imagem. Cada vídeo reinicia quando chega ao fim.
 3. Após cinco segundos, clique em **Marcar POI**. Selecione um lance, ajuste os cortes com **I** e **O** e teste a câmera lenta e a fila.
-4. Clique em **Parar captura** e escolha **TREINO → Sair do treino · usar simulação**. Escolha novamente as entradas antes do evento.
+4. Clique em **Parar treino** e escolha **TREINO → Sair do treino · usar simulação**. Escolha novamente as entradas antes do evento.
 
 O treino grava no disco e mantém os lances com o prefixo **TREINO** no catálogo da sessão. Os originais permanecem intactos. Saída limpa e OBS continuam disponíveis, então confira as saídas antes de reproduzir.
 
 ## Importar de disco ou rede
-Pare a captura do REWIND. Selecione 3, 5, 10 ou 15 segundos no controle do POI. Em Importar → ISO / rede selecione até quatro arquivos diferentes em disco local ou em um compartilhamento montado no Finder. Extensões aceitas para tentativa de leitura pelo FFmpeg incluem MOV, MP4, MXF, MKV, M4V e TS. Cada trecho termina no último instante identificado na consulta de duração do respectivo arquivo. A cópia local é 720p60. As fontes originais ficam intactas. Para repetir, selecione os arquivos novamente.
+Pare a captura do REWIND. Selecione 3, 5, 10 ou 15 segundos no controle do POI. Em Fontes e arquivos → ISO / rede selecione até quatro arquivos diferentes em disco local ou em um compartilhamento montado no Finder. Extensões aceitas para tentativa de leitura pelo FFmpeg incluem MOV, MP4, MXF, MKV, M4V e TS. Cada trecho termina no último instante identificado na consulta de duração do respectivo arquivo. A cópia local é 720p60. As fontes originais ficam intactas. Para repetir, selecione os arquivos novamente.
 
 É possível tentar ler uma gravação em curso se o arquivo já expuser duração e permitir busca. O teste local usou MP4 fragmentado. Se o índice não estiver disponível, aguarde o fechamento do arquivo. Um erro impede a inclusão de todo o lote. Não há importação automática, leitura de timecode, controle de HyperDeck ou conexão ISO direta à ATEM. Não presuma que os finais de arquivo coincidem. Sincronize por imagem.
 

@@ -34,7 +34,9 @@ O script gera e verifica uma assinatura local. Para recompilar, feche e mova o a
 
 ## Primeiro replay sem câmera
 
-Para usar suas próprias imagens no Mac, escolha **Importar → Treinar com vídeos…** e selecione de um a quatro arquivos. Pule para o passo 2. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
+**Vídeo local** · Clique em **Importar vídeo…** (⌘I) para abrir o vídeo completo. Sem captura ou ISO, use **POI na prévia** para salvar os últimos segundos e **I** e **O** para ajustar o corte. **Enviar trecho ao programa** reproduz o trecho na saída.
+
+Para usar suas próprias imagens no Mac, escolha **Carregar treino…** e selecione de um a quatro arquivos. Confira a prévia A e clique em **Iniciar treino**. Os vídeos se repetem sem áudio. [Veja como encerrar o treino](docs/OPERACAO.md#treino-com-vídeos).
 
 1. Em **Entradas**, selecione **Simulação** para A e B. Deixe C e D desligadas e confirme.
 2. Selecione 30 fps, um intervalo de 3 segundos e clique em **Gravar**. Aguarde pelo menos cinco segundos.
@@ -71,9 +73,9 @@ O envio NDI assíncrono é opcional. Inicie o binário com `RW_NDI_ASYNC=1` para
 
 ### Programa e câmera lenta em Full HD
 
-No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
+No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
 
-Escolha uma saída em **Entradas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+Escolha uma saída em **Saídas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 **Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
 
@@ -89,7 +91,7 @@ No Mac, selecione **Montagem → 60 fps → Rust GPU · beta** para usar a inter
 
 Na exportação de arquivo pelo Rust, o REWIND testa o codificador H.264 antes de iniciar. No Mac usa VideoToolbox. No Windows tenta NVENC, Quick Sync e AMF, conforme o FFmpeg e os drivers disponíveis. Se nenhum funcionar, tenta libx264 na CPU. O aviso final identifica o codificador utilizado. A aceleração de codificação desta opção não muda a captura ou a saída OBS.
 
-No Windows, coloque um `ffmpeg.exe` recente com libx264 e suporte a `scale=reset_sar=1` ao lado do executável. Abra **RWND.exe → Sim → Amostra.mp4 → Sim**. No Mac, pare a captura e escolha **Importar → Interpolar na GPU · 5 s a 50%…**. Na linha de comando, use `rwnd --gpu video.mp4`. A mensagem final identifica a GPU e a interface usada. Se falhar, escolha a exportação sem interpolação.
+No Windows, coloque um `ffmpeg.exe` recente com libx264 e suporte a `scale=reset_sar=1` ao lado do executável. Abra **RWND.exe → Sim → Amostra.mp4 → Sim**. No Mac, pare a captura e escolha **Fontes e arquivos → Interpolar na GPU · 5 s a 50%…**. Na linha de comando, use `rwnd --gpu video.mp4`. A mensagem final identifica a GPU e a interface usada. Se falhar, escolha a exportação sem interpolação.
 
 ### Proteção da saída no Mac
 

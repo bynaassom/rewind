@@ -36,7 +36,9 @@ The script signs the app locally and verifies the signature. Before rebuilding, 
 
 The interface is in Portuguese. The guides keep the labels you’ll see on screen.
 
-On Mac, choose **Importar → Treinar com vídeos…** to rehearse with one to four files, then skip to step 2. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
+**Local video** · Click **Importar vídeo…** (⌘I) to preview the entire video. With capture and ISO monitoring off, use **POI na prévia** to save the last few seconds. **Enviar trecho ao programa** sends the selection to Program.
+
+On Mac, choose **Carregar treino…** to rehearse with one to four files, then check preview A and click **Iniciar treino**. Videos loop without sound. [Learn how to exit training](docs/OPERATION.md#training-with-videos).
 
 1. Open **Entradas** (Inputs). Select **Simulação** (Simulation) for A and B. Leave C and D off and confirm.
 2. Choose 30 fps and a 3-second interval. Click **Gravar** (Record) and wait at least five seconds.
@@ -73,9 +75,9 @@ Optional `RW_NDI_ASYNC=1` alternates two buffers and adds about 7.9 MiB at Full 
 
 ### Full HD program and slow motion
 
-On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
+On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
 
-Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals during the first 7 writes at 720p or 15 at 1080p from later misses. Wait for “Aquecendo” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
+Select one destination in **Saídas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals during the first 7 writes at 720p or 15 at 1080p from later misses. Wait for “Aquecendo” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
 
 **M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
 
@@ -91,7 +93,7 @@ On Mac select **Montagem → 60 fps → Rust GPU · beta** to enable interpolati
 
 Rust file export probes H.264 encoders before starting. It tries VideoToolbox on Mac and NVENC, Quick Sync and AMF on Windows depending on the FFmpeg build and installed drivers. It falls back to CPU encoding with libx264. The completion message identifies the encoder. This change applies only to Rust file export. Capture and OBS output keep their own encoding paths.
 
-On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Importar → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
+On Windows place a recent `ffmpeg.exe` with libx264 and `scale=reset_sar=1` support next to the executable. Open **RWND.exe → Yes → Amostra.mp4 → Yes**. On Mac stop recording and select **Fontes e arquivos → Interpolar na GPU · 5 s a 50%…**. From the command line use `rwnd --gpu video.mp4`. The completion message identifies the GPU and backend. If initialization fails, choose the regular export.
 
 ### Mac output protection
 

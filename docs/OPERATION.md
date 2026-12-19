@@ -20,7 +20,7 @@ This experimental build uses SwiftUI and AVFoundation. The local build bundles P
 
 On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
 
-Select one destination in **Entradas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+Select program resolution and destination in **Saídas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
 
 **M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
 
@@ -97,18 +97,22 @@ Build with SRT support and choose **Rede · SRT listener**. Start recording and 
 
 Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS over unicast UDP to the Mac’s IPv4 address and the channel port. Assign distinct ports from 1024 through 65535, excluding 19736. For example, use 15100 through 15103. Send a keyframe every second. Choose 30 or 60 fps for recording. REWIND reads only the first video stream and replaces network audio with silence.
 
+## Preview a file
+
+Choose **Importar vídeo…** (⌘I) under **Lances**. The full video plays in Preview. With capture and ISO monitoring off, **POI na prévia** saves the last 3, 5, 10 or 15 seconds through the current frame without interrupting playback. Select the marker in Lances to refine its range with I and O. Use **Enviar trecho ao programa** only when ready to replace the program. Training also creates a preview clip from source A.
+
 ## Training with videos
 
-1. Stop capture on Mac. Choose **Importar → Treinar com vídeos…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
-2. Select 30 fps and 3 seconds. Click **Gravar** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
+1. Stop capture on Mac. Choose **Carregar treino…** and select one to four distinct MOV, MP4, M4V, MKV, MXF or TS files. Check the A–D assignments in **TREINO**.
+2. Select 30 fps and 3 seconds. Click **Iniciar treino** and open **Monitores**. Each video starts at the beginning and loops independently without sound. For angle changes, use matching durations and check sync visually.
 3. After five seconds, click **Marcar POI**. Select a clip, trim it with **I** and **O**, and try slow motion and the queue.
-4. Click **Parar captura**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
+4. Click **Parar treino**, then **TREINO → Sair do treino · usar simulação**. Select your inputs again before the event.
 
 Training records to disk and keeps clips labeled **TREINO** in the session catalog. Original files remain unchanged. Clean output and OBS remain available, so check your outputs before playback.
 
 ## Import from disk or a network share
 
-Stop capture. Choose 3, 5, 10, or 15 seconds in the POI control. Under **Importar → ISO / rede**, select up to four distinct files on local storage or a share mounted in Finder. FFmpeg can attempt MOV, MP4, MXF, MKV, M4V, and TS files.
+Stop capture. Choose 3, 5, 10, or 15 seconds in the POI control. Under **Fontes e arquivos → ISO / rede**, select up to four distinct files on local storage or a share mounted in Finder. FFmpeg can attempt MOV, MP4, MXF, MKV, M4V, and TS files.
 
 Each clip ends at the last time reported by that file’s duration check. REWIND creates a local 720p60 copy and preserves the originals. Select the files again to repeat. One error blocks the entire batch.
 
@@ -116,27 +120,27 @@ Growing files must expose a duration and allow seeking. The local test used frag
 
 ### Monitor growing recordings
 
-With capture stopped, choose **Importar → Acompanhar gravações** (Monitor recordings) and select up to four videos. The **ISO** menu reports file size and whether each file is growing, stable, or unavailable. REWIND polls every two seconds. A growing file may still be undecodable.
+With capture stopped, choose **Fontes e arquivos → Acompanhar gravações** (Monitor recordings) and select up to four videos. The **ISO** menu reports file size and whether each file is growing, stable, or unavailable. REWIND polls every two seconds. A growing file may still be undecodable.
 
 **POI ISO** reads the selected interval from the current end of each file. Monitoring continues until you turn it off in the menu or quit. Turn it off before starting direct capture.
 
 ## Build a replay sequence
 
-Record in **Simulação** and mark a POI once the selected interval has elapsed. Alternatively, a standard import takes up to the first 15 seconds at 720p. Sources at 30 or 29.97 fps become 30 fps. Other sources become 60 fps.
+Record in **Simulação** and mark a POI once the selected interval has elapsed. Alternatively, a standard import loads the full video at 720p. Sources at 30 or 29.97 fps become 30 fps. Other sources become 60 fps.
 
 1. Click a clip thumbnail and fine-tune the position with the arrow keys.
 2. Set the in and out points with **I** and **O**. Both include the current frame. The number displayed for **O** is the first excluded frame.
-3. Click **+ Fila** to add an independent queue entry. To revise it, click its title in the sequence, adjust it, and add a new entry. Use **×** to remove the old entry. The arrow moves an entry left.
+3. Click **+ Fila** to add an independent queue entry. To revise it, click its title in the sequence, adjust I and O, then click **Aplicar**. Use **×** to remove an entry. The arrow moves an entry left.
 
 ### Link camera angles manually
 
-Pause Preview at a reference moment and click **Marcar referência**. Choose a different clip from the same fight and round and locate the same moment. **Sincronizar aqui** saves a permanent link. Links cannot be edited.
+Pause Preview at a reference moment and click **Marcar referência**. Choose a different clip from the same session and locate the same moment. **Sincronizar aqui** saves a permanent link. Links cannot be edited.
 
 Choose **Base** or another camera in **Fonte** (Source). Switching preserves the equivalent instant and limits the cut to the shared range. A group can contain up to eight recorded angles. Simultaneous capture supports up to four experimental inputs.
 
 ### Speed curves and zoom
 
-In **Curva**, choose **Impacto** or **Final**. Set **Início**, **Meio**, and **Fim** (start, middle, and end) from 25% to 100%. Confirm and click **+ Fila**. Preview uses a fixed speed. Program applies curves in blocks of up to three frames.
+Click **+ Fila**. Drag clip titles on V1 to reorder. In the clip’s **Curva** panel, choose **Impacto** or **Final**. Set **Início**, **Meio**, and **Fim** (start, middle, and end) from 25% to 100%. Click **Aplicar ao clipe**. Preview uses a fixed speed. Program applies curves in blocks of up to three frames.
 
 Open **Zoom**, choose 1× to 4× magnification, and pan horizontally and vertically. Check Preview and click **+ Fila**. Thumbnails show the original. Each entry keeps its own settings.
 

@@ -106,6 +106,17 @@ class Catalog:
         """Chamar no instante da marcação, antes de iniciar gravação assíncrona."""
         return self._insert('INSERT INTO clip(round_id,name) VALUES(?,?)', (round_id, name(title)))
 
+    def preview_poi(self, source, end, seconds):
+        row = self.db.execute('SELECT c.round_id,c.file_id,f.frames,f.fps_num,f.fps_den FROM clip c JOIN file f ON f.id=c.file_id WHERE c.id=?', (integer(source,1),)).fetchone()
+        if not row or seconds not in (3,5,10,15) or integer(end,1)>row['frames']:
+            raise ValueError('Marcação fora do vídeo')
+        fps = row['fps_num']//row['fps_den']
+        start = max(0,end-seconds*fps)
+        m,s = divmod((end-1)//fps,60)
+        title = f'POI {m:02}:{s:02} · Q{end-1}'
+        return self._insert('INSERT INTO clip(round_id,name,file_id,start,end) VALUES(?,?,?,?,?)',
+                            (row['round_id'],title,row['file_id'],start,end))
+
     def _clip(self, clip_id):
         row = self.db.execute('SELECT * FROM clip WHERE id=?', (clip_id,)).fetchone()
         if row is None:
