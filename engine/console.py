@@ -359,6 +359,7 @@ def action(c, op, body):
                 frames=len(files)*r['fps']
                 fid=c.db.execute('INSERT INTO file(path,frames,fps_num,fps_den) VALUES(?,?,?,1)',(str(path),frames,r['fps'])).lastrowid
                 ids.append(c.db.execute('INSERT INTO clip(id,round_id,name,file_id,start,end) VALUES((SELECT value FROM next_clip_id),?,?,?,0,?)',(row[0],title,fid,frames)).lastrowid)
+            c.db.executemany('UPDATE clip SET marker=end-1 WHERE id=?', [(i,) for i in ids])
             ident=ids[0]
             if len(labels)==total and (r.get('simulated') or r.get('sync')):
                 for j,other in enumerate(ids[1:],1):
@@ -367,6 +368,15 @@ def action(c, op, body):
         r['marks'].append([end,ident])
         buffer.save(key)
         return dict(id=ident)
+    elif op=='label_clips':
+        ids, tint = body.get('ids'), body.get('tint')
+        if type(tint)!=int or not 0<=tint<=6 or type(ids)!=list or not ids or any(type(i)!=int or not 0<i<2**63 for i in ids):
+            raise ValueError('Rótulo inválido')
+        with c.db:
+            for ident in set(ids):
+                if c.db.execute('UPDATE clip SET tint=? WHERE id=?',(tint,ident)).rowcount!=1:
+                    raise ValueError('Clipe indisponível')
+        return {}
     elif op=='delete_clips':
         ids = body.get('ids')
         if type(ids) is not list or any(type(i) is not int or not 0 < i < 2**63 for i in ids):
@@ -416,7 +426,7 @@ def action(c, op, body):
         angles.link(c,body['base'],body['other'],body['anchor'],body['match'],body['label'])
         return dict(angles=angles.list_angles(c))
     elif op=='state':
-        return dict(angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],fight=str(r['fight_id']),
+        return dict(angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],tint=r['tint'],marker=r['marker'],fight=str(r['fight_id']),
             round=str(r['round_number']),fps=r['fps_num']//r['fps_den'],frames=r['frames'],start=r['start'],end=r['end'],
             time=r['marked_at'][11:19]+' UTC',url='/media/'+Path(r['path']).name)
             for r in c.clips() if r['path']],

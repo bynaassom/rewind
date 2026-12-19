@@ -43,6 +43,15 @@ class Catalog:
         END;
         ''')
 
+        clip_columns = {r['name'] for r in self.db.execute('PRAGMA table_info(clip)')}
+        with self.db:
+            if 'tint' not in clip_columns:
+                self.db.execute('ALTER TABLE clip ADD COLUMN tint INTEGER NOT NULL DEFAULT 0')
+            if 'marker' not in clip_columns:
+                self.db.execute('ALTER TABLE clip ADD COLUMN marker INTEGER')
+                self.db.execute("""UPDATE clip SET marker=end-1 WHERE end IS NOT NULL AND
+                    (name LIKE 'POI %' OR name LIKE 'TREINO · POI %' OR name LIKE 'PGM POI %'
+                     OR EXISTS (SELECT 1 FROM clip AS src WHERE src.file_id=clip.file_id AND src.id<clip.id))""")
         columns = {r['name'] for r in self.db.execute('PRAGMA table_info(sequence_item)')}
         if 'speed' not in columns:
             with self.db:
@@ -79,7 +88,7 @@ class Catalog:
                 normalized['crop']=v
             if 'curve' in item:
                 v=item['curve']
-                if speed!=1 or type(v)!=list or len(v)!=3 or any(type(x)!=int or not 25<=x<=100 for x in v):
+                if speed!=1 or type(v)!=list or not 3<=len(v)<=9 or any(type(x)!=int or not 25<=x<=100 for x in v):
                     raise ValueError('Curva inválida')
                 normalized['curve']=v
             if 'start' in item:
@@ -120,8 +129,8 @@ class Catalog:
         start = max(0,end-seconds*fps)
         m,s = divmod((end-1)//fps,60)
         title = f'POI {m:02}:{s:02} · Q{end-1}'
-        return self._insert('INSERT INTO clip(id,round_id,name,file_id,start,end) VALUES((SELECT value FROM next_clip_id),?,?,?,?,?)',
-                            (row['round_id'],title,row['file_id'],start,end))
+        return self._insert('INSERT INTO clip(id,round_id,name,file_id,start,end,marker) VALUES((SELECT value FROM next_clip_id),?,?,?,?,?,?)',
+                            (row['round_id'],title,row['file_id'],start,end,end-1))
 
     def _clip(self, clip_id):
         row = self.db.execute('SELECT * FROM clip WHERE id=?', (clip_id,)).fetchone()
@@ -206,7 +215,7 @@ class Catalog:
             total=0
             rates=r['curve']
             for i in range(n):
-                x=(i+.5)*2/n
+                x=(i+.5)*(len(rates)-1)/n
                 k=int(x)
                 u=x-k
                 speed=(rates[k]+(rates[k+1]-rates[k])*u*u*(3-2*u))/100
