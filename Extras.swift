@@ -125,17 +125,22 @@ extension Desk {
    guard event.window?.attachedSheet == nil else {return event}
    let mods=event.modifierFlags.intersection([.command,.control,.option])
    if mods == .command && key=="z" {
-    guard !self.renaming && !self.deleting && !self.openingVideo && self.laneIndex==nil else{return event}
-    if !event.isARepeat {self.restoreTimeline(redo:event.modifierFlags.contains(.shift))}
-    return nil
+    return self.handleHistoryKey(redo:event.modifierFlags.contains(.shift),repeating:event.isARepeat) ? nil:event
    }
    guard mods.isEmpty else{return event}
    return self.handleOperatorKey(key,repeating:event.isARepeat,code:event.keyCode,backward:event.modifierFlags.contains(.shift)) ? nil:event
   }
  }
+ var operatorKeysEnabled:Bool {
+  !showInputs && !showKeys && !showLayout && !showOutput && !renaming && !deleting && !openingVideo && laneIndex==nil
+ }
+ func handleHistoryKey(redo:Bool,repeating:Bool)->Bool {
+  guard operatorKeysEnabled else{return false}
+  if !repeating {restoreTimeline(redo:redo)}
+  return true
+ }
  func handleOperatorKey(_ key:String,repeating:Bool=false,code:UInt16=0,backward:Bool=false)->Bool{
-   guard !showInputs && !showKeys && !showLayout && !showOutput && !renaming && !deleting && !openingVideo else{return false}
-   guard laneIndex==nil else{return false}
+   guard operatorKeysEnabled else{return false}
    if code==51 || code==117 || key=="\u{7f}" || key=="\u{f728}" {
     guard !chosenCuts.isEmpty else{return false}
     if !repeating && !busy {removeChosen()}

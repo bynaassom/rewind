@@ -17,6 +17,20 @@ import Foundation
   let x=Cut(id:id,start:0,end:30,speed:1,curve:[100,50,100],crop:Crop(zoom:1.5))
   let y=Cut(id:id,start:30,end:50,speed:0.5)
   d.save([x,y]);settle();precondition(d.cuts==[x,y],d.note)
+  for panel in [\Desk.showInputs,\Desk.showKeys,\Desk.showLayout,\Desk.showOutput,\Desk.renaming,\Desk.deleting,\Desk.openingVideo] {
+   d[keyPath:panel]=true
+   precondition(!d.handleHistoryKey(redo:false,repeating:false) && !d.busy)
+   precondition(!d.handleOperatorKey("",code:51))
+   d[keyPath:panel]=false
+  }
+  precondition(d.handleHistoryKey(redo:false,repeating:true) && !d.busy)
+  precondition(d.handleHistoryKey(redo:false,repeating:false));settle()
+  precondition(d.cuts.isEmpty)
+  d.showKeys=true
+  precondition(!d.handleHistoryKey(redo:true,repeating:false) && !d.busy)
+  d.showKeys=false
+  precondition(d.handleHistoryKey(redo:true,repeating:false));settle()
+  precondition(d.cuts==[x,y])
   d.pickCut(0,false);d.pickCut(1,true)
   precondition(d.chosenCuts==[0,1] && d.editingCut==nil)
   d.trim(0,left:true,value:-10)
