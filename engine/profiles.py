@@ -27,7 +27,7 @@ def direct(path,width,height,fps):
     mkv=path.suffix.lower()=='.mkv'
     try:
         if path.suffix.lower() not in ('.mp4','.mov','.m4v','.mkv') or path.stat().st_size>256*1024*1024:return False
-        result=subprocess.run(['ffprobe','-v','error','-protocol_whitelist','file','-format_whitelist','matroska' if mkv else 'mov',*([] if mkv else ['-select_streams','V:0']),'-read_intervals','%+#3601','-show_streams','-show_entries','packet=pts,dts,duration,flags:format=duration','-of','json',str(path)],capture_output=True,timeout=2,check=True)
+        result=subprocess.run(['ffprobe','-v','error','-protocol_whitelist','file','-format_whitelist','matroska' if mkv else 'mov','-select_streams','V:0','-read_intervals','%+#3601','-show_streams','-show_entries','packet=pts,dts,duration,flags:format=duration','-of','json',str(path)],capture_output=True,timeout=2,check=True)
         data=json.loads(result.stdout)
         if b'File ended prematurely' in result.stderr:
             raise EOFError('Vídeo incompleto: '+path.name)
@@ -36,11 +36,27 @@ def direct(path,width,height,fps):
     except (ValueError,KeyError,TypeError,ZeroDivisionError,OSError,subprocess.SubprocessError):
         return False
 
+def validate_mkv(path):
+    # Walk packets without decoding or accumulating per-packet JSON. A timed-out
+    # scan is inconclusive and must not silently enable a different profile.
+    try:
+        result=subprocess.run([
+            'ffprobe','-v','error','-protocol_whitelist','file',
+            '-format_whitelist','matroska','-count_packets',
+            '-show_entries','stream=nb_read_packets','-of','csv=p=0',str(path)
+        ],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=5)
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        raise ValueError('Não foi possível verificar o MKV a tempo: '+path.name) from exc
+    if result.returncode or result.stderr:
+        raise EOFError('MKV incompleto ou ilegível: '+path.name)
+
 def resolve(config,training,count,width,height,fps):
     mode=config.get('profile','intra' if config.get('intra') else 'balanced')
     if mode not in ('auto','direct','balanced','economy','intra'):raise ValueError('Perfil inválido')
     if mode=='economy' and (count!=1 or sys.platform!='darwin' or not training):
         raise ValueError('Econômico experimental exige um vídeo local no Mac')
+    for path in training:
+        if path.suffix.lower()=='.mkv':validate_mkv(path)
     if mode not in ('auto','direct'):return [mode]*count
     plans=['direct' if training and direct(training[i],width,height,fps) else 'balanced' for i in range(count)]
     if mode=='direct' and 'balanced' in plans:

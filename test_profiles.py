@@ -22,12 +22,17 @@ with tempfile.TemporaryDirectory() as tmp:
         '-threads',2,'-preset','ultrafast','-g',30,'-bf',0,a)
     run('-i',a,'-c','copy',b)
     shutil.copyfile(a,d)
-    shutil.copyfile(b,e)
+    run('-i',a,'-f','lavfi','-i','sine=frequency=880:sample_rate=48000:d=2',
+        '-map','0:v','-map','1:a','-c:v','copy','-c:a','pcm_s16le',e)
+    assert any(run('-i',e,'-map','0:a','-f','s16le','-'))
     broken=Path(tmp)/'broken.mkv'
     broken.write_bytes(b.read_bytes()[:b.stat().st_size//2])
-    try: profiles.resolve({'profile':'auto'},[broken],1,1920,1080,60)
-    except EOFError: pass
-    else: raise AssertionError('truncated MKV accepted')
+    for mode in ('auto','direct','balanced','intra','economy'):
+        try: profiles.resolve({'profile':mode},[broken],1,1920,1080,60)
+        except EOFError: pass
+        else: raise AssertionError('truncated MKV accepted by '+mode)
+    assert profiles.resolve({'profile':'direct'},[e],1,1920,1080,60)==['direct']
+    print('5 rejection checks and audiovisual MKV selection OK',flush=True)
     assert profiles.resolve({'profile':'auto'},[a,b],2,1280,720,60)==['balanced']*2
     for mode in ('direct','economy','invalid'):
         try: profiles.resolve({'profile':mode},[],4,1920,1080,60)
@@ -57,5 +62,8 @@ with tempfile.TemporaryDirectory() as tmp:
             clip=c.capture([folder/f'{prefix}{i:08d}.ts' for i in (1,2)],60,mode=='economy')
             decoded=frames(clip)
             assert len(decoded)==120
+            if prefix=='D':
+                pcm=run('-i',clip,'-map','0:a','-ac',1,'-ar',48000,'-f','s16le','-')
+                assert len(pcm)>=192000 and not any(pcm), 'Training must stay silent'
             if mode in ('auto','direct'):assert decoded==original[60:]+original[:60],prefix
             print(prefix or 'A',len(decoded),'OK',flush=True)
