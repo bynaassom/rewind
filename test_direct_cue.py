@@ -1,5 +1,6 @@
-"""Short 720p native OBS opening tests. Loopback only, no real session."""
+"""Short direct and buffered native OBS opening tests. Loopback only, no real session."""
 from pathlib import Path
+import os
 import socket
 import subprocess
 import tempfile
@@ -11,19 +12,27 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET, socket.
     src = root / "sample.mp4"
     subprocess.run([runtime / "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
                     "testsrc2=size=320x180:rate=30", "-t", "1", "-threads", "2", src], check=True)
-    (root / "Feed.swift").write_text(Path("Output.swift").read_text().split("extension Desk {")[0])
+    feed_source = Path("Output.swift").read_text().split("extension Desk {")[0]
+    # Delay delivery independently of encoding. Observe writes on the main queue.
+    marker = "try writer.write(contentsOf:packet)\n         recordWrite(sampled)"
+    assert feed_source.count(marker) == 1
+    feed_source = feed_source.replace(marker, "if restart {Thread.sleep(forTimeInterval:0.18)}\n         " + marker +
+        "\n         if restart && sampled != nil {DispatchQueue.main.async {openingWritten=true}}")
+    (root / "Feed.swift").write_text(feed_source)
     (root / "main.swift").write_text("""
 import AVFoundation
 let player=AVPlayer()
-let feed=LocalFeed(fullHD:false)
+var openingWritten=false
+let buffered=CommandLine.arguments[3]=="buffered"
+let feed=LocalFeed(fullHD:buffered)
 func wait(_ seconds:Double){RunLoop.main.run(until:Date().addingTimeInterval(seconds))}
 func item()->AVPlayerItem{AVPlayerItem(url:URL(fileURLWithPath:CommandLine.arguments[1]))}
 try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
 wait(1)
-precondition(!feed.starting && feed.primeDirectOBS)
+precondition(!feed.starting && feed.needsCue && (buffered ? feed.playoutDepth==6 : feed.primeDirectOBS))
 var events=[String]()
 func open(_ label:String){
- feed.cue(player,item:item(),failed:{events.append(label+" failed")}){events.append(label)}
+ feed.cue(player,item:item(),failed:{events.append(label+" failed")}){precondition(!buffered || openingWritten);events.append(label)}
 }
 feed.worker.async {Thread.sleep(forTimeInterval:1.1)}
 open("old")
@@ -49,7 +58,9 @@ open("shutdown")
 feed.stop()
 wait(1.2)
 precondition(events==["replacement","timeout failed","shutdown failed"] && !feed.process.isRunning)
-print("PASS delayed write, replacement, cancel, timeout, shutdown")
+print(CommandLine.arguments[3],"PASS delayed write, replacement, cancel, timeout, shutdown")
 """)
     subprocess.run(["xcrun","swiftc","-suppress-warnings",root/"Feed.swift",root/"main.swift","-o",root/"run"],check=True)
-    subprocess.run([root/"run",src,runtime/"ffmpeg"],check=True,timeout=16)
+    for mode in ("direct", "buffered"):
+        subprocess.run([root/"run",src,runtime/"ffmpeg",mode],check=True,timeout=16,
+                       env=dict(os.environ, RW_PLAYOUT_FRAMES="6"))

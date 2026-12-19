@@ -386,10 +386,9 @@ final class LocalFeed {
    guard let item,player?.currentItem === item else{return}
    if success {ready()} else {failed()}
   }
-  // A timeout is never proof that the direct writer received the picture.
-  let direct=primeDirectOBS
-  DispatchQueue.main.asyncAfter(deadline:.now()+(direct ? 2.0:0.75)){[weak self] in
-   self?.onPrimed?(number,!direct)
+  // Only a completed write can release the media clock.
+  DispatchQueue.main.asyncAfter(deadline:.now()+2.0){[weak self] in
+   self?.onPrimed?(number,false)
   }
  }
  private func tick(_ player:AVPlayer){
@@ -519,7 +518,7 @@ final class LocalFeed {
    }
    if clear {last=nil}
    if let buffer,let normalized=normalize(buffer){last=normalized}
-   else if firstDirect {
+   else if firstDirect || (cut && buffer != nil) {
     DispatchQueue.main.async { [weak self] in self?.onPrimed?(number,false) }
     return
    }
@@ -581,13 +580,15 @@ final class LocalFeed {
         do {
          try writer.write(contentsOf:packet)
          recordWrite(sampled)
+         if restart && sampled != nil {
+          DispatchQueue.main.async { [weak self] in self?.onPrimed?(number,true) }
+         }
         } catch {
          lock.lock();failedPackets+=1;lock.unlock()
          writeFailed(error)
         }
        }
       }
-      if cut {DispatchQueue.main.async { [weak self] in self?.onPrimed?(number,true) }}
       return
      }
      let packet=try native.encode(last)
@@ -677,7 +678,7 @@ final class LocalFeed {
   // Main thread. Keep the quit observer until an earlier Stop has finished.
   if !stopped {
    stopped=true;clock?.cancel()
-   if !quitting {onPrimed?(cutNumber,!primeDirectOBS)}
+   if !quitting {onPrimed?(cutNumber,false)}
    onPrimed=nil
    sampling.lock()
    if let tap {attached?.remove(tap)}
