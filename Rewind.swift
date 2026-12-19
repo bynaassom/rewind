@@ -13,7 +13,7 @@ struct Clip:Decodable,Identifiable {
  var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
 }
 
-struct Run:Equatable,Decodable {let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
+struct Run:Equatable,Decodable {var profiles:[String]?;let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
 struct FeedHealth:Equatable,Decodable {
  let gaps:Int,ms:Int?,stale:Bool,waiting:Bool
  var alarm:Bool {stale || (!waiting && ms==nil) || gaps>0 || abs(ms ?? 0)>150}
@@ -87,7 +87,7 @@ final class Desk:ObservableObject {
  @Published var trainingPaths=[String]()
  @Published var ndi=[String]()
  @Published var ndiNames=Array(repeating:"",count:4)
- @Published var intra=false
+ @Published var recordingProfile="balanced"
  @Published var ports=["15100","15101","15102","15103"]
  @Published var health=[FeedHealth]()
  func sourceID(_ i:Int)->String {
@@ -271,6 +271,10 @@ final class Desk:ObservableObject {
     if run != next {run=next}
     if !follow {follow=true}
    }
+   if op=="start",let modes=sessions.first(where:{$0.key==r.current})?.profiles {
+    let labels=["balanced":"Equilibrado","direct":"Direto","intra":"Intra","economy":"Econômico"]
+    note=modes.enumerated().map{String("ABCD".prefix($0.offset+1).suffix(1))+" · "+(labels[$0.element] ?? $0.element)}.joined(separator:"   ")
+   }
    if follow && end != (active?.seconds ?? 0) {end=active?.seconds ?? 0}
    if let warning=r.warning,!warning.isEmpty {note=warning}
    if let list=r.clips {
@@ -452,7 +456,7 @@ final class Desk:ObservableObject {
     if live {send("stop",[:],trainingPaths.isEmpty ? "Captura parada":"Treino parado · fontes mantidas")}
     else {
      var args:[String:Any]=["fight":fight,"round":round,"fps":fps,"device":sourceID(0)]
-     args["fullHD"]=captureHD;args["intra"]=intra;args["route"]=route;args["pgm"]=pgmInput;args["names"]=inputs
+     args["fullHD"]=captureHD;args["profile"]=recordingProfile;args["intra"]=recordingProfile=="intra";args["route"]=route;args["pgm"]=pgmInput;args["names"]=inputs
      for i in 0..<countInputs {args["size"+String(i)]=sizes[i];args["rate"+String(i)]=rates[i]}
      for i in 1..<countInputs {args[["second","third","fourth"][i-1]]=sourceID(i)}
      send("start",args,trainingPaths.isEmpty ? "Captura iniciada":"Treino em execução · confira as fontes em Monitores")

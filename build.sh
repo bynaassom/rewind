@@ -8,7 +8,7 @@ if [ -e "$APP" ]; then
 fi
 C="$APP/Contents"
 mkdir -p "$C/MacOS" "$C/Resources/engine/backend" AppIcon.iconset
-cp engine/{main,network,health,calibration,tails,console,fightbuffer,initdb,replay}.py "$C/Resources/engine/"
+cp engine/{main,profiles,network,health,calibration,tails,console,fightbuffer,initdb,replay}.py "$C/Resources/engine/"
 cp engine/backend/{angles,catalog}.py "$C/Resources/engine/backend/"
 for i in 16 32 128 256 512; do
  sips -z $i $i icon.png --out AppIcon.iconset/icon_${i}x${i}.png >/dev/null
