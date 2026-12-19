@@ -120,7 +120,24 @@ final class Desk:ObservableObject {
  @Published var pgmInput=false
  @Published var programRoute=ProgramRoute.obs
  @Published var srtHost="127.0.0.1"; @Published var srtPort="9000"
- let dragKey=UUID().uuidString
+ @Published var checked=Set<Int>()
+ @Published var deleting=false
+ var pendingDeletion=Set<Int>()
+ func askDelete(_ ids:Set<Int>){
+  guard !busy,!ids.isEmpty else{return}
+  pendingDeletion=ids;deleting=true
+ }
+ func deleteConfirmed(){
+  guard !pendingDeletion.isEmpty,!busy else{return}
+  send("delete_clips",["ids":pendingDeletion.sorted()],"Biblioteca atualizada")
+ }
+ func moveCut(_ from:Int,to target:Int){
+  guard !busy,cuts.indices.contains(from),cuts.indices.contains(target),from != target else{return}
+  var order=cuts
+  let entry=order.remove(at:from)
+  order.insert(entry,at:target)
+  save(order)
+ }
  @Published var queuePlayback=false
  @Published var captureHD=false
  @Published var fullHD=false
@@ -211,6 +228,16 @@ final class Desk:ObservableObject {
    if follow && end != (active?.seconds ?? 0) {end=active?.seconds ?? 0}
    if let warning=r.warning,!warning.isEmpty {note=warning}
    if let list=r.clips {
+    if op=="delete_clips" {
+     let remainingIDs=Set(list.map{$0.id})
+     checked.formIntersection(remainingIDs)
+     pendingDeletion=[];editingCut=nil;laneIndex=nil;queuePlayback=false;reference=nil
+     if let id=selected?.id,!remainingIDs.contains(id) {
+      stopObservingPreview();preview.pause();preview.replaceCurrentItem(with:nil)
+      generator?.cancelAllCGImageGeneration();generator=nil;strip=[]
+      selected=nil;frame=0;a=0;b=1;curve=nil;crop=Crop();speed=1
+     }
+    }
     if op=="rename",let id=selected?.id {selected=list.first{$0.id==id}}
     clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
     if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
@@ -496,13 +523,33 @@ struct Console:View {
   if x.curve==nil {return Double(x.end-x.start)/Double(fps)/x.speed}
   return Double(x.ranges(fps).reduce(Int64(0)){$0+$1.1})/60000
  }
+ @GestureState private var moving:Int?
+ func clipWidth(_ duration:Double)->Double {max(145,min(5000,duration*scale))}
+ func destination(_ point:CGPoint)->Int? {
+  guard point.y >= -8,point.y <= trackHeight+34,point.x >= -8 else{return nil}
+  var edge=0.0
+  for (index,cut) in d.cuts.enumerated(){
+   edge+=clipWidth(seconds(cut))+2
+   if point.x<edge {return index}
+  }
+  return d.cuts.indices.last
+ }
  func segment(_ i:Int,_ x:Cut,_ c:Clip,_ offset:Double,_ duration:Double)->some View{
-  let width=max(145,min(5000,duration*scale))
+  let width=clipWidth(duration)
   return VStack(alignment:.leading,spacing:2){
    Text(stamp(Int(offset))+"   ┊   "+String(format:"%.2f s",duration)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
    VStack(alignment:.leading,spacing:2){
-    Button{d.selectCut(i)} label:{Text("\(i+1)  "+c.name).bold().lineLimit(1).frame(maxWidth:.infinity,alignment:.leading)}.buttonStyle(.plain).draggable(d.dragKey+String(i)).help("Arraste o título para mover o clipe")
-    if trackHeight>70 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
+    HStack(spacing:4){
+     Image(systemName:"arrow.left.and.right").foregroundStyle(.white)
+     Text("\(i+1)  "+c.name).bold().lineLimit(1)
+     Spacer(minLength:0)
+    }.frame(height:20).contentShape(Rectangle())
+     .onTapGesture{d.selectCut(i)}
+     .gesture(DragGesture(minimumDistance:4,coordinateSpace:.named("track"))
+      .updating($moving){v,state,_ in if !d.busy {state=destination(v.location)}}
+      .onEnded{v in if let target=destination(v.location){d.moveCut(i,to:target)}})
+     .help("Arraste ↔ até o clipe que ocupa a posição desejada")
+    if trackHeight>80 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
     graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
      .contentShape(Rectangle())
      .gesture(DragGesture(minimumDistance:0).onChanged{v in
@@ -528,11 +575,7 @@ struct Console:View {
      }.allowsHitTesting(false)
     }
    }
-   .dropDestination(for:String.self){items,_ in
-    guard !d.busy,let key=items.first,key.hasPrefix(d.dragKey),let from=Int(key.dropFirst(d.dragKey.count)),d.cuts.indices.contains(from),d.cuts.indices.contains(i),from != i else{return false}
-    var q=d.cuts
-    let moving=q.remove(at:from);q.insert(moving,at:i);d.save(q);return true
-   }
+   .overlay{if moving==i {Rectangle().strokeBorder(Color.mint,lineWidth:3).allowsHitTesting(false)}}
  }
  var track:some View{
   let lengths=d.cuts.map{seconds($0)}
@@ -544,7 +587,7 @@ struct Console:View {
       segment(i,x,c,lengths.prefix(i).reduce(0,+),lengths[i])
      }
     }
-   }
+   }.coordinateSpace(name:"track")
   }.frame(height:trackHeight+26)
  }
  var screens:some View {
@@ -688,6 +731,12 @@ struct Console:View {
    }
   }.font(.caption).fixedSize(horizontal:false,vertical:true)
  }
+ var deletionMessage:String {
+  let ids=d.pendingDeletion
+  let name=ids.count==1 ? (d.clips.first{ids.contains($0.id)}?.name ?? "1 clipe"):"\(ids.count) clipes"
+  let count=d.cuts.filter{ids.contains($0.id)}.count
+  return "\(name)\nTrechos a remover da timeline: \(count). Os arquivos de vídeo serão preservados."
+ }
  var library:some View{
   VStack(alignment:.leading,spacing:7){
 
@@ -703,16 +752,37 @@ struct Console:View {
     Spacer()
     Button("Renomear"){if let c=d.selected {rename(c)}}.disabled(d.selected==nil || d.busy)
    }
+   if !d.clips.isEmpty {
+    HStack{
+     Button(d.checked.isEmpty ? "Todos":"Desmarcar"){
+      d.checked=d.checked.isEmpty ? Set(d.clips.map{$0.id}):[]
+     }
+     Spacer()
+     Button(role:.destructive){
+      if !d.checked.isEmpty {d.askDelete(d.checked)}
+      else if let id=d.selected?.id {d.askDelete([id])}
+     }label:{Label(d.checked.isEmpty ? "Excluir":"Excluir (\(d.checked.count))",systemImage:"trash")}
+      .disabled(d.busy || (d.checked.isEmpty && d.selected==nil))
+    }.controlSize(.small)
+   }
    if d.clips.isEmpty {Text("Ou grave e marque um lance.").foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)}
    ScrollView{
     LazyVStack(spacing:5){
      ForEach(d.clips.reversed()){c in
-      Button{d.choose(c)}label:{
+      HStack(spacing:4){
+       Toggle(isOn:Binding(get:{d.checked.contains(c.id)},set:{on in
+        if on {d.checked.insert(c.id)}else{d.checked.remove(c.id)}
+       })){Text("Marcar "+c.name)}.toggleStyle(.checkbox).labelsHidden()
+       Button{d.choose(c)}label:{
        VStack(alignment:.leading,spacing:5){
         Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
         Text("\((c.end ?? c.frames)-(c.start ?? 0)) q    ·    \(c.fps) fps").font(.caption).foregroundStyle(.secondary)
        }.frame(maxWidth:.infinity,alignment:.leading).padding(rowPadding).background(d.selected?.id==c.id ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:2))
-      }.buttonStyle(.plain).contextMenu{Button("Renomear…"){rename(c)}}
+      }.buttonStyle(.plain).contextMenu{
+        Button("Renomear…"){rename(c)}
+        Button("Excluir da biblioteca…",role:.destructive){d.askDelete([c.id])}
+       }
+      }
      }
     }
    }
@@ -807,6 +877,12 @@ struct Console:View {
     case "keys":d.showKeys=true
     default:break
     }
+   }
+   .alert("Excluir da biblioteca?",isPresented:$d.deleting){
+    Button("Cancelar",role:.cancel){d.pendingDeletion=[]}
+    Button("Excluir",role:.destructive){d.deleteConfirmed()}
+   } message:{
+    Text(deletionMessage)
    }
    .alert("Renomear clipe",isPresented:$d.renaming){
     TextField("Nome",text:$d.title)

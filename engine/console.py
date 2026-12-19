@@ -358,7 +358,7 @@ def action(c, op, body):
                     title='TREINO · '+title
                 frames=len(files)*r['fps']
                 fid=c.db.execute('INSERT INTO file(path,frames,fps_num,fps_den) VALUES(?,?,?,1)',(str(path),frames,r['fps'])).lastrowid
-                ids.append(c.db.execute('INSERT INTO clip(round_id,name,file_id,start,end) VALUES(?,?,?,0,?)',(row[0],title,fid,frames)).lastrowid)
+                ids.append(c.db.execute('INSERT INTO clip(id,round_id,name,file_id,start,end) VALUES((SELECT value FROM next_clip_id),?,?,?,0,?)',(row[0],title,fid,frames)).lastrowid)
             ident=ids[0]
             if len(labels)==total and (r.get('simulated') or r.get('sync')):
                 for j,other in enumerate(ids[1:],1):
@@ -367,6 +367,26 @@ def action(c, op, body):
         r['marks'].append([end,ident])
         buffer.save(key)
         return dict(id=ident)
+    elif op=='delete_clips':
+        ids = body.get('ids')
+        if type(ids) is not list or any(type(i) is not int or not 0 < i < 2**63 for i in ids):
+            raise ValueError('Informe IDs inteiros positivos')
+        if not ids:
+            raise ValueError('Selecione pelo menos um clipe')
+        with c.db:
+            c.db.execute("""INSERT INTO clip_watermark VALUES(1,(SELECT coalesce(max(id),0) FROM clip))
+                            ON CONFLICT(singleton) DO UPDATE SET highest=max(highest,excluded.highest)""")
+            linked = c.db.execute("SELECT 1 FROM sqlite_master WHERE name='angle_member'").fetchone()
+            for ident in set(ids):
+                c.db.execute('DELETE FROM sequence_item WHERE clip_id=?', (ident,))
+                if linked:
+                    c.db.execute('DELETE FROM angle_member WHERE clip_id=?', (ident,))
+                if c.db.execute('DELETE FROM clip WHERE id=?', (ident,)).rowcount != 1:
+                    raise ValueError('Clipe indisponível. Atualize a biblioteca.')
+            if linked:
+                c.db.execute('DELETE FROM angle_member WHERE group_id IN (SELECT group_id FROM angle_member GROUP BY group_id HAVING count(*)=1)')
+                c.db.execute('DELETE FROM angle_group WHERE id NOT IN (SELECT group_id FROM angle_member)')
+        return {}
     elif op=='save':
         order = c.queue_items(body['queue'])
         if len(order)>40: raise ValueError('Limite de 40 lances na bancada')
