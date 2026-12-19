@@ -142,10 +142,11 @@ final class Desk:ObservableObject {
    if checked.contains(c.id){checked.remove(c.id)}else{checked.insert(c.id)}
   }else{checked=[];choose(c)}
  }
- func trim(_ i:Int,left:Bool,value:Int){
-  guard !busy,cuts.indices.contains(i),let c=clips.first(where:{$0.id==cuts[i].id}) else{return}
+ func trim(_ i:Int,expected x:Cut,left:Bool,value:Int){
+  // A save or undo may have replaced this slot while the handle was down.
+  guard !busy,cuts.indices.contains(i),cuts[i]==x,let c=clips.first(where:{$0.id==x.id}) else{return}
   var q=cuts
-  let x=q[i],lo=left ? min(x.end-1,max(0,value)):x.start
+  let lo=left ? min(x.end-1,max(0,value)):x.start
   let hi=left ? x.end:max(lo+1,min(c.frames,value))
   guard lo != x.start || hi != x.end else{return}
   q[i]=Cut(id:x.id,start:lo,end:hi,speed:x.speed,curve:x.curve,crop:x.crop)
@@ -674,8 +675,8 @@ struct Console:View {
    Rectangle().fill(active ? Color.black:Color.white.opacity(0.75)).frame(width:2,height:20)
   }.frame(width:10,height:trackHeight).contentShape(Rectangle())
    .gesture(DragGesture(minimumDistance:1,coordinateSpace:.global)
-    .updating($trimming){v,state,_ in state=(i,left,frame(v.translation.width))}
-    .onEnded{v in d.trim(i,left:left,value:frame(v.translation.width))})
+    .updating($trimming){v,state,_ in if !d.busy,d.cuts.indices.contains(i),d.cuts[i]==x {state=(i,left,frame(v.translation.width))}}
+    .onEnded{v in d.trim(i,expected:x,left:left,value:frame(v.translation.width))})
    .help(left ? "Arraste para ajustar IN":"Arraste para ajustar OUT")
  }
  func markers(_ c:Clip,_ cut:Cut,_ width:Double)->some View {
