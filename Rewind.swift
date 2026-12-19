@@ -125,8 +125,8 @@ final class Desk:ObservableObject {
   guard !busy,!chosenCuts.isEmpty else{return}
   save(cuts.enumerated().compactMap{chosenCuts.contains($0.offset) ? nil:$0.element})
  }
- func pickCut(_ i:Int,_ multi:Bool){
-  guard !busy,cuts.indices.contains(i) else{return}
+ func pickCut(_ i:Int,_ multi:Bool,expected snapshot:[Cut]){
+  guard !busy,cuts==snapshot,cuts.indices.contains(i) else{return}
   var next=multi ? chosenCuts:Set<Int>()
   if next.contains(i){next.remove(i)}else{next.insert(i)}
   // A single remaining cut must use Apply, just like a direct click.
@@ -721,7 +721,7 @@ struct Console:View {
      Text("\(i+1)  "+c.name).bold().lineLimit(1)
      Spacer(minLength:0)
     }.frame(height:20).contentShape(Rectangle())
-     .onTapGesture{d.pickCut(i,multiple)}
+     .onTapGesture{d.pickCut(i,multiple,expected:snapshot)}
      .gesture(DragGesture(minimumDistance:4,coordinateSpace:.named("track"))
       .updating($moving){v,state,_ in if !d.busy {state=destination(v.location)}}
       .onEnded{v in if let target=destination(v.location){d.moveCut(i,to:target,expected:snapshot)}})
@@ -749,7 +749,7 @@ struct Console:View {
     .overlay(alignment:.leading){edgeHandle(i,x,c,width,true)}
     .overlay(alignment:.trailing){edgeHandle(i,x,c,width,false)}
     .contextMenu{labels(trackIDs(i))}
-    .background(SelectionArea{d.pickCut(i,true)}.frame(width:width,height:trackHeight))
+    .background(SelectionArea{d.pickCut(i,true,expected:snapshot)}.frame(width:width,height:trackHeight))
 
   }.frame(width:width,alignment:.leading)
    .overlay(alignment:.topLeading){
