@@ -38,6 +38,11 @@ class Health:
             now=time.monotonic()
             if prev is not None and (now-row['at']>2 or t<=prev):
                 self._clear_sync()
+            # Duplicate timestamps are not progress. Keep the last advance
+            # as the watchdog baseline, but accept a new clock after a reset.
+            if t == prev:
+                row['steady']=now
+                return
             if row['first'] is None:
                 row['first']=t
                 row['first_at']=now

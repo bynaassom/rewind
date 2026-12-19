@@ -409,20 +409,27 @@ final class LocalFeed {
    stop();onFailure?("Saída bloqueada por mais de 4 s");return
   }
   if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
+   bindItem(player.currentItem)
+  }
+ }
+ // Stop sampling before AVPlayer invalidates the outgoing item's clock.
+ func clearProgram(){
+  if tap != nil || attached != nil {bindItem(nil)}
+ }
+ private func bindItem(_ item:AVPlayerItem?){
    sampling.lock();defer {sampling.unlock()}
    if let tap {attached?.remove(tap)}
    lock.lock()
    latest=nil;resetFrame=true
    cutNumber &+= 1
    cutPending=clock != nil
-   cutToBlack=player.currentItem==nil
+   cutToBlack=item==nil
    lock.unlock()
-   reserve.removeAll();tap=nil;attached=player.currentItem
+   reserve.removeAll();tap=nil;attached=item
    if let attached {
     let output=AVPlayerItemVideoOutput(pixelBufferAttributes:[kCVPixelBufferPixelFormatTypeKey as String:nv12 ? kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:kCVPixelFormatType_32BGRA])
     attached.add(output);tap=output
    }
-  }
  }
  private func selectSample(slot:Int,origin:Double,interval:Double){
   sampling.lock();defer {sampling.unlock()}

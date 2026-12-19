@@ -45,6 +45,8 @@ precondition(events==["replacement"])
 feed.worker.async {Thread.sleep(forTimeInterval:0.35)}
 open("cancelled")
 wait(0.08)
+feed.clearProgram()
+precondition(feed.attached == nil)
 player.replaceCurrentItem(with:nil)
 wait(0.5)
 precondition(events==["replacement"])

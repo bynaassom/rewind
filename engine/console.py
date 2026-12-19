@@ -5,7 +5,7 @@ health=Health(0)
 
 from backend import angles
 from network import launch, check_inputs
-import os, time, json, re, shutil, subprocess, threading, uuid
+import sys, os, time, json, re, shutil, subprocess, threading, uuid
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -216,7 +216,10 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         if size not in ('1280x720','1920x1080') or rate not in ('25','30','50','60','30000/1001','60000/1001'):
             raise ValueError('Formato inválido')
         if training:
-            return ['-re','-stream_loop','-1',*TRAINING_INPUT,'-i',str(training[i])]
+            # Only the four-file HD rehearsal was benchmarked on macOS.
+            accel = ['-hwaccel','auto'] if (sys.platform == 'darwin' and len(training)==4
+                                            and width==1920 and fps==60) else []
+            return ['-re','-stream_loop','-1',*accel,*TRAINING_INPUT,'-i',str(training[i])]
         if dev.startswith('ndi:'):
             return ['-f','rawvideo','-pixel_format','bgra','-video_size',size,'-framerate',rate,'-i',dev]
         if dev.startswith('srt:'):

@@ -36,4 +36,26 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert cmd.count("-threads:v") == int(count == 4)
             c.buffer.current = None
     c.proc = None
-print("PASS capture encoder scope")
+    print("PASS capture encoder scope")
+
+    for platform, count, hd, fps, expected in [
+        ('darwin',4,True,60,True), ('darwin',3,True,60,False),
+        ('darwin',4,False,60,False), ('darwin',4,True,30,False),
+        ('linux',4,True,60,False)
+    ]:
+        paths=[Path(tmp)/f'{i}.mp4' for i in range(count)]
+        devices=['training:'+str(p) for p in paths]
+        with patch('console.training_files',return_value=paths), patch('console.DEVICE',devices[0]), \
+             patch('console.launch'), patch('console.threading.Thread'), patch('console.stop'), \
+             patch('console.sys.platform',platform):
+            c.proc=None
+            c.start(fps,1,1,second=devices[1],third=devices[2],
+                    fourth=devices[3] if count==4 else None,config={'fullHD':hd})
+            for cmd in c.proc.commands:
+                assert cmd.count('-hwaccel')==int(expected)
+                if expected:
+                    i=cmd.index('-hwaccel')
+                    assert cmd[i+1]=='auto' and i < cmd.index('-i')
+            c.buffer.current=None
+    c.proc=None
+print('PASS training decoder scope')

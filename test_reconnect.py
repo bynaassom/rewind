@@ -21,3 +21,32 @@ with tempfile.TemporaryDirectory() as d:
  b.save(k);assert Buffer(d).runs[k]['gaps']==[[4,8]]
 h=Health(1);h.reset(0);assert h.rows[0]['pts'] is None
 print('PASS gap barrier, recovery, history, health reset, syntax')
+
+from unittest.mock import patch
+with patch("health.time.monotonic",return_value=0) as clock:
+ h=Health(2)
+ def frame(i,t):
+  h.line(f'showinfo@rw{i} pts_time:{t}')
+ frame(0,10);frame(1,10)
+ for n in range(1,5):
+  clock.return_value=n
+  frame(0,10);frame(1,10+n)
+ assert h.expired()==[0] and h.snapshot()[0]['stale']
+ frame(0,0)
+ assert not h.expired()
+ old=h.generations()
+ h.reset(0)
+ h.line('showinfo@rw0 pts_time:1',old)
+ assert h.snapshot()[0]['waiting'] and not h.expired()
+ print('PASS frozen timestamp, independent channel, clock reset and stale reader')
+ frame(0,1)
+ clock.return_value=7
+ frame(0,1)
+ assert h.expired()==[]
+ clock.return_value=7.01
+ frame(1,18)
+ frame(0,1)
+ assert h.expired()==[0]
+ frame(0,2)
+ assert not h.expired()
+print('PASS timeout boundary, duplicate after reset and resumed progress')
