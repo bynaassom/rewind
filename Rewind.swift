@@ -459,7 +459,7 @@ final class Desk:ObservableObject {
     }
  }
  func toggleProgram(){
-  if pgm=="Preparando" && feed?.needsCue==true {stop();return}
+  if pgm=="Preparando" {stop();return}
   if points.isEmpty {if !outputStarting {play()}}
   else if playing {program.pause();playing=false;pgm="Congelado"}
   else if pgm=="Fim da fila" {jump(.zero)} else {resume()}
@@ -492,7 +492,13 @@ final class Desk:ObservableObject {
   }catch{note="Não foi possível abrir um dos lances"}
  }
  func resume(){playing=true;pgm="Em reprodução";if programRate==1 {program.play()}else{program.rate=Float(programRate)}}
- func jump(_ t:CMTime){guard pgm != "Preparando" || feed?.needsCue != true else{return};program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
+ func nextCut(){
+  guard pgm != "Preparando",!points.isEmpty else{return}
+  let now=program.currentTime().seconds
+  guard now.isFinite else{return}
+  if let t=points.first(where:{$0.seconds>now+0.001}) {jump(t)} else {stop()}
+ }
+ func jump(_ t:CMTime){guard pgm != "Preparando" else{return};program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
  func stop(){program.pause();program.replaceCurrentItem(with:nil);points=[];programRate=1;playing=false;remaining=0;pgm="Em espera"}
  func output(){
   if clean==nil {
@@ -1257,12 +1263,12 @@ struct Console:View {
    Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.program)}.clipped()
     .overlay(Rectangle().strokeBorder(d.playing ? Color.red:Color.white.opacity(0.12),lineWidth:2).allowsHitTesting(false))
    HStack{
-    Button((d.points.isEmpty ? "▶ Tocar":(d.pgm=="Preparando" && d.feed?.needsCue==true ? "Cancelar":d.playing ? "Congelar":"Retomar"))+"   "+keyName("program")){
+    Button((d.points.isEmpty ? "▶ Tocar":(d.pgm=="Preparando" ? "Cancelar":d.playing ? "Congelar":"Retomar"))+"   "+keyName("program")){
      d.toggleProgram()
     }.buttonStyle(.borderedProminent).disabled(d.points.isEmpty && (d.cuts.isEmpty || d.outputStarting))
     Group{
-     Button("Próximo"){if let t=d.points.first(where:{$0.seconds>d.program.currentTime().seconds+0.001}) {d.jump(t)}else{d.stop()}}
-     Button("Reiniciar"){d.jump(.zero)}
+     Button("Próximo"){d.nextCut()}.disabled(d.pgm=="Preparando")
+     Button("Reiniciar"){d.jump(.zero)}.disabled(d.pgm=="Preparando")
      Button("■ Preto"){d.stop()}.keyboardShortcut(.escape,modifiers:[]).help("Interrompe o replay e deixa a saída em preto")
     }.disabled(d.points.isEmpty)
    }.frame(height:43)

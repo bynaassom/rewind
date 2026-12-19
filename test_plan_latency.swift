@@ -7,6 +7,13 @@ import CryptoKit
   let c=Clip(id:1,name:"motion",fps:60,frames:60,url:"motion.mov",fight:"1",round:"1")
   let a=Cut(id:1,start:0,end:12,speed:0.5)
   let b=Cut(id:1,start:24,end:36,speed:1,curve:[100,25,100],crop:Crop(zoom:1.2))
+  let catalog=(2...2001).map { Clip(id:$0,name:"other",fps:60,frames:60,url:"motion.mov",fight:"1",round:"1") }+[c]
+  let duplicate=Clip(id:1,name:"duplicate",fps:60,frames:60,url:"absent.mov",fight:"1",round:"1")
+  _=try renderPlan([a], [c,duplicate],blend:true)
+  do {
+   _=try renderPlan([a], [],blend:true)
+   preconditionFailure("Missing clip was accepted")
+  } catch CocoaError.fileReadNoSuchFile {}
   let motion=ProcessInfo.processInfo.environment["RW_METAL"]=="1"
   for hd in (motion ? [false]:[false,true]) {
    for dip in (motion ? [0]:[0,-12]) {
@@ -15,7 +22,7 @@ import CryptoKit
     for i in 0...7 {
      try autoreleasepool {
       let start=DispatchTime.now().uptimeNanoseconds
-      let (_,points,_)=try renderPlan(cuts,[c],blend:true,motion:motion,fullHD:hd,dipFrames:dip)
+      let (_,points,_)=try renderPlan(cuts,catalog,blend:true,motion:motion,fullHD:hd,dipFrames:dip)
       let elapsed=Double(DispatchTime.now().uptimeNanoseconds-start)/1e6
       precondition(points.count==cuts.count)
       if i>0 {samples.append(elapsed)}

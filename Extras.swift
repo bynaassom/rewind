@@ -55,12 +55,12 @@ final class PlanSources {
   return info
  }
 }
-func movie(_ items:[Cut],_ clips:[Clip],sources:PlanSources=PlanSources()) throws -> (AVMutableComposition,[CMTime]){
+func movie(_ items:[Cut],_ clips:[Int:Clip],sources:PlanSources=PlanSources()) throws -> (AVMutableComposition,[CMTime]){
  let movie=AVMutableComposition()
  guard let track=movie.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid) else {throw CocoaError(.fileReadUnknown)}
  var points=[CMTime](),segments=[AVCompositionTrackSegment](),cursor=CMTime.zero
  for item in items {
-  guard let c=clips.first(where:{$0.id==item.id}) else {throw CocoaError(.fileReadNoSuchFile)}
+  guard let c=clips[item.id] else {throw CocoaError(.fileReadNoSuchFile)}
   let id=try sources.video(c.file).trackID
   points.append(cursor)
   for (source,ticks) in item.ranges(c.fps){

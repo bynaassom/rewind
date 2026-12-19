@@ -9,18 +9,28 @@ struct Crop:Codable,Equatable {
  }
 }
 func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0,sources:PlanSources=PlanSources())throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+ // Resolve only the IDs used by this plan, preserving first-match semantics.
+ var needed=Set(cuts.map(\.id)),selected=[Int:Clip]()
+ for clip in clips where needed.remove(clip.id) != nil {
+  selected[clip.id]=clip
+  if needed.isEmpty {break}
+ }
+ guard needed.isEmpty else {throw CocoaError(.fileReadNoSuchFile)}
+ return try resolvedPlan(cuts,selected,blend:blend,motion:motion,wide:wide,shared:shared,fullHD:fullHD,dipFrames:dipFrames,sources:sources)
+}
+private func resolvedPlan(_ cuts:[Cut],_ clips:[Int:Clip],blend:Bool,motion:Bool,wide:Bool,shared:Bool,fullHD:Bool,dipFrames:Int,sources:PlanSources)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  // Negative values request a source-over cross dissolve. Use the standard
  // compositor: the motion compositor interprets layer two as a temporal pair.
  if dipFrames<0 && cuts.count>1 {
-  let (asset,points,video)=try renderPlan(cuts,clips,blend:blend,motion:false,wide:wide,shared:shared,fullHD:fullHD,dipFrames:0,sources:sources)
+  let (asset,points,video)=try resolvedPlan(cuts,clips,blend:blend,motion:false,wide:wide,shared:shared,fullHD:fullHD,dipFrames:0,sources:sources)
   var result=[AVMutableVideoCompositionInstruction]()
   let original=video.instructions as! [AVMutableVideoCompositionInstruction]
   for j in cuts.indices {
    let ins=original[j]
    guard j>0 else {result.append(ins);continue}
    let duration=CMTimeMinimum(CMTime(value:Int64(dipFrames == Int.min ? Int.max : -dipFrames),timescale:60),CMTimeMinimum(ins.timeRange.duration,original[j-1].timeRange.duration))
-   let previous=cuts[j-1],clip=clips.first{$0.id==previous.id}!
-   let (prior,_)=try movie([previous],[clip],sources:sources)
+   let previous=cuts[j-1],clip=clips[previous.id]!
+   let (prior,_)=try movie([previous],clips,sources:sources)
    let source=prior.tracks(withMediaType:.video)[0]
    let track=asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid)!
    // Hold the final rendered frame; never replay the outgoing tail.
@@ -55,7 +65,7 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
  let next=blend ? asset.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid):nil
  var shifted=[AVCompositionTrackSegment](),instructions=[AVMutableVideoCompositionInstruction]()
  for (j,cut) in cuts.enumerated(){
-  let clip=clips.first{$0.id==cut.id}!
+  let clip=clips[cut.id]!
   let src=try sources.video(clip.file)
   let orientation=src.preferredTransform
   let bounds=CGRect(origin:.zero,size:src.naturalSize).applying(orientation)

@@ -12,7 +12,14 @@ import Foundation
    precondition(!d.busy,d.note)
   }
   settle()
+  d.pgm="Preparando";d.playing=true;d.points=[.zero]
+  d.nextCut();d.jump(.zero)
+  precondition(d.pgm=="Preparando" && d.playing && d.points.count==1)
+  d.toggleProgram()
+  precondition(!d.playing && d.points.isEmpty && d.pgm=="Em espera")
+  let started=Date()
   d.send("import",["path":CommandLine.arguments[1],"fight":1,"round":1]);settle()
+  print("Synthetic import ms",Date().timeIntervalSince(started)*1000)
   guard let id=d.clips.first?.id else {fatalError(d.note)}
   let x=Cut(id:id,start:0,end:30,speed:1,curve:[100,50,100],crop:Crop(zoom:1.5))
   let y=Cut(id:id,start:30,end:50,speed:0.5)
