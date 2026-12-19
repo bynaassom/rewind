@@ -31,6 +31,16 @@ import Foundation
    RunLoop.main.run(until:Date().addingTimeInterval(0.02))
   }
   thumb.cancel()
+  // Request more frames than the decoder queue admits simultaneously.
+  let rows=(0..<40).map{_ in LibraryThumbnail.Model()}
+  for (i,row) in rows.enumerated(){
+   var source=d.clips[0];source.start=i;row.load(source)
+  }
+  let limit=Date().addingTimeInterval(6)
+  while rows.contains(where:{$0.image==nil}) && Date()<limit {
+   RunLoop.main.run(until:Date().addingTimeInterval(0.02))
+  }
+  precondition(rows.allSatisfy{$0.image != nil},"Missing thumbnail after queue saturation")
   precondition(x.frameAt(-1)==0 && x.frameAt(1)==29 && y.frameAt(2)==49)
   d.scrub(1,expected:[x,y],fraction:0.5)
   precondition(d.frame==40 && d.editingCut==1)

@@ -6,7 +6,9 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.6.9 RC1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.7.0 RC1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+
+Each timeline thumbnail shows the first frame of its cut. Drag on the ruler to scrub Preview. Use the zoom controls to change the scale and the circular arrow to reset it. In the workspace panel, select A or B to save or recall a layout. Revert in the inspector restores the saved curve before you apply changes.
 
 ### Stability in 0.6.9 RC1
 
