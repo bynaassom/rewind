@@ -273,6 +273,8 @@ final class Desk:ObservableObject {
     let nextCuts=r.queue ?? []
     let savedEdit = op=="save" && cuts != nextCuts
     if savedEdit {
+     if let i=laneIndex,keepSelection,cuts.indices.contains(i),nextCuts.indices.contains(i),
+        cuts[i].curve != nextCuts[i].curve {laneIndex=nil}
      if !keepSelection {editingCut=nil;chosenCuts=[]}
      else if let i=editingCut,cuts.indices.contains(i),nextCuts.indices.contains(i),
              cuts[i].curve != nextCuts[i].curve {
@@ -319,7 +321,8 @@ final class Desk:ObservableObject {
   var q=cuts
   let x=q[index]
   q[index]=Cut(id:x.id,start:x.start,end:x.end,speed:values==nil ? x.speed:1,curve:values,crop:x.crop)
-  save(q,keepSelection:true);laneIndex=nil
+  guard q != cuts else {laneIndex=nil;return}
+  save(q,keepSelection:true)
  }
  func replaceSelected(){
   guard let i=editingCut,cuts.indices.contains(i),let c=selected,cuts[i].id==c.id,!busy,a>=0,b>a,b<=c.frames else{return}
@@ -593,7 +596,7 @@ struct Console:View {
     Text("Intervalos iguais").foregroundStyle(.secondary)
    }
    Button("Aplicar ao clipe"){d.changeCurve(i,d.shape)}.buttonStyle(.borderedProminent)
-  }.padding().frame(width:410)
+  }.disabled(d.busy).padding().frame(width:410)
  }
  func graph(_ values:[Int])->some View{
   GeometryReader{g in
