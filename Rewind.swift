@@ -163,13 +163,13 @@ final class Desk:ObservableObject {
   guard !pendingDeletion.isEmpty,!busy else{return}
   send("delete_clips",["ids":pendingDeletion.sorted()],"Biblioteca atualizada")
  }
- func removeCut(_ i:Int){
-  guard !busy,cuts.indices.contains(i) else{return}
+ func removeCut(_ i:Int,expected snapshot:[Cut]){
+  guard !busy,cuts==snapshot,cuts.indices.contains(i) else{return}
   let order=cuts.indices.filter{$0 != i}
   save(order.map{cuts[$0]},sourceOrder:order)
  }
- func duplicateCut(_ i:Int){
-  guard !busy,cuts.indices.contains(i) else{return}
+ func duplicateCut(_ i:Int,expected snapshot:[Cut]){
+  guard !busy,cuts==snapshot,cuts.indices.contains(i) else{return}
   var order=Array(cuts.indices)
   order.insert(i,at:i+1)
   save(order.map{cuts[$0]},sourceOrder:order)
@@ -733,8 +733,8 @@ struct Console:View {
      Button("↶"){d.moveCut(i,to:i-1,expected:snapshot)}.disabled(i==0).help("Mover à esquerda")
      Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
       .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0,d.laneIndex==i {d.laneIndex=nil}})){curvePanel(i)}
-     Button("＋"){d.duplicateCut(i)}.help("Duplicar")
-     Button("×"){d.removeCut(i)}.help("Remover da montagem")
+     Button("＋"){d.duplicateCut(i,expected:snapshot)}.help("Duplicar")
+     Button("×"){d.removeCut(i,expected:snapshot)}.help("Remover da montagem")
     }.controlSize(.mini).disabled(d.busy)
    }.padding(.horizontal,15).padding(.vertical,3).frame(width:width,height:trackHeight,alignment:.leading)
     .background(tint(c).opacity(0.33))
