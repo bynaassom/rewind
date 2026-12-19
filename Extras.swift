@@ -38,18 +38,30 @@ struct Cut:Codable,Equatable {
   return result
  }
 }
-func movie(_ items:[Cut],_ clips:[Clip]) throws -> (AVMutableComposition,[CMTime]){
+// Scoped to one composition build. Never retain media across edits or imports.
+final class PlanSources {
+ struct Metadata {
+  let trackID:CMPersistentTrackID
+  let naturalSize:CGSize
+  let preferredTransform:CGAffineTransform
+ }
+ private var sources=[URL:Metadata]()
+ func video(_ url:URL)throws ->Metadata{
+  if let cached=sources[url] {return cached}
+  let asset=AVURLAsset(url:url)
+  guard let track=asset.tracks(withMediaType:.video).first else {throw CocoaError(.fileReadCorruptFile)}
+  let info=Metadata(trackID:track.trackID,naturalSize:track.naturalSize,preferredTransform:track.preferredTransform)
+  sources[url]=info
+  return info
+ }
+}
+func movie(_ items:[Cut],_ clips:[Clip],sources:PlanSources=PlanSources()) throws -> (AVMutableComposition,[CMTime]){
  let movie=AVMutableComposition()
  guard let track=movie.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid) else {throw CocoaError(.fileReadUnknown)}
  var points=[CMTime](),segments=[AVCompositionTrackSegment](),cursor=CMTime.zero
- var ids=[Int:CMPersistentTrackID]()
  for item in items {
   guard let c=clips.first(where:{$0.id==item.id}) else {throw CocoaError(.fileReadNoSuchFile)}
-  if ids[c.id]==nil {
-   let asset=AVURLAsset(url:c.file)
-   ids[c.id]=asset.tracks(withMediaType:.video).first?.trackID
-  }
-  guard let id=ids[c.id] else {throw CocoaError(.fileReadCorruptFile)}
+  let id=try sources.video(c.file).trackID
   points.append(cursor)
   for (source,ticks) in item.ranges(c.fps){
    let length=CMTime(value:ticks,timescale:60000)
