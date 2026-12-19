@@ -296,9 +296,9 @@ final class Desk:ObservableObject {
     let nextCuts=r.queue ?? []
     let savedEdit = op=="save" && cuts != nextCuts
     var soleSurvivor:Int?
+    // A curve popover targets a queue position, which can now hold another cut.
+    if cuts != nextCuts,laneIndex != nil {laneIndex=nil}
     if savedEdit {
-     if let i=laneIndex,keepSelection,cuts.indices.contains(i),nextCuts.indices.contains(i),
-        cuts[i].curve != nextCuts[i].curve {laneIndex=nil}
      if let order=sourceOrder,order.allSatisfy({cuts.indices.contains($0)}),order.map({cuts[$0]})==nextCuts {
       // A duplicate follows its original. Keep only the original selected.
       var remaining=chosenCuts
@@ -350,7 +350,7 @@ final class Desk:ObservableObject {
   checked=[];choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
  }
  func changeCurve(_ index:Int,_ values:[Int]?){
-  guard cuts.indices.contains(index),!busy else{return}
+  guard laneIndex==index,cuts.indices.contains(index),!busy else{return}
   var q=cuts
   let x=q[index]
   q[index]=Cut(id:x.id,start:x.start,end:x.end,speed:values==nil ? x.speed:1,curve:values,crop:x.crop)
@@ -730,7 +730,7 @@ struct Console:View {
     HStack(spacing:4){
      Button("↶"){d.moveCut(i,to:i-1)}.disabled(i==0).help("Mover à esquerda")
      Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
-      .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0 {d.laneIndex=nil}})){curvePanel(i)}
+      .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0,d.laneIndex==i {d.laneIndex=nil}})){curvePanel(i)}
      Button("＋"){d.duplicateCut(i)}.help("Duplicar")
      Button("×"){d.removeCut(i)}.help("Remover da montagem")
     }.controlSize(.mini).disabled(d.busy)
