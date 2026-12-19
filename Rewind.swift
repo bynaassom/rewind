@@ -126,7 +126,7 @@ final class Desk:ObservableObject {
   save(cuts.enumerated().compactMap{chosenCuts.contains($0.offset) ? nil:$0.element})
  }
  func pickCut(_ i:Int,_ multi:Bool){
-  guard cuts.indices.contains(i) else{return}
+  guard !busy,cuts.indices.contains(i) else{return}
   var next=multi ? chosenCuts:Set<Int>()
   if next.contains(i){next.remove(i)}else{next.insert(i)}
   if !multi {selectCut(i)}else{editingCut=nil}
@@ -144,6 +144,8 @@ final class Desk:ObservableObject {
   var q=cuts
   let x=q[i],lo=left ? min(x.end-1,max(0,value)):x.start
   let hi=left ? x.end:max(lo+1,min(c.frames,value))
+  guard lo != x.start || hi != x.end else{return}
+  checked=[]
   q[i]=Cut(id:x.id,start:lo,end:hi,speed:x.speed,curve:x.curve,crop:x.crop)
   choose(c,q[i]);seek(left ? lo:hi-1)
   save(q);chosenCuts=[i];editingCut=i
@@ -296,8 +298,8 @@ final class Desk:ObservableObject {
   }
  }
  func selectCut(_ index:Int){
-  guard cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
-  choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
+  guard !busy,cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
+  checked=[];choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
  }
  func replaceSelected(){
   guard let i=editingCut,cuts.indices.contains(i),let c=selected,cuts[i].id==c.id,!busy,a>=0,b>a,b<=c.frames else{return}
@@ -673,6 +675,7 @@ struct Console:View {
     graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
      .contentShape(Rectangle())
      .gesture(DragGesture(minimumDistance:0).onChanged{v in
+      guard !d.busy,d.cuts.indices.contains(i),d.cuts[i]==x else{return}
       if d.editingCut != i {d.selectCut(i)}
       let fraction=max(0,min(1,v.location.x/max(1,width-30)))
       d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
