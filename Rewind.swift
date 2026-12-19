@@ -133,6 +133,7 @@ final class Desk:ObservableObject {
   chosenCuts=next;checked=[]
  }
  func pickSource(_ c:Clip,_ multi:Bool){
+  guard !busy else{return}
   chosenCuts=[];editingCut=nil
   if multi {
    if checked.isEmpty,let id=selected?.id,id != c.id {checked.insert(id)}
@@ -900,7 +901,7 @@ struct Console:View {
     HStack{
      Button(d.checked.isEmpty ? "Todos":"Limpar"){
       d.chosenCuts=[];d.editingCut=nil;d.checked=d.checked.isEmpty ? Set(d.clips.map{$0.id}):[]
-     }
+     }.disabled(d.busy)
      Spacer()
      Menu("Cor"){labels(d.checked.isEmpty ? Set([d.selected?.id].compactMap{$0}):d.checked)}.fixedSize()
      Button(role:.destructive){
@@ -917,7 +918,7 @@ struct Console:View {
       HStack(spacing:4){
        Toggle(isOn:Binding(get:{d.checked.contains(c.id)},set:{on in
         d.chosenCuts=[];d.editingCut=nil;if on {d.checked.insert(c.id)}else{d.checked.remove(c.id)}
-       })){Text("Marcar "+c.name)}.toggleStyle(.checkbox).labelsHidden()
+       })){Text("Marcar "+c.name)}.toggleStyle(.checkbox).labelsHidden().disabled(d.busy)
        Button{d.pickSource(c,multiple)}label:{
        VStack(alignment:.leading,spacing:5){
         Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
@@ -925,7 +926,7 @@ struct Console:View {
        }.frame(maxWidth:.infinity,alignment:.leading).padding(rowPadding)
         .overlay(alignment:.leading){Rectangle().fill(tint(c)).frame(width:3)}
         .background((d.checked.isEmpty ? d.selected?.id==c.id:d.checked.contains(c.id)) ? violet.opacity(0.22):Color.white.opacity(0.035),in:RoundedRectangle(cornerRadius:2))
-      }.buttonStyle(.plain).background(GeometryReader{g in SelectionArea{d.pickSource(c,true)}.frame(width:g.size.width,height:g.size.height)}).contextMenu{
+      }.buttonStyle(.plain).background(GeometryReader{g in SelectionArea{d.pickSource(c,true)}.frame(width:g.size.width,height:g.size.height)}).disabled(d.busy).contextMenu{
         Menu("Cor"){labels(d.checked.contains(c.id) ? d.checked:[c.id])}
         Button("Renomear…"){rename(c)}
         Button("Excluir da biblioteca…",role:.destructive){d.askDelete([c.id])}
