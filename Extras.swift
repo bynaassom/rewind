@@ -117,7 +117,7 @@ extension Desk {
   }
  }
  func handleOperatorKey(_ key:String,repeating:Bool=false,code:UInt16=0,backward:Bool=false)->Bool{
-   guard !showInputs && !showKeys && !showLayout && !showOutput && !renaming && !openingVideo else{return false}
+   guard !showInputs && !showKeys && !showLayout && !showOutput && !renaming && !deleting && !openingVideo else{return false}
    let normalized=RWShortcuts.normalize(key)
    if let action=RWShortcuts.actions.first(where:{RWShortcuts.key($0,shuttle:self.shuttle)==normalized}) {
     if repeating && action != "left" && action != "right" {return true}

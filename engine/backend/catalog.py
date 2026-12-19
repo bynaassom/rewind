@@ -27,6 +27,12 @@ class Catalog:
         CREATE TABLE IF NOT EXISTS round(id INTEGER PRIMARY KEY, fight_id INTEGER NOT NULL REFERENCES fight(id), number INTEGER NOT NULL CHECK(number>0), UNIQUE(fight_id,number));
         CREATE TABLE IF NOT EXISTS file(id INTEGER PRIMARY KEY, path TEXT NOT NULL, frames INTEGER NOT NULL CHECK(frames>0), fps_num INTEGER NOT NULL CHECK(fps_num>0), fps_den INTEGER NOT NULL CHECK(fps_den>0));
         CREATE TABLE IF NOT EXISTS clip(id INTEGER PRIMARY KEY, round_id INTEGER NOT NULL REFERENCES round(id), name TEXT NOT NULL, marked_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')), file_id INTEGER REFERENCES file(id), start INTEGER, end INTEGER, CHECK((file_id IS NULL AND start IS NULL AND end IS NULL) OR (file_id IS NOT NULL AND start>=0 AND end>start)));
+        -- Old catalogs use INTEGER PRIMARY KEY. Keep their original tables intact
+        -- and never recycle a deleted ID referenced in a capture log.
+        CREATE TABLE IF NOT EXISTS clip_watermark(singleton INTEGER PRIMARY KEY CHECK(singleton=1), highest INTEGER NOT NULL);
+        CREATE VIEW IF NOT EXISTS next_clip_id AS
+          SELECT max(coalesce((SELECT max(id) FROM clip),0),
+                     coalesce((SELECT highest FROM clip_watermark WHERE singleton=1),0))+1 AS value;
         CREATE TABLE IF NOT EXISTS sequence(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sequence_item(sequence_id INTEGER NOT NULL REFERENCES sequence(id), position INTEGER NOT NULL CHECK(position>=0), clip_id INTEGER NOT NULL REFERENCES clip(id), PRIMARY KEY(sequence_id,position));
         CREATE TRIGGER IF NOT EXISTS clip_bounds_insert BEFORE INSERT ON clip WHEN NEW.file_id IS NOT NULL BEGIN
@@ -104,7 +110,7 @@ class Catalog:
 
     def mark(self, round_id, title):
         """Chamar no instante da marcação, antes de iniciar gravação assíncrona."""
-        return self._insert('INSERT INTO clip(round_id,name) VALUES(?,?)', (round_id, name(title)))
+        return self._insert('INSERT INTO clip(id,round_id,name) VALUES((SELECT value FROM next_clip_id),?,?)', (round_id, name(title)))
 
     def preview_poi(self, source, end, seconds):
         row = self.db.execute('SELECT c.round_id,c.file_id,f.frames,f.fps_num,f.fps_den FROM clip c JOIN file f ON f.id=c.file_id WHERE c.id=?', (integer(source,1),)).fetchone()
@@ -114,7 +120,7 @@ class Catalog:
         start = max(0,end-seconds*fps)
         m,s = divmod((end-1)//fps,60)
         title = f'POI {m:02}:{s:02} · Q{end-1}'
-        return self._insert('INSERT INTO clip(round_id,name,file_id,start,end) VALUES(?,?,?,?,?)',
+        return self._insert('INSERT INTO clip(id,round_id,name,file_id,start,end) VALUES((SELECT value FROM next_clip_id),?,?,?,?,?)',
                             (row['round_id'],title,row['file_id'],start,end))
 
     def _clip(self, clip_id):

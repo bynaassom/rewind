@@ -37,7 +37,7 @@ def ingest(db,data,b):
         with db:
             for (src,duration,_),dst,n in zip(jobs,files,counts):
                 fid=db.execute('INSERT INTO file(path,frames,fps_num,fps_den) VALUES(?,?,60,1)',(str(dst),n)).lastrowid
-                ident=db.execute('INSERT INTO clip(round_id,name,file_id,start,end) VALUES(?,?,?,0,?)',(row[0],'ISO · '+src.stem[:52],fid,n)).lastrowid
+                ident=db.execute('INSERT INTO clip(id,round_id,name,file_id,start,end) VALUES((SELECT value FROM next_clip_id),?,?,?,0,?)',(row[0],'ISO · '+src.stem[:52],fid,n)).lastrowid
         return {'id':ident}
     except Exception as e:
         for f in files:f.unlink(missing_ok=True)
