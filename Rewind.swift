@@ -227,7 +227,7 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
- func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[]){
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
   if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
   var body=args;body["op"]=op
@@ -267,7 +267,22 @@ final class Desk:ObservableObject {
      }
     }
     if (op=="rename" || op=="label_clips"),let id=selected?.id {selected=list.first{$0.id==id}}
-    clips=list;cuts=r.queue ?? [];angles=r.angles ?? [];if op=="angles"{reference=nil}
+    let nextCuts=r.queue ?? []
+    if op=="save" && cuts != nextCuts {
+     // Only move the history cursor after the catalog acknowledges the edit.
+     switch historyStep {
+     case .edit: future.removeAll()
+     case .undo: past.removeLast();future.append(cuts)
+     case .redo: future.removeLast()
+     }
+     if historyStep != .undo {
+      past.append(cuts)
+      if past.count>50 {past.removeFirst()}
+     }
+    } else if op=="delete_clips" || cuts != nextCuts {
+     past=[];future=[]
+    }
+    clips=list;cuts=nextCuts;angles=r.angles ?? [];if op=="angles"{reference=nil}
     if let clip=list.first(where:{$0.id==r.id}) ?? (selected==nil ? list.first:nil) {
      choose(clip)
      if op=="import" {
@@ -347,9 +362,17 @@ final class Desk:ObservableObject {
   preview.pause();frame=max(0,min(n,clip.frames-1))
   preview.seek(to:CMTime(value:Int64(frame)*Int64((1/previewSpeed).rounded()),timescale:Int32(clip.fps)),toleranceBefore:.zero,toleranceAfter:.zero)
  }
- func save(_ list:[Cut]){
+ enum HistoryStep {case edit,undo,redo}
+ @Published private(set) var past=[[Cut]]()
+ @Published private(set) var future=[[Cut]]()
+ func restoreTimeline(redo:Bool){
+  guard !busy,laneIndex==nil,let target=(redo ? future:past).last else{return}
+  save(target,step:redo ? .redo:.undo)
+ }
+ func save(_ list:[Cut],step:HistoryStep = .edit){
+  guard !busy else{return}
   editingCut=nil;chosenCuts=[];queuePlayback=false
-  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva")
+  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step)
  }
  @Published var programRate=1.0
  @Published var dipFrames=0; @Published var browsing=false
@@ -957,7 +980,10 @@ struct Console:View {
  }
  var queue:some View{
   VStack(alignment:.leading){
-   HStack{Text("TIMELINE    V1   /   \(d.cuts.count)").labelStyleRW();Text("−").foregroundStyle(.secondary);Slider(value:$scale,in:10...300).frame(width:70).help("Zoom da timeline  − / +");Text("+").foregroundStyle(.secondary);Spacer()
+   HStack{Text("TIMELINE    V1   /   \(d.cuts.count)").labelStyleRW()
+    Button{d.restoreTimeline(redo:false)}label:{Image(systemName:"arrow.uturn.backward")}.help("Desfazer na timeline (⌘Z)").disabled(d.busy || d.past.isEmpty)
+    Button{d.restoreTimeline(redo:true)}label:{Image(systemName:"arrow.uturn.forward")}.help("Refazer na timeline (⇧⌘Z)").disabled(d.busy || d.future.isEmpty)
+    Text("−").foregroundStyle(.secondary);Slider(value:$scale,in:10...300).frame(width:70).help("Zoom da timeline  − / +");Text("+").foregroundStyle(.secondary);Spacer()
     if let i=d.chosenCuts.first {Text(String(d.chosenCuts.count)+" sel.").foregroundStyle(.secondary);Menu("Cor"){labels(trackIDs(i))}.fixedSize()}
     Picker("Transição",selection:$d.dipFrames){
      Text("Corte").tag(0);Text("Dissolver · 0,2 s").tag(-12);Text("Dissolver · 0,4 s").tag(-24);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)

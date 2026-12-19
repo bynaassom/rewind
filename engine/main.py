@@ -27,6 +27,8 @@ def invoke(op,b):
         db.preview_poi(b['source'],b['end'],b['size'])
         return {}
     if op=='import':
+        r=db.db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(b.get('fight'),b.get('round'))).fetchone()
+        if r is None: raise ValueError('Sessão inválida para importação.')
         path=Path(b['path'])
         if not path.is_file(): raise ValueError('Arquivo indisponível')
         if shutil.disk_usage(c.DATA).free<3_200_000_000:raise ValueError('Pouco espaço livre')
@@ -65,7 +67,6 @@ def invoke(op,b):
             dst.unlink(missing_ok=True)
             if shutil.disk_usage(c.DATA).free<3_200_000_000: raise ValueError('Pouco espaço para importar o vídeo completo.')
             raise ValueError('Não foi possível converter esse vídeo.')
-        r=db.db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(b['fight'],b['round'])).fetchone()
         i=db.mark(r[0],path.stem[:64] or 'Lance')
         db.finish(i,str(dst),n,fps)
         return {'id':i}
