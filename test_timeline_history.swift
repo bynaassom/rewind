@@ -56,11 +56,14 @@ import Foundation
   precondition(d.cuts[0].end==6 && d.cuts[1]==y && d.b==6 && d.frame==5)
   d.restoreTimeline(redo:false);settle();precondition(d.cuts==trimmed)
   d.selectCut(0);d.seek(12)
+  d.laneIndex=0
   d.moveCut(0,to:1)
   precondition(d.busy && d.editingCut==0 && d.chosenCuts==[0])
   settle();precondition(d.cuts[0]==y)
   precondition(d.chosenCuts==[1] && d.editingCut==1 && d.frame==12 && d.curve==x.curve)
   let historyBeforeDrop=d.past
+  precondition(d.laneIndex==nil && d.operatorKeysEnabled,"Stale curve panel after reorder")
+  d.changeCurve(0,[100,25,100])
   d.trim(0,expected:trimmed[0],left:true,value:12)
   d.trim(0,expected:trimmed[0],left:false,value:42)
   precondition(!d.busy && d.cuts==[y,trimmed[0]] && d.past==historyBeforeDrop)
@@ -102,7 +105,7 @@ import Foundation
   d.laneIndex=0;d.changeCurve(0,shape)
   precondition(!d.busy && d.laneIndex==nil)
   precondition(d.cuts[0].curve==shape && d.curve==shape && d.speed==1 && d.editingCut==0)
-  d.changeCurve(0,nil);settle()
+  d.laneIndex=0;d.changeCurve(0,nil);settle()
   precondition(d.cuts[0].curve==nil && d.curve==nil && d.editingCut==0)
   d.restoreTimeline(redo:false);settle();precondition(d.cuts[0].curve==shape)
   d.restoreTimeline(redo:false);settle();precondition(d.cuts==[y])
