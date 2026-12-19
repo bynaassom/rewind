@@ -273,6 +273,10 @@ final class Desk:ObservableObject {
     let nextCuts=r.queue ?? []
     if op=="save" && cuts != nextCuts {
      if !keepSelection {editingCut=nil;chosenCuts=[]}
+     else if let i=editingCut,cuts.indices.contains(i),nextCuts.indices.contains(i),
+             cuts[i].curve != nextCuts[i].curve {
+      curve=nextCuts[i].curve;speed=nextCuts[i].speed
+     }
      queuePlayback=false
      // Only move the history cursor after the catalog acknowledges the edit.
      switch historyStep {
@@ -303,6 +307,13 @@ final class Desk:ObservableObject {
  func selectCut(_ index:Int){
   guard !busy,cuts.indices.contains(index),let c=clips.first(where:{$0.id==cuts[index].id}) else{return}
   checked=[];choose(c,cuts[index]);editingCut=index;chosenCuts=[index]
+ }
+ func changeCurve(_ index:Int,_ values:[Int]?){
+  guard cuts.indices.contains(index),!busy else{return}
+  var q=cuts
+  let x=q[index]
+  q[index]=Cut(id:x.id,start:x.start,end:x.end,speed:values==nil ? x.speed:1,curve:values,crop:x.crop)
+  save(q,keepSelection:true);laneIndex=nil
  }
  func replaceSelected(){
   guard let i=editingCut,cuts.indices.contains(i),let c=selected,cuts[i].id==c.id,!busy,a>=0,b>a,b<=c.frames else{return}
@@ -541,18 +552,10 @@ struct Console:View {
    Button("Concluir"){d.showLayout=false}.keyboardShortcut(.defaultAction)
   }.padding(22).frame(width:420)
  }
- func changeCurve(_ index:Int,_ values:[Int]?){
-  guard d.cuts.indices.contains(index),!d.busy else{return}
-  var q=d.cuts
-  let x=q[index]
-  q[index]=Cut(id:x.id,start:x.start,end:x.end,speed:values==nil ? x.speed:1,curve:values,crop:x.crop)
-  if d.editingCut==index {d.curve=values;d.speed=q[index].speed}
-  d.save(q);d.laneIndex=nil
- }
  func curvePanel(_ i:Int)->some View{
   VStack(alignment:.leading,spacing:12){
    Text("Velocidade · clipe "+String(i+1)).font(.headline)
-   HStack{Button("Impacto"){d.shape=[100,25,100]};Button("Final"){d.shape=[100,50,25]};Button("Constante"){changeCurve(i,nil)}}
+   HStack{Button("Impacto"){d.shape=[100,25,100]};Button("Final"){d.shape=[100,50,25]};Button("Constante"){d.changeCurve(i,nil)}}
    Text("Arraste cada ponto para ajustar a velocidade · 25 a 100%").font(.caption)
    GeometryReader{g in
     ZStack(alignment:.topLeading){
@@ -583,7 +586,7 @@ struct Console:View {
     }.disabled(d.shape.count>=9)
     Text("Intervalos iguais").foregroundStyle(.secondary)
    }
-   Button("Aplicar ao clipe"){changeCurve(i,d.shape)}.buttonStyle(.borderedProminent)
+   Button("Aplicar ao clipe"){d.changeCurve(i,d.shape)}.buttonStyle(.borderedProminent)
   }.padding().frame(width:410)
  }
  func graph(_ values:[Int])->some View{
