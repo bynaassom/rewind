@@ -178,7 +178,7 @@ extension Desk {
     let sorted=self.clips.sorted{$0.id<$1.id}
     if let j=sorted.firstIndex(where:{$0.id==self.selected?.id}){
      let next=j+(key=="u" ? -1:1)
-     if sorted.indices.contains(next){self.choose(sorted[next])}
+     if sorted.indices.contains(next){self.pickSource(sorted[next],false)}
     }
    default:self.still()
    }
