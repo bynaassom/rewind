@@ -6,7 +6,9 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.6.9 RC1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.7.0 RC1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+
+Na Timeline, a miniatura de cada corte mostra o quadro de entrada. Arraste na régua para navegar na prévia. Use os botões de zoom para mudar a escala e a seta circular para restaurá-la. Em Área de trabalho, escolha A ou B e salve ou restaure o perfil. No inspetor, Reverter recupera a curva salva antes de aplicar uma mudança.
 
 ![Console do REWIND com lances à esquerda, prévia ao centro, programa à direita e montagem na faixa inferior](docs/console.png)
 

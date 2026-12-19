@@ -213,7 +213,8 @@ extension Console {
      ForEach(d.strip.indices,id:\.self){i in
       let entry=d.strip[i]
       Button{d.seek(entry.0)}label:{
-       Image(nsImage:entry.1).resizable().scaledToFill().frame(maxWidth:.infinity).frame(height:stripHeight).clipped()
+       Color.black.frame(maxWidth:.infinity).frame(height:stripHeight)
+        .overlay{Image(nsImage:entry.1).resizable().scaledToFill()}.clipped()
         .overlay(alignment:.bottomLeading){Text(" Q \(entry.0) ").font(.caption2).monospacedDigit().background(.black.opacity(0.78))}
         .opacity(entry.0>=d.a && entry.0<d.b ? 1:0.42)
       }.buttonStyle(.plain).accessibilityLabel("Quadro \(entry.0)")

@@ -617,11 +617,21 @@ final class LibraryThumbnailStore: @unchecked Sendable {
     func image(url: URL, frame: Int, fps: Int,
                completion: @escaping @Sendable (NSImage?) -> Void) -> Request {
         let request = Request()
+        enqueue(request, url, frame, fps, completion)
+        return request
+    }
+
+    private func enqueue(_ request: Request, _ url: URL, _ frame: Int, _ fps: Int,
+                         _ completion: @escaping @Sendable (NSImage?) -> Void) {
+        guard !request.isCancelled else { return }
         lock.lock()
         guard admitted < 24 else {
             lock.unlock()
-            DispatchQueue.main.async { if !request.isCancelled { completion(nil) } }
-            return request
+            // Defer visible rows when saturated. Cancelled rows stop on the next attempt.
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.12) { [self] in
+                enqueue(request, url, frame, fps, completion)
+            }
+            return
         }
         admitted += 1
         lock.unlock()
@@ -637,6 +647,8 @@ final class LibraryThumbnailStore: @unchecked Sendable {
                 generator.maximumSize = CGSize(width: 128, height: 72)
                 guard request.install(generator) else { return }
                 let time = CMTime(seconds: Double(max(0, frame)) / Double(max(1, fps)), preferredTimescale: 60000)
+                generator.requestedTimeToleranceBefore = .zero
+                generator.requestedTimeToleranceAfter = .zero
                 if let cg = try? generator.copyCGImage(at: time, actualTime: nil), !request.isCancelled {
                     let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
                     cache.setObject(image, forKey: key, cost: cg.bytesPerRow * cg.height)
@@ -647,12 +659,12 @@ final class LibraryThumbnailStore: @unchecked Sendable {
             let delivered = result
             DispatchQueue.main.async { if !request.isCancelled { completion(delivered) } }
         }
-        return request
     }
 }
 
 struct LibraryThumbnail: View {
     let clip: Clip
+    var compact=false
     final class Model: ObservableObject {
         @Published var image: NSImage?
         var request: LibraryThumbnailStore.Request?
@@ -677,7 +689,7 @@ struct LibraryThumbnail: View {
                 Image(systemName: "film").font(.system(size: 14)).foregroundColor(.secondary)
             }
         }
-        .frame(width: 64, height: 36).clipped().cornerRadius(3)
+        .frame(width: compact ? 32:64, height: compact ? 18:36).clipped().cornerRadius(3)
         .accessibilityLabel("Miniatura de \(clip.name)")
         .onAppear { model.load(clip) }
         .onChange(of: identity) { _ in model.load(clip) }
@@ -707,16 +719,19 @@ struct Console:View {
   showStrip=edit;trackHeight=edit ? 94:60;wideTrack=edit;reverse=false;scale=edit ? 64:32;stripHeight=edit ? 55:36
  }
  @AppStorage("layout.custom") private var savedLayout=Data()
+ @AppStorage("layout.customB") private var secondLayout=Data()
+ @AppStorage("layout.slotB") private var slotB=false
+ var currentLayout:Data {slotB ? secondLayout:savedLayout}
  struct Layout:Codable {
   let sidebar,rowPadding,trackHeight,scale,stripHeight,balance:Double
   let rightBin,showStrip,reverse,wideTrack:Bool
  }
  func saveLayout(){
   let state=Layout(sidebar:sidebar,rowPadding:rowPadding,trackHeight:trackHeight,scale:scale,stripHeight:stripHeight,balance:balance,rightBin:rightBin,showStrip:showStrip,reverse:reverse,wideTrack:wideTrack)
-  if let data=try? JSONEncoder().encode(state){savedLayout=data}
+  if let data=try? JSONEncoder().encode(state){if slotB {secondLayout=data}else{savedLayout=data}}
  }
  func restoreLayout(){
-  guard let state=try? JSONDecoder().decode(Layout.self,from:savedLayout) else{return}
+  guard let state=try? JSONDecoder().decode(Layout.self,from:currentLayout) else{return}
   sidebar=state.sidebar;rowPadding=state.rowPadding;trackHeight=state.trackHeight
   scale=state.scale;stripHeight=state.stripHeight;balance=state.balance
   rightBin=state.rightBin;showStrip=state.showStrip;reverse=state.reverse;wideTrack=state.wideTrack
@@ -726,8 +741,9 @@ struct Console:View {
    Text("Área de trabalho").font(.headline)
    HStack{Button("Edição"){preset(true)};Button("Replay"){preset(false)}}
    HStack{
-    Button(savedLayout.isEmpty ? "Salvar meu layout":"Atualizar meu layout"){saveLayout()}
-    Button("Restaurar meu layout"){restoreLayout()}.disabled(savedLayout.isEmpty)
+    Picker("Perfil",selection:$slotB){Text("A").tag(false);Text("B").tag(true)}.pickerStyle(.segmented).frame(width:110)
+    Button(currentLayout.isEmpty ? "Salvar":"Atualizar"){saveLayout()}
+    Button("Restaurar"){restoreLayout()}.disabled(currentLayout.isEmpty)
    }
    Toggle("Biblioteca à direita",isOn:$rightBin)
    Toggle("PGM à esquerda",isOn:$reverse)
@@ -756,7 +772,16 @@ struct Console:View {
     GridRow{Text("Zoom");Text(String(format:"%.2f×",cut.crop?.zoom ?? 1))}
    }.monospacedDigit()
    Divider()
-   Text("CURVA DE VELOCIDADE").labelStyleRW()
+   HStack{
+    Text("CURVA DE VELOCIDADE").labelStyleRW()
+    Spacer()
+    Button("Reverter"){d.shape=cut.curve ?? Array(repeating:Int(cut.speed*100),count:3)}
+   }
+   HStack{
+    ForEach([25,50,75,100],id:\.self){rate in
+     Button("\(rate)%"){d.shape=Array(repeating:rate,count:d.shape.count)}
+    }
+   }.help("Ajusta todos os pontos. Use Aplicar para salvar.")
    HStack{Button("Impacto"){d.shape=[100,25,100]};Button("Final"){d.shape=[100,50,25]};Button("Constante"){d.changeCurve(i,nil)}}
    Text("Arraste cada ponto para ajustar a velocidade · 25 a 100%").font(.caption)
    GeometryReader{g in
@@ -775,9 +800,9 @@ struct Console:View {
      }
     }.coordinateSpace(name:"speed")
    }.frame(height:120).padding(12).background(Color.black.opacity(0.4))
-   HStack{
+   HStack(spacing:1){
     ForEach(d.shape.indices,id:\.self){k in
-     Text("\(d.shape[k])%").font(.caption.monospacedDigit()).frame(maxWidth:.infinity)
+     Text("\(d.shape[k])%").font(.system(size:10,design:.monospaced)).lineLimit(1).minimumScaleFactor(0.65).frame(maxWidth:.infinity)
     }
    }
    HStack{
@@ -865,22 +890,36 @@ struct Console:View {
  }
  // Ruler marks use source frames. Playback speed changes the segment width.
  func ruler(_ i:Int,_ cut:Cut,_ snapshot:[Cut],_ width:Double,_ offset:Double)->some View{
-  let divisions=max(2,Int(width/68))
+  let divisions=max(2,Int(width/70))
   return ZStack(alignment:.topLeading){
    Color.black.opacity(0.28)
    HStack(spacing:0){
     ForEach(0..<divisions,id:\.self){k in
      let frame=cut.frameAt(Double(k)/Double(divisions))
      HStack(spacing:3){
-      Rectangle().fill(.secondary).frame(width:1,height:9)
+      Rectangle().fill(Color.white.opacity(0.55)).frame(width:1,height:10)
       Text(k==0 ? String(format:"%02d:%02d.%02d",Int(offset)/60,Int(offset)%60,Int(offset*100)%100):String(frame)+"q").font(.system(size:9,design:.monospaced)).lineLimit(1)
      }.frame(maxWidth:.infinity,alignment:.leading)
     }
    }.foregroundStyle(.secondary)
-  }.frame(width:width,height:14).contentShape(Rectangle())
+  }.frame(width:width,height:14)
+   .overlay(alignment:.bottomLeading){
+    Canvas{context,size in
+     let n=divisions*5
+     for tick in 1..<n where tick%5 != 0{
+      let x=size.width*CGFloat(tick)/CGFloat(n)
+      context.fill(Path(CGRect(x:x,y:size.height-2,width:1,height:2)),with:.color(.white.opacity(0.38)))
+     }
+    }.allowsHitTesting(false)
+   }.contentShape(Rectangle())
    .gesture(DragGesture(minimumDistance:0).onChanged{v in
     d.scrub(i,expected:snapshot,fraction:v.location.x/width)
    }).help("Início na montagem · arraste para conferir os quadros da fonte no PVW")
+ }
+ func thumbnailSource(_ clip:Clip,_ cut:Cut)->Clip{
+  var source=clip
+  source.start=cut.start
+  return source
  }
  func segment(_ i:Int,_ x:Cut,_ snapshot:[Cut],_ c:Clip,_ offset:Double,_ duration:Double)->some View{
   let width=clipWidth(duration)
@@ -888,7 +927,9 @@ struct Console:View {
    ruler(i,x,snapshot,width,offset)
    VStack(alignment:.leading,spacing:2){
     HStack(spacing:4){
-     Image(systemName:"arrow.left.and.right").foregroundStyle(.white)
+     let source=thumbnailSource(c,x)
+     LibraryThumbnail(clip:source,compact:true).allowsHitTesting(false)
+     if width>195 {Image(systemName:"arrow.left.and.right").foregroundStyle(.white)}
      Text("\(i+1)  "+c.name).bold().lineLimit(1)
      Spacer(minLength:0)
     }.frame(height:20).contentShape(Rectangle())
@@ -935,7 +976,10 @@ struct Console:View {
    }
    .overlay(alignment:.leading){
     if d.editingCut==i,d.frame>=x.start,d.frame<x.end {
-     Rectangle().fill(.mint).frame(width:2).offset(x:(width-2)*Double(d.frame-x.start)/Double(max(1,x.end-x.start-1))).allowsHitTesting(false)
+     let pos=(width-2)*Double(d.frame-x.start)/Double(max(1,x.end-x.start-1))
+     Rectangle().fill(.mint).frame(width:2).offset(x:pos).allowsHitTesting(false)
+     Image(systemName:"arrowtriangle.down.fill").font(.system(size:10)).foregroundStyle(.mint)
+      .offset(x:min(width-10,max(0,pos-4)),y:-(trackHeight+6)/2).allowsHitTesting(false)
     }
    }
    .overlay{if moving==i {Rectangle().strokeBorder(Color.mint,lineWidth:3).allowsHitTesting(false)}}
@@ -943,12 +987,14 @@ struct Console:View {
  var track:some View{
   let snapshot=d.cuts
   let lengths=snapshot.map{seconds($0)}
+  var elapsed=0.0
+  let starts=lengths.map{duration in defer{elapsed+=duration};return elapsed}
   return ScrollView(.horizontal){
-   HStack(spacing:2){
+   LazyHStack(spacing:2){
     ForEach(snapshot.indices,id:\.self){i in
      let x=snapshot[i]
      if let c=d.clips.first(where:{$0.id==x.id}){
-      segment(i,x,snapshot,c,lengths.prefix(i).reduce(0,+),lengths[i])
+      segment(i,x,snapshot,c,starts[i],lengths[i])
      }
     }
    }.coordinateSpace(name:"track")
@@ -959,7 +1005,7 @@ struct Console:View {
    let available=max(1,g.size.width-7)
    let minimum=min(available/2,365.0)
    let left=min(available-minimum,max(minimum,available*balance))
-   HStack(spacing:0){
+   HStack(alignment:.center,spacing:0){
     Group{if reverse {program}else{preview}}.frame(width:left)
     PanelDivider(value:$balance,range:minimum/available...1-minimum/available,horizontal:false,factor:1/available,reset:0.5,label:"Dividir PVW e PGM")
     Group{if reverse {preview}else{program}}.frame(width:available-left)
@@ -1172,7 +1218,7 @@ struct Console:View {
      if d.preview.rate>0 {d.still()}
      else {if d.frame>=(d.selected?.frames ?? 1)-1 {d.seek(0)};d.playPreview(d.speed)}
     }
-    Spacer();if let c=d.selected {Text(stamp(d.frame/c.fps)+" / "+stamp(c.frames/c.fps)).monospacedDigit().help("Quadro "+String(d.frame))}}
+    Spacer();if let c=d.selected {Text(stamp(d.frame/c.fps)+String(format:":%02d",d.frame%c.fps)+" / "+stamp(c.frames/c.fps)).font(.caption.monospacedDigit()).help("Quadro "+String(d.frame))}}
    Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.preview).scaleEffect(d.crop.zoom,anchor:UnitPoint(x:d.crop.x,y:d.crop.y)).clipped()}.background(.black).clipped()
     .overlay {
      if d.openingVideo {
@@ -1181,6 +1227,7 @@ struct Console:View {
       Text("Importe um vídeo para começar").foregroundStyle(.secondary)
      }
     }
+    .overlay(Rectangle().strokeBorder(Color.mint.opacity(0.65),lineWidth:1).allowsHitTesting(false))
    Slider(value:Binding(get:{Double(d.frame)},set:{d.seek(Int($0))}),in:0...Double(max(1,(d.selected?.frames ?? 1)-1)),step:1)
    HStack{
     Button("◀"){d.still();d.seek(d.frame-1)}
@@ -1203,6 +1250,7 @@ struct Console:View {
      .onChange(of:d.programRate){v in if d.playing && d.pgm != "Preparando" {d.program.rate=Float(v)}}
      .help("Multiplica a velocidade do programa sem áudio. Não altera a exportação.");Spacer();Text(d.pgm).lineLimit(1);Text(stamp(d.remaining)).monospacedDigit()}
    Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.program)}.clipped()
+    .overlay(Rectangle().strokeBorder(d.playing ? Color.red:Color.white.opacity(0.12),lineWidth:2).allowsHitTesting(false))
    HStack{
     Button((d.points.isEmpty ? "▶ Tocar":(d.playing ? "Congelar":"Retomar"))+"   "+keyName("program")){
      d.toggleProgram()
@@ -1223,7 +1271,11 @@ struct Console:View {
    HStack{Text("TIMELINE    V1   /   \(d.cuts.count)").labelStyleRW()
     Button{d.restoreTimeline(redo:false)}label:{Image(systemName:"arrow.uturn.backward")}.help("Desfazer na timeline (⌘Z)").disabled(d.busy || d.past.isEmpty)
     Button{d.restoreTimeline(redo:true)}label:{Image(systemName:"arrow.uturn.forward")}.help("Refazer na timeline (⇧⌘Z)").disabled(d.busy || d.future.isEmpty)
-    Text("−").foregroundStyle(.secondary);Slider(value:$scale,in:10...300).frame(width:70).help("Zoom da timeline  − / +");Text("+").foregroundStyle(.secondary);Spacer()
+    Button("−"){scale=max(10,scale*0.8)}.help("Reduzir zoom")
+    Slider(value:$scale,in:10...300).frame(width:70).help("Zoom da timeline  − / +")
+    Button("+"){scale=min(300,scale*1.25)}.help("Ampliar zoom")
+    Button{scale=52}label:{Image(systemName:"arrow.counterclockwise")}.help("Restaurar zoom")
+    Spacer()
     if let i=d.chosenCuts.first {Text(String(d.chosenCuts.count)+" sel.").foregroundStyle(.secondary);Menu("Cor"){labels(trackIDs(i))}.fixedSize()}
     Picker("Transição",selection:$d.dipFrames){
      Text("Corte").tag(0);Text("Dissolver · 0,2 s").tag(-12);Text("Dissolver · 0,4 s").tag(-24);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
