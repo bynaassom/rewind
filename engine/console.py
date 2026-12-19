@@ -1,6 +1,7 @@
 """Bancada local com captura sintética. Execute python3 console.py."""
 from fightbuffer import Buffer, restart_index
 from health import Health
+from profiles import resolve
 health=Health(0)
 
 from backend import angles
@@ -213,6 +214,8 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     only=config.get('route')=='Multiview'
     if DEVICE and DEVICE==second:
         raise ValueError('Selecione entradas diferentes')
+    plans=resolve(config,training,1 if only else len(devices),width,height,fps)
+    config=dict(config,intra=plans[0]=='intra')
     target=buffer.begin(fight,number,fps)
     def source(i,dev):
         size=config.get('size'+str(i),'1280x720')
@@ -258,11 +261,22 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     for i,dev in enumerate(recording):
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
         vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(width,height)},setsar=1,format=yuv420p'
-        args+=['-map',f'0:{video}:0','-map','1:a:0','-vf',vf,'-ar','48000','-c:v','libx264','-preset',
-               'ultrafast',*encoder_threads,'-g','1' if config.get('intra') is True else '10','-sc_threshold','0','-c:a','aac','-f','segment',
-               '-segment_time','1','-reset_timestamps','1',str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+preview(i,0)
+        args+=['-map',f'0:{video}:0','-map','1:a:0','-ar','48000']
+        monitor_args=preview(i,0)
+        if plans[i]=='direct':
+            # Millisecond rounding accumulates at each MKV loop. Anchor the
+            # validated CFR packets to their frame number before segmentation.
+            args+=['-c:v','copy','-bsf:v',f'setts=ts=round(N/({fps}*TB))']
+            j=monitor_args.index('-vf')+1
+            monitor_args[j]=f'showinfo@rw{i}=checksum=0,'+monitor_args[j]
+        else:
+            args+=['-vf',vf,'-c:v','libx264','-preset','ultrafast',*encoder_threads,
+                   '-g','1' if plans[i]=='intra' else '10','-sc_threshold','0']
+        args+=['-c:a','aac','-f','segment','-segment_time','1',
+               '-reset_timestamps','1',
+               str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+monitor_args
         commands.append(args)
-    buffer.runs[buffer.current].update(width=width,height=height,training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
+    buffer.runs[buffer.current].update(profiles=plans,width=width,height=height,training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
     buffer.save(buffer.current)
     try:
         if only:monitor=launch(cmd+source(1,second)+preview(1,0))
@@ -278,7 +292,7 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         stop()
         raise
 
-def capture(files,source_fps):
+def capture(files,source_fps,economy=False):
     size = len(files)
     path = DATA / (uuid.uuid4().hex+'.mp4')
     with TemporaryDirectory() as folder:
@@ -289,7 +303,7 @@ def capture(files,source_fps):
         step=90000//source_fps
         try:
             subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-f','concat',
-                '-i',str(d/'lista.txt'),'-c:v','copy','-video_track_timescale','90000',
+                '-i',str(d/'lista.txt'),'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
                 f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
                 '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)
@@ -355,7 +369,7 @@ def action(c, op, body):
             labels=[l for l in labels if not any(end-len(files)<hi and end>lo for lo,hi in r.get('breaks',{}).get(str(['','B','C','D'].index(l)),[])) and all(f.with_name(l+f.name).exists() for f in files)]
         if not labels:raise ValueError('Aguarde um trecho contínuo após a reconexão')
         with ThreadPoolExecutor(max_workers=2) as pool:
-            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps']) for label in labels]
+            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps'],r.get('profiles')==['economy']) for label in labels]
         if any(job.exception() for job in jobs):
             for job in jobs:
                 if not job.exception():job.result().unlink(missing_ok=True)

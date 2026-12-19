@@ -14,7 +14,11 @@ def analisar(video, lance, incluir_fps=False):
     streams = info['streams']
     v = next((s for s in streams if s['codec_type'] == 'video'), None)
     audio = next((s for s in streams if s['codec_type'] == 'audio'), None)
-    if not v or v.get('field_order') != 'progressive' or v.get('avg_frame_rate') not in ('30/1', '60/1'):
+    # VideoToolbox HEVC may omit field_order. Require explicit progressive
+    # flags on every decoded frame for that narrow case.
+    check_fields=bool(v and v.get('codec_name')=='hevc' and v.get('codec_tag_string')=='hvc1'
+                      and v.get('field_order') in (None,'unknown'))
+    if not v or (not check_fields and v.get('field_order') != 'progressive') or v.get('avg_frame_rate') not in ('30/1', '60/1'):
         erro('esperado vídeo progressivo a 30 ou 60 fps')
     if not audio or audio.get('sample_rate') != '48000':
         erro('esperado áudio a 48 kHz')
@@ -30,6 +34,8 @@ def analisar(video, lance, incluir_fps=False):
         'ffprobe', '-v', 'error', '-select_streams', 'v:0',
         '-show_entries', 'frame=pts,interlaced_frame', '-of', 'json', str(video)
     ]))['frames']
+    if check_fields and (not frames or any(f.get('interlaced_frame')!=0 for f in frames)):
+        erro('vídeo progressivo não confirmado')
     unidade = Fraction(v['time_base'])
     for indice, frame in enumerate(frames):
         if (frame.get('interlaced_frame') or

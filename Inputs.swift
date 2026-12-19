@@ -83,7 +83,13 @@ extension Console {
      if enabled {d.fps=60}
 
     }
-   Toggle("Quadros independentes · câmera lenta (mais disco)",isOn:$d.intra)
+   Picker("Gravação",selection:$d.recordingProfile) {
+    Text("Automático · por entrada").tag("auto")
+    Text("Direto · H.264 compatível").tag("direct")
+    Text("Equilibrado · H.264").tag("balanced")
+    Text("Intra · quadros independentes").tag("intra")
+   }.disabled(d.live || d.busy)
+   Text("Automático usa Direto em vídeos locais compatíveis de até 3.600 quadros e 256 MiB. Demais entradas usam Equilibrado.").font(.caption).foregroundStyle(.secondary)
    Text("Buscar dispositivos redefine as entradas para simulação e desliga B, C e D.").foregroundStyle(.secondary)
    ScrollView {
     VStack(spacing:10){
