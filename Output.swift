@@ -366,23 +366,31 @@ final class LocalFeed {
  // Worker only. A failed H.264 chain cannot accept more submissions.
  private var encoderFailed=false,needsKey=false
  private var cutNumber=0
- private var onPrimed:((Int)->Void)?
+ private var onPrimed:((Int,Bool)->Void)?
  private(set) var playoutDepth=0
+ // Direct 720p sampling looks one tick ahead. Bind the tap while paused so
+ // the first deadline cannot skip the opening frame of a new replay.
+ var primeDirectOBS:Bool {fps==30 && nativeActive && destination==ProgramRoute.obs.rawValue}
+ var needsCue:Bool {playoutDepth>0 || primeDirectOBS}
  // Main queue only. Bind the new tap while paused and allow the worker
  // to prime the opening picture before advancing the media clock.
- func cue(_ player:AVPlayer,item:AVPlayerItem,ready:@escaping ()->Void){
+ func cue(_ player:AVPlayer,item:AVPlayerItem,failed:@escaping ()->Void = {},ready:@escaping ()->Void){
   player.pause()
   player.replaceCurrentItem(with:item)
   tick(player)
   // Wait for this cut only. Unrelated queued frames do not gate play.
   lock.lock();let number=cutNumber;lock.unlock()
-  onPrimed={ [weak self,weak player,weak item] completed in
+  onPrimed={ [weak self,weak player,weak item] completed,success in
    guard let self,completed==number else{return}
    self.onPrimed=nil
    guard let item,player?.currentItem === item else{return}
-   ready()
+   if success {ready()} else {failed()}
   }
-  DispatchQueue.main.asyncAfter(deadline:.now()+0.75){[weak self] in self?.onPrimed?(number)}
+  // A timeout is never proof that the direct writer received the picture.
+  let direct=primeDirectOBS
+  DispatchQueue.main.asyncAfter(deadline:.now()+(direct ? 2.0:0.75)){[weak self] in
+   self?.onPrimed?(number,!direct)
+  }
  }
  private func tick(_ player:AVPlayer){
   guard !stopped,process.isRunning else{return}
@@ -497,15 +505,24 @@ final class LocalFeed {
   let cut=depth>0 && cutPending && (cutToBlack || latest != nil)
   let buffer=latest,clear=resetFrame && (depth==0 || !cutPending || cut)
   let number=cutNumber
-  if cut {cutPending=false}
+  let firstDirect = depth==0 && cutPending && buffer != nil && primeDirectOBS
+  if cut || firstDirect {cutPending=false}
   let stamp=preparedAt
   latest=nil;if clear {resetFrame=false}
   worker.async { [self] in
    defer {lock.lock();pending-=1;lock.unlock()}
    if encoderFailed || (needsKey && !cut) {return}
    if cut {needsKey=false}
+   if firstDirect {
+    lock.lock();let obsolete=closing || cutNumber != number;lock.unlock()
+    if obsolete {return}
+   }
    if clear {last=nil}
    if let buffer,let normalized=normalize(buffer){last=normalized}
+   else if firstDirect {
+    DispatchQueue.main.async { [weak self] in self?.onPrimed?(number,false) }
+    return
+   }
    do {
     guard let writer else {throw CocoaError(.fileWriteUnknown)}
     if let native {
@@ -570,7 +587,7 @@ final class LocalFeed {
         }
        }
       }
-      if cut {DispatchQueue.main.async { [weak self] in self?.onPrimed?(number) }}
+      if cut {DispatchQueue.main.async { [weak self] in self?.onPrimed?(number,true) }}
       return
      }
      let packet=try native.encode(last)
@@ -580,6 +597,7 @@ final class LocalFeed {
      if !sent {try writer.write(contentsOf:black)}
     }
     recordWrite(buffer == nil ? nil:stamp)
+    if firstDirect {DispatchQueue.main.async { [weak self] in self?.onPrimed?(number,true) }}
    } catch {encoderFailed=true;writeFailed(error)}
   }
   lock.unlock();return true
@@ -659,7 +677,7 @@ final class LocalFeed {
   // Main thread. Keep the quit observer until an earlier Stop has finished.
   if !stopped {
    stopped=true;clock?.cancel()
-   if !quitting {onPrimed?(cutNumber)}
+   if !quitting {onPrimed?(cutNumber,!primeDirectOBS)}
    onPrimed=nil
    sampling.lock()
    if let tap {attached?.remove(tap)}
