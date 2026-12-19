@@ -325,7 +325,7 @@ final class Desk:ObservableObject {
   guard let i=editingCut,cuts.indices.contains(i),let c=selected,cuts[i].id==c.id,!busy,a>=0,b>a,b<=c.frames else{return}
   var list=cuts
   list[i]=Cut(id:c.id,start:a,end:b,speed:curve==nil ? speed:1,curve:curve,crop:crop.zoom>1 ? crop:nil)
-  save(list)
+  save(list,keepSelection:true)
  }
  func choose(_ clip:Clip,_ cut:Cut?=nil){
   editingCut=nil;chosenCuts=[]
