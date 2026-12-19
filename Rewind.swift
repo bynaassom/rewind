@@ -459,6 +459,7 @@ final class Desk:ObservableObject {
     }
  }
  func toggleProgram(){
+  if pgm=="Preparando" && feed?.primeDirectOBS==true {stop();return}
   if points.isEmpty {if !outputStarting {play()}}
   else if playing {program.pause();playing=false;pgm="Congelado"}
   else if pgm=="Fim da fila" {jump(.zero)} else {resume()}
@@ -477,9 +478,13 @@ final class Desk:ObservableObject {
    if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times
    queuePlayback=selection==nil;programRate=1;remaining=Int(ceil(comp.duration.seconds))
-   if let feed,feed.playoutDepth>0 {
+   if let feed,feed.needsCue {
     playing=true;pgm="Preparando"
-    feed.cue(program,item:item){[weak self] in
+    feed.cue(program,item:item,failed:{[weak self] in
+     guard let self,self.pgm=="Preparando" else{return}
+     self.stop()
+     self.note="Primeiro quadro não confirmado · replay cancelado"
+    }){[weak self] in
      guard let self,self.playing,self.pgm=="Preparando" else{return}
      self.resume()
     }
@@ -487,7 +492,7 @@ final class Desk:ObservableObject {
   }catch{note="Não foi possível abrir um dos lances"}
  }
  func resume(){playing=true;pgm="Em reprodução";if programRate==1 {program.play()}else{program.rate=Float(programRate)}}
- func jump(_ t:CMTime){program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
+ func jump(_ t:CMTime){guard pgm != "Preparando" || feed?.primeDirectOBS != true else{return};program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
  func stop(){program.pause();program.replaceCurrentItem(with:nil);points=[];programRate=1;playing=false;remaining=0;pgm="Em espera"}
  func output(){
   if clean==nil {
@@ -1252,7 +1257,7 @@ struct Console:View {
    Color.black.aspectRatio(16/9,contentMode:.fit).overlay{Monitor(player:d.program)}.clipped()
     .overlay(Rectangle().strokeBorder(d.playing ? Color.red:Color.white.opacity(0.12),lineWidth:2).allowsHitTesting(false))
    HStack{
-    Button((d.points.isEmpty ? "▶ Tocar":(d.playing ? "Congelar":"Retomar"))+"   "+keyName("program")){
+    Button((d.points.isEmpty ? "▶ Tocar":(d.pgm=="Preparando" && d.feed?.primeDirectOBS==true ? "Cancelar":d.playing ? "Congelar":"Retomar"))+"   "+keyName("program")){
      d.toggleProgram()
     }.buttonStyle(.borderedProminent).disabled(d.points.isEmpty && (d.cuts.isEmpty || d.outputStarting))
     Group{

@@ -1,6 +1,10 @@
 """Local UDP loopback. IDs encoded in synthetic input only. No camera or OBS needed."""
 import os,bisect,json,socket,statistics,subprocess as sp,tempfile,time
 from pathlib import Path
+# RW_LIGHT=1 exercises the direct native 720p30 opening cue.
+light=os.getenv("RW_LIGHT")=="1"
+fps=30 if light else 60
+total=4*fps
 rt=Path("REWIND.app/Contents/Resources/runtime").resolve()
 with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
     sock.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,4194304)
@@ -9,8 +13,8 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.S
     root=Path(tmp)
     src=root/'ids.mp4'
     ts=root/'loop.ts'
-    raw=b''.join(bytes(255 if i>>n&1 else 0 for n in range(16))*9 for i in range(1,241))
-    sp.run([rt/'ffmpeg','-v','error','-f','rawvideo','-pix_fmt','gray','-s','16x9','-framerate','60','-i','-','-vf','scale=1920:1080:flags=neighbor','-pix_fmt','yuv420p','-c:v','libx264','-preset','ultrafast',src],input=raw,check=True)
+    raw=b''.join(bytes(255 if i>>n&1 else 0 for n in range(16))*9 for i in range(1,total+1))
+    sp.run([rt/'ffmpeg','-v','error','-f','rawvideo','-pix_fmt','gray','-s','16x9','-framerate',str(fps),'-i','-','-vf',('scale=1280:720:flags=neighbor' if light else 'scale=1920:1080:flags=neighbor'),'-pix_fmt','yuv420p','-c:v','libx264','-preset','ultrafast',src],input=raw,check=True)
     feed_source=Path('Output.swift').read_text().split('extension Desk {')[0]
     inject=os.getenv("RW_DELAY_TEST")=="1"
     if inject:
@@ -29,8 +33,9 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_INET,socket.S
     (root/'Feed.swift').write_text(feed_source)
     (root/'main.swift').write_text("""
 import AVFoundation
-let player=ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" ? AVPlayer():AVPlayer(url:URL(fileURLWithPath:CommandLine.arguments[1]))
-let feed=LocalFeed(fullHD:true)
+let light=ProcessInfo.processInfo.environment["RW_LIGHT"]=="1"
+let player=light || ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" ? AVPlayer():AVPlayer(url:URL(fileURLWithPath:CommandLine.arguments[1]))
+let feed=LocalFeed(fullHD:!light)
 try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
 RunLoop.main.run(until:Date().addingTimeInterval(1))
 precondition(!feed.starting && feed.nativeActive)
@@ -44,7 +49,8 @@ let baseline=feed.skipped, initialFull=feed.queueFull, initialLate=feed.lateInte
 let stall=Int(ProcessInfo.processInfo.environment["RW_QUEUE_STALL_MS"] ?? "0") ?? -1
 precondition([0,115,250].contains(stall))
 var injected=false
-if ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" {
+if light || ProcessInfo.processInfo.environment["RW_REPLACE_TEST"]=="live" {
+ if light {precondition(feed.needsCue)}
  print(-1,CACurrentMediaTime())
  feed.cue(player,item:AVPlayerItem(url:URL(fileURLWithPath:CommandLine.arguments[1]))){player.play()}
 } else {player.play()}
@@ -65,6 +71,12 @@ if stall>0 {
  FileHandle.standardError.write(Data("writer stall \\(stall) ms, peak backlog \\(feed.peak), final backlog \\(feed.backlog)\\n".utf8))
  precondition(injected && feed.queueFull>initialFull && feed.peak==4 && feed.backlog==0)
 }
+if light {
+ player.pause()
+ RunLoop.main.run(until:Date().addingTimeInterval(0.2))
+ player.replaceCurrentItem(with:nil)
+ RunLoop.main.run(until:Date().addingTimeInterval(0.6))
+}
 let before=feed.deliveryStats
 feed.stop()
 let drained=DispatchSemaphore(value:0)
@@ -73,7 +85,7 @@ RunLoop.main.run(until:Date().addingTimeInterval(1.1))
 precondition(drained.wait(timeout:.now()+1) == .success)
 let after=feed.deliveryStats
 FileHandle.standardError.write(Data("delivery before stop \\(before.pending), peak \\(after.peak), after stop \\(after.pending), failures \\(after.failed)\\n".utf8))
-let buffered=(Int(ProcessInfo.processInfo.environment["RW_PLAYOUT_FRAMES"] ?? "0") ?? 0)>0
+let buffered = !light && (Int(ProcessInfo.processInfo.environment["RW_PLAYOUT_FRAMES"] ?? "0") ?? 0)>0
 precondition(buffered ? (1...20).contains(after.peak) : after.peak==0)
 precondition(after.pending==0 && after.failed==0 && !feed.process.isRunning)
 """)
@@ -107,7 +119,7 @@ precondition(after.pending==0 && after.failed==0 && !feed.process.isRunning)
         if i==0:continue
         assert 1<=i<=240
         if i not in ids:
-            t=(i-1)/60
+            t=(i-1)/fps
             media,host=min(samples,key=lambda pair:abs(pair[0]-t))
             first.append(arrival[bisect.bisect_right(offsets,int(f["pkt_pos"]))-1])
             delays.append(1000*(arrival[bisect.bisect_right(offsets,int(f['pkt_pos']))-1]-host+media-t))
@@ -117,18 +129,22 @@ precondition(after.pending==0 && after.failed==0 && !feed.process.isRunning)
     leading=next(k for k,v in enumerate(ids) if v!=ids[0])-1
     end=len(ids)
     while end>1 and ids[end-2]==ids[-1]:end-=1
+    if light:
+        tail=len(frames)-positions[-1]-1
+        print("final hold",len(ids)-end,"black tail",tail)
+        assert len(ids)-end>=3 and tail>=3
     black=positions[-1]-positions[0]+1-len(ids)
     print('internal black frames',black)
-    print('unique',len(set(ids)),'missing',240-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
+    print('unique',len(set(ids)),'missing',total-len(set(ids)),'repeated excluding initial and final holds',end-leading-len(set(ids)),
           'estimated ms media clock to first UDP packet p50/p95',round(statistics.median(delays),1),round(sorted(delays)[int(.95*len(delays))],1))
     print('peak ms to first packet',round(max(delays),1),'peak packet gap ms',round(1000*max(b-a for a,b in zip(arrival,arrival[1:])),1))
-    print('max gap between first packets of consecutive IDs 2-239 ms',round(1000*max(b-a for a,b in zip(first[1:-2],first[2:-1])),1),
+    print('max gap between first packets of consecutive IDs excluding edges ms',round(1000*max(b-a for a,b in zip(first[1:-2],first[2:-1])),1),
           'estimated ID 2 latency ms',round(delays[1],1))
-    print('missing IDs',sorted(set(range(1,241))-set(ids))[:20])
+    print('missing IDs',sorted(set(range(1,total+1))-set(ids))[:20])
     if os.getenv('RW_QUEUE_STALL_MS','0')!='0':
         # Verify recovery independently of the full-sequence assertion below.
         tail=ids[leading:end][-60:]
-        print('final 60 IDs in order',tail==list(range(181,241)))
-        assert tail==list(range(181,241))
-    if black or ids[leading:end]!=list(range(1,241)):
+        print('final 60 IDs in order',tail==list(range(total-59,total+1)))
+        assert tail==list(range(total-59,total+1))
+    if black or ids[leading:end]!=list(range(1,total+1)):
         raise AssertionError("Expected every ID once in order, excluding edge holds")
