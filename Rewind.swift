@@ -148,7 +148,8 @@ final class Desk:ObservableObject {
   checked=[]
   q[i]=Cut(id:x.id,start:lo,end:hi,speed:x.speed,curve:x.curve,crop:x.crop)
   choose(c,q[i]);seek(left ? lo:hi-1)
-  save(q);chosenCuts=[i];editingCut=i
+  chosenCuts=[i];editingCut=i
+  save(q,keepSelection:true)
  }
  @Published var checked=Set<Int>()
  @Published var deleting=false
@@ -229,7 +230,7 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
- func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit){
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
   if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
   var body=args;body["op"]=op
@@ -271,6 +272,8 @@ final class Desk:ObservableObject {
     if (op=="rename" || op=="label_clips"),let id=selected?.id {selected=list.first{$0.id==id}}
     let nextCuts=r.queue ?? []
     if op=="save" && cuts != nextCuts {
+     if !keepSelection {editingCut=nil;chosenCuts=[]}
+     queuePlayback=false
      // Only move the history cursor after the catalog acknowledges the edit.
      switch historyStep {
      case .edit: future.removeAll()
@@ -371,10 +374,9 @@ final class Desk:ObservableObject {
   guard !busy,laneIndex==nil,let target=(redo ? future:past).last else{return}
   save(target,step:redo ? .redo:.undo)
  }
- func save(_ list:[Cut],step:HistoryStep = .edit){
-  guard !busy else{return}
-  editingCut=nil;chosenCuts=[];queuePlayback=false
-  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step)
+ func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false){
+  guard !busy,list != cuts else{return}
+  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection)
  }
  @Published var programRate=1.0
  @Published var dipFrames=0; @Published var browsing=false
