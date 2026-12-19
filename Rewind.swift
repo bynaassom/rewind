@@ -174,7 +174,9 @@ final class Desk:ObservableObject {
   order.insert(i,at:i+1)
   save(order.map{cuts[$0]},sourceOrder:order)
  }
- func moveCut(_ from:Int,to target:Int){
+ func moveCut(_ from:Int,to target:Int,expected snapshot:[Cut]){
+  // Both indices belong to the same rendered track, including the drop target.
+  guard cuts==snapshot else{return}
   guard !busy,cuts.indices.contains(from),cuts.indices.contains(target),from != target else{return}
   // Track original positions even when a source occurs more than once.
   var order=Array(cuts.indices)
@@ -703,7 +705,7 @@ struct Console:View {
   }
   return d.cuts.indices.last
  }
- func segment(_ i:Int,_ x:Cut,_ c:Clip,_ offset:Double,_ duration:Double)->some View{
+ func segment(_ i:Int,_ x:Cut,_ snapshot:[Cut],_ c:Clip,_ offset:Double,_ duration:Double)->some View{
   let width=clipWidth(duration)
   return VStack(alignment:.leading,spacing:2){
    Text(stamp(Int(offset))+"   ┊   "+String(format:"%.2f s",duration)).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
@@ -716,7 +718,7 @@ struct Console:View {
      .onTapGesture{d.pickCut(i,multiple)}
      .gesture(DragGesture(minimumDistance:4,coordinateSpace:.named("track"))
       .updating($moving){v,state,_ in if !d.busy {state=destination(v.location)}}
-      .onEnded{v in if let target=destination(v.location){d.moveCut(i,to:target)}})
+      .onEnded{v in if let target=destination(v.location){d.moveCut(i,to:target,expected:snapshot)}})
      .help("Arraste ↔ até o clipe que ocupa a posição desejada")
     if trackHeight>86 {Text("\(x.start) – \(x.end)   "+x.description).font(.caption2).lineLimit(1)}
     graph(x.curve ?? Array(repeating:Int(x.speed*100),count:3))
@@ -728,7 +730,7 @@ struct Console:View {
       d.seek(x.start+Int(fraction*Double(x.end-x.start-1)))
      }).help("Arraste para navegar na fonte")
     HStack(spacing:4){
-     Button("↶"){d.moveCut(i,to:i-1)}.disabled(i==0).help("Mover à esquerda")
+     Button("↶"){d.moveCut(i,to:i-1,expected:snapshot)}.disabled(i==0).help("Mover à esquerda")
      Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
       .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0,d.laneIndex==i {d.laneIndex=nil}})){curvePanel(i)}
      Button("＋"){d.duplicateCut(i)}.help("Duplicar")
@@ -761,13 +763,14 @@ struct Console:View {
    .overlay{if moving==i {Rectangle().strokeBorder(Color.mint,lineWidth:3).allowsHitTesting(false)}}
  }
  var track:some View{
-  let lengths=d.cuts.map{seconds($0)}
+  let snapshot=d.cuts
+  let lengths=snapshot.map{seconds($0)}
   return ScrollView(.horizontal){
    HStack(spacing:2){
-    ForEach(d.cuts.indices,id:\.self){i in
-     let x=d.cuts[i]
+    ForEach(snapshot.indices,id:\.self){i in
+     let x=snapshot[i]
      if let c=d.clips.first(where:{$0.id==x.id}){
-      segment(i,x,c,lengths.prefix(i).reduce(0,+),lengths[i])
+      segment(i,x,snapshot,c,lengths.prefix(i).reduce(0,+),lengths[i])
      }
     }
    }.coordinateSpace(name:"track")
