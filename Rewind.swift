@@ -501,7 +501,7 @@ final class Desk:ObservableObject {
   if let t=points.first(where:{$0.seconds>now+0.001}) {jump(t)} else {stop()}
  }
  func jump(_ t:CMTime){guard pgm != "Preparando" else{return};program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
- func stop(){program.pause();program.replaceCurrentItem(with:nil);points=[];programRate=1;playing=false;remaining=0;pgm="Em espera"}
+ func stop(){feed?.clearProgram();program.pause();program.replaceCurrentItem(with:nil);points=[];programRate=1;playing=false;remaining=0;pgm="Em espera"}
  func output(){
   if clean==nil {
    let w=NSWindow(contentRect:NSRect(x:0,y:0,width:960,height:540),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
