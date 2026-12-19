@@ -42,6 +42,10 @@ class Health:
             # as the watchdog baseline, but accept a new clock after a reset.
             if t == prev:
                 row['steady']=now
+                if not row.get('duplicates') or now-row['dup']>.25:
+                    row.update(dup_start=now,duplicates=0)
+                row['dup']=now
+                row['duplicates']=row.get('duplicates',0)+1
                 return
             if row['first'] is None:
                 row['first']=t
@@ -51,7 +55,7 @@ class Health:
             now=time.monotonic()
             if prev is None or now-row['at']>2 or t<=prev or (row['rate'] and (t-prev)*row['rate']>1.65):
                 row['steady']=now
-            row.update(pts=t,at=now)
+            row.update(pts=t,at=now,duplicates=0)
     def stable_since(self,i,start):
         with self.lock:
             row=self.rows[i]
@@ -59,7 +63,11 @@ class Health:
             return row['pts'] is not None and now-row['at']<=2 and now-max(start,row['steady'])>=30
     def expired(self):
         with self.lock:
-            return [i for i,r in enumerate(self.rows) if time.monotonic()-r['at']>(12 if r['pts'] is None else 3)]
+            now=time.monotonic()
+            return [i for i,r in enumerate(self.rows)
+                    if now-r['at']>(12 if r['pts'] is None else 3)
+                    or (r['pts'] is not None and r.get('duplicates',0)>=10
+                        and r['dup']-r['dup_start']>=.9 and now-r['dup']<.25)]
     def snapshot(self):
         with self.lock:
             now=time.monotonic()
