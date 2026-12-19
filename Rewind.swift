@@ -162,13 +162,19 @@ final class Desk:ObservableObject {
   guard !pendingDeletion.isEmpty,!busy else{return}
   send("delete_clips",["ids":pendingDeletion.sorted()],"Biblioteca atualizada")
  }
+ func duplicateCut(_ i:Int){
+  guard !busy,cuts.indices.contains(i) else{return}
+  var order=Array(cuts.indices)
+  order.insert(i,at:i+1)
+  save(order.map{cuts[$0]},sourceOrder:order)
+ }
  func moveCut(_ from:Int,to target:Int){
   guard !busy,cuts.indices.contains(from),cuts.indices.contains(target),from != target else{return}
   // Track original positions even when a source occurs more than once.
   var order=Array(cuts.indices)
   let entry=order.remove(at:from)
   order.insert(entry,at:target)
-  save(order.map{cuts[$0]},moveOrder:order)
+  save(order.map{cuts[$0]},sourceOrder:order)
  }
  @Published var queuePlayback=false
  @Published var captureHD=false
@@ -231,7 +237,7 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
- func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,moveOrder:[Int]?=nil){
+ func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,sourceOrder:[Int]?=nil){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
   if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
   var body=args;body["op"]=op
@@ -286,9 +292,10 @@ final class Desk:ObservableObject {
     if savedEdit {
      if let i=laneIndex,keepSelection,cuts.indices.contains(i),nextCuts.indices.contains(i),
         cuts[i].curve != nextCuts[i].curve {laneIndex=nil}
-     if let order=moveOrder,order.count==cuts.count,order.map({cuts[$0]})==nextCuts {
-      let selection=chosenCuts
-      chosenCuts=Set(order.indices.filter{selection.contains(order[$0])})
+     if let order=sourceOrder,order.allSatisfy({cuts.indices.contains($0)}),order.map({cuts[$0]})==nextCuts {
+      // A duplicate follows its original. Keep only the original selected.
+      var remaining=chosenCuts
+      chosenCuts=Set(order.indices.filter{remaining.remove(order[$0]) != nil})
       editingCut=editingCut.flatMap{order.firstIndex(of:$0)}
      } else if !keepSelection {editingCut=nil;chosenCuts=[]}
      else if let i=editingCut,cuts.indices.contains(i),nextCuts.indices.contains(i),
@@ -409,9 +416,9 @@ final class Desk:ObservableObject {
   guard !busy,laneIndex==nil,let target=(redo ? future:past).last else{return}
   save(target,step:redo ? .redo:.undo)
  }
- func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,moveOrder:[Int]?=nil){
+ func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,sourceOrder:[Int]?=nil){
   guard !busy,list != cuts else{return}
-  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection,trimFocus:trimFocus,moveOrder:moveOrder)
+  send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection,trimFocus:trimFocus,sourceOrder:sourceOrder)
  }
  @Published var programRate=1.0
  @Published var dipFrames=0; @Published var browsing=false
@@ -713,7 +720,7 @@ struct Console:View {
      Button("↶"){d.moveCut(i,to:i-1)}.disabled(i==0).help("Mover à esquerda")
      Button("Curva"){d.shape=x.curve ?? Array(repeating:Int(x.speed*100),count:3);d.laneIndex=i}
       .popover(isPresented:Binding(get:{d.laneIndex==i},set:{if !$0 {d.laneIndex=nil}})){curvePanel(i)}
-     Button("＋"){var q=d.cuts;q.insert(x,at:i);d.save(q)}.help("Duplicar")
+     Button("＋"){d.duplicateCut(i)}.help("Duplicar")
      Button("×"){var q=d.cuts;q.remove(at:i);d.save(q)}.help("Remover da montagem")
     }.controlSize(.mini).disabled(d.busy)
    }.padding(.horizontal,15).padding(.vertical,3).frame(width:width,height:trackHeight,alignment:.leading)

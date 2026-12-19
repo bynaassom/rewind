@@ -117,6 +117,16 @@ import Foundation
   precondition(!d.clips.contains{$0.id==marker.id})
   precondition(d.past==before && d.future==after && d.editingCut==0 && d.chosenCuts==[0],"Unrelated POI deletion reset timeline")
   d.restoreTimeline(redo:true);settle();precondition(d.cuts[0].end==48)
+  let original=d.cuts[0]
+  d.selectCut(0);d.still();d.seek(39)
+  d.duplicateCut(0);d.duplicateCut(0)
+  precondition(d.busy && d.cuts==[original])
+  settle()
+  precondition(d.cuts==[original,original] && d.chosenCuts==[0] && d.editingCut==0 && d.frame==39)
+  d.pickCut(1,true);d.duplicateCut(0);settle();d.send("state");settle()
+  precondition(d.cuts.count==3 && d.chosenCuts==[0,2] && d.editingCut==nil)
+  d.restoreTimeline(redo:false);settle();d.restoreTimeline(redo:false);settle()
+  precondition(d.cuts==[original])
   d.selectCut(0);d.still();d.seek(39);d.poi(3);settle()
   guard let other=d.clips.first(where:{$0.marker==39}) else {fatalError("Missing second POI")}
   let prior=d.cuts
