@@ -24,7 +24,7 @@ import AVFoundation
 let player=AVPlayer()
 var openingWritten=false
 let buffered=CommandLine.arguments[3]=="buffered"
-let feed=LocalFeed(fullHD:buffered)
+let feed=LocalFeed(fullHD:CommandLine.arguments[3] != "direct")
 func wait(_ seconds:Double){RunLoop.main.run(until:Date().addingTimeInterval(seconds))}
 func item()->AVPlayerItem{AVPlayerItem(url:URL(fileURLWithPath:CommandLine.arguments[1]))}
 try feed.start(player,executable:URL(fileURLWithPath:CommandLine.arguments[2]))
@@ -61,6 +61,6 @@ precondition(events==["replacement","timeout failed","shutdown failed"] && !feed
 print(CommandLine.arguments[3],"PASS delayed write, replacement, cancel, timeout, shutdown")
 """)
     subprocess.run(["xcrun","swiftc","-suppress-warnings",root/"Feed.swift",root/"main.swift","-o",root/"run"],check=True)
-    for mode in ("direct", "buffered"):
+    for mode in ("direct", "direct60", "buffered"):
         subprocess.run([root/"run",src,runtime/"ffmpeg",mode],check=True,timeout=16,
-                       env=dict(os.environ, RW_PLAYOUT_FRAMES="6"))
+                       env=dict(os.environ, RW_PLAYOUT_FRAMES="6" if mode=="buffered" else "0"))

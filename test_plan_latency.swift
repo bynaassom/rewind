@@ -53,6 +53,14 @@ import CryptoKit
   if motion {return}
   let other=Clip(id:2,name:"white",fps:30,frames:30,url:"white.mov",fight:"1",round:"1")
   let white=Cut(id:2,start:0,end:12,speed:1)
+  let normal=Cut(id:1,start:0,end:12,speed:1)
+  for (cut,rate,metal,dip,tracks) in [(normal,60,false,0,1),(white,30,false,0,1),
+      (white,60,false,0,2),(a,60,false,0,2),(b,60,false,0,2),
+      (normal,60,true,0,2),(normal,60,false,6,2)] {
+   let (plan,_,_)=try renderPlan([cut],[c,other],blend:true,motion:metal,dipFrames:dip,directFPS:rate)
+   precondition(plan.tracks(withMediaType:.video).count==tracks)
+  }
+  print("PASS native rate and interpolation guards")
   let (mix,starts,composition)=try renderPlan([a,white,b],[c,other],blend:true,dipFrames:-12)
   precondition(starts.count==3 && abs(starts[2].seconds-0.8)<0.001)
   let reader=try AVAssetReader(asset:mix)

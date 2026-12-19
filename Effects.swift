@@ -8,7 +8,7 @@ struct Crop:Codable,Equatable {
   return CGAffineTransform(a:s,b:0,c:0,d:s,tx:(output.width-source.width*s)*x,ty:(output.height-source.height*s)*y)
  }
 }
-func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0,sources:PlanSources=PlanSources())throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
+func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bool=false,shared:Bool=false,fullHD:Bool=false,dipFrames:Int=0,directFPS:Int?=nil,sources:PlanSources=PlanSources())throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  // Resolve only the IDs used by this plan, preserving first-match semantics.
  var needed=Set(cuts.map(\.id)),selected=[Int:Clip]()
  for clip in clips where needed.remove(clip.id) != nil {
@@ -16,7 +16,11 @@ func renderPlan(_ cuts:[Cut],_ clips:[Clip],blend:Bool,motion:Bool=false,wide:Bo
   if needed.isEmpty {break}
  }
  guard needed.isEmpty else {throw CocoaError(.fileReadNoSuchFile)}
- return try resolvedPlan(cuts,selected,blend:blend,motion:motion,wide:wide,shared:shared,fullHD:fullHD,dipFrames:dipFrames,sources:sources)
+ // A native-rate straight cut has no intermediate samples on the OBS clock.
+ let native = directFPS != nil && !motion && dipFrames==0 && cuts.allSatisfy {
+  $0.speed==1 && $0.curve==nil && selected[$0.id]?.fps==directFPS
+ }
+ return try resolvedPlan(cuts,selected,blend:blend && !native,motion:motion,wide:wide,shared:shared,fullHD:fullHD,dipFrames:dipFrames,sources:sources)
 }
 private func resolvedPlan(_ cuts:[Cut],_ clips:[Int:Clip],blend:Bool,motion:Bool,wide:Bool,shared:Bool,fullHD:Bool,dipFrames:Int,sources:PlanSources)throws ->(AVMutableComposition,[CMTime],AVMutableVideoComposition){
  // Negative values request a source-over cross dissolve. Use the standard
