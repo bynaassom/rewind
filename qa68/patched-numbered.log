@@ -1,0 +1,23 @@
+0.002 0 None
+Media path: 'file://con' --> 'srt://127.0.0.1:60345?mode=caller'
+SRT target connected
+0.618 1 0.321333
+relay 60 1.76
+2.018 2 1.721333
+3.026 3 2.754667
+relay 120 3.76
+relay 180 5.77
+5.926 4 3.654667
+6.671 5 4.454667
+7.701 6 5.588
+relay 240 7.76
+segments /private/tmp/rewind-qa68/patched/numbered/sessao/fight-buffer/a0a79024db664e5bbf9f848b2f57e8d6
+recovered peak 2918
+window 0 flash 13 tone 20992
+offset ms 4.0
+window 1 flash 43 tone 69120
+offset ms 6.67
+dropped audio packets 40 tone resumed
+srt drop 60 frames OK
+capture seconds 2 0.23452887497842312
+capture seconds 30 1.65005412499886
