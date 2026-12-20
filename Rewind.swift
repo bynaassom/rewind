@@ -87,6 +87,7 @@ final class Desk:ObservableObject {
  @Published var trainingPaths=[String]()
  @Published var ndi=[String]()
  @Published var ndiNames=Array(repeating:"",count:4)
+ @Published var networkAudio=Array(repeating:false,count:4)
  @Published var recordingProfile="balanced"
  @Published var ports=["15100","15101","15102","15103"]
  @Published var health=[FeedHealth]()
@@ -103,6 +104,7 @@ final class Desk:ObservableObject {
  func selectInput(_ i:Int,_ value:Int){
   guard !live else{return}
   if !trainingPaths.isEmpty {trainingPaths=[];device = -1;second = -2;extra=[-2,-2];route="Câmera";pgmInput=false}
+  networkAudio[i]=false
   if i==0 {device=value} else if i==1 {second=value} else {extra[i-2]=value}
   if i==1 && value == -2 {route="Câmera";extra=[-2,-2]}
   if i==2 && value == -2 {extra[1] = -2}
@@ -456,6 +458,7 @@ final class Desk:ObservableObject {
     if live {send("stop",[:],trainingPaths.isEmpty ? "Captura parada":"Treino parado · fontes mantidas")}
     else {
      var args:[String:Any]=["fight":fight,"round":round,"fps":fps,"device":sourceID(0)]
+     for i in 0..<4 {args["networkAudio"+String(i)]=networkAudio[i]}
      args["fullHD"]=captureHD;args["profile"]=recordingProfile;args["intra"]=recordingProfile=="intra";args["route"]=route;args["pgm"]=pgmInput;args["names"]=inputs
      for i in 0..<countInputs {args["size"+String(i)]=sizes[i];args["rate"+String(i)]=rates[i]}
      for i in 1..<countInputs {args[["second","third","fourth"][i-1]]=sourceID(i)}

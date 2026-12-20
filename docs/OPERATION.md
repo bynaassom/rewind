@@ -95,7 +95,9 @@ Build with SRT support and choose **Rede · SRT listener**. Start recording and 
 
 ### UDP
 
-Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS over unicast UDP to the Mac’s IPv4 address and the channel port. Assign distinct ports from 1024 through 65535, excluding 19736. For example, use 15100 through 15103. Send a keyframe every second. Choose 30 or 60 fps for recording. REWIND reads only the first video stream and replaces network audio with silence.
+Choose **Entradas → Rede · MPEG-TS / UDP**. Send progressive H.264 in MPEG-TS over unicast UDP to the Mac’s IPv4 address and the channel port. Assign distinct ports from 1024 through 65535, excluding 19736. For example, use 15100 through 15103. Send a keyframe every second. Choose 30 or 60 fps for recording. REWIND reads only the first video stream.
+
+Network audio defaults to silence. For UDP and SRT, enable **Gravar áudio da rede nos cortes, se disponível** per input before recording. The first audio track detected at startup is converted to stereo at 48 kHz. Clips remain silent if no track is present. If the first second lacks decodable audio, the entire clip may be silent even if audio resumes midway. Check a new clip after recovery. Use a stable source format and check the original MP4 before the event. Monitoring and program output remain silent.
 
 ## Preview a file
 

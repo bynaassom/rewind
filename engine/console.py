@@ -259,9 +259,16 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     encoder_threads = ['-threads:v','2'] if (len(recording)==4 and width==1920 and fps==60
                                             and config.get('intra') is not True) else []
     for i,dev in enumerate(recording):
+        embedded=udp(dev) and config.get('networkAudio'+str(i)) is True
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
         vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(width,height)},setsar=1,format=yuv420p'
-        args+=['-map',f'0:{video}:0','-map','1:a:0','-ar','48000']
+        args+=['-map',f'0:{video}:0']
+        # Keep silence last so the first audio track always exists, even on
+        # reconnect to a video-only sender. Only that first track enters clips.
+        if embedded:args+=['-map','0:a:0?']
+        args+=['-map','1:a:0','-ar','48000']
+        # Bound mux waiting when the announced audio PID stops sending.
+        if embedded:args+=['-max_interleave_delta','250000','-ac','2','-af','aresample=async=1:first_pts=0']
         monitor_args=preview(i,0)
         if plans[i]=='direct':
             # Millisecond rounding accumulates at each MKV loop. Anchor the
@@ -276,7 +283,7 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
                '-reset_timestamps','1',
                str(target if not i else target.with_name('ABCD'[i]+'%08d.ts'))]+monitor_args
         commands.append(args)
-    buffer.runs[buffer.current].update(profiles=plans,width=width,height=height,training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
+    buffer.runs[buffer.current].update(networkAudio=[bool(udp(dev) and config.get('networkAudio'+str(i)) is True) for i,dev in enumerate(recording)],profiles=plans,width=width,height=height,training=bool(training),cameras=len(recording),dual=len(recording)==2,simulated=not any(devices),pgm=config.get('pgm') is True)
     buffer.save(buffer.current)
     try:
         if only:monitor=launch(cmd+source(1,second)+preview(1,0))
@@ -292,7 +299,7 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         stop()
         raise
 
-def capture(files,source_fps,economy=False):
+def capture(files,source_fps,economy=False,network_audio=False):
     size = len(files)
     path = DATA / (uuid.uuid4().hex+'.mp4')
     with TemporaryDirectory() as folder:
@@ -300,10 +307,20 @@ def capture(files,source_fps,economy=False):
         for i, f in enumerate(files):
             (d/f'{i}.ts').symlink_to(f.resolve())
         (d/'lista.txt').write_text(''.join(f'file {i}.ts\nduration 1\n' for i in range(size)))
+        audio='0:a:0'
+        if network_audio:
+            # An advertised but empty AAC stream has no decoder parameters.
+            # Generate silence for a cut starting in that gap.
+            probe=subprocess.check_output(['ffprobe','-v','error','-select_streams','a',
+                '-show_entries','stream=channels','-of','json',str(files[0])],timeout=3)
+            tracks=json.loads(probe)['streams']
+            if not tracks or not tracks[0].get('channels'):
+                audio='1:a:0'
+        silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' else []
         step=90000//source_fps
         try:
             subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-f','concat',
-                '-i',str(d/'lista.txt'),'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
+                '-i',str(d/'lista.txt'),*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
                 f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
                 '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)
@@ -369,7 +386,8 @@ def action(c, op, body):
             labels=[l for l in labels if not any(end-len(files)<hi and end>lo for lo,hi in r.get('breaks',{}).get(str(['','B','C','D'].index(l)),[])) and all(f.with_name(l+f.name).exists() for f in files)]
         if not labels:raise ValueError('Aguarde um trecho contínuo após a reconexão')
         with ThreadPoolExecutor(max_workers=2) as pool:
-            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps'],r.get('profiles')==['economy']) for label in labels]
+            embedded=r.get('networkAudio',[False]*4)
+            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps'],r.get('profiles')==['economy'],embedded['ABCD'.index(label or 'A')]) for label in labels]
         if any(job.exception() for job in jobs):
             for job in jobs:
                 if not job.exception():job.result().unlink(missing_ok=True)
