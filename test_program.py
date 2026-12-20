@@ -34,8 +34,17 @@ with tempfile.TemporaryDirectory() as tmp:
         return int(info['nb_read_frames'])
     try:
         four=os.getenv("RW_FOUR")=="1"
-        extra=dict(second='',third='',fourth='') if four else {}
-        call('start',device='',fps=60,fullHD=True,fight=1,round=1,**extra)
+        if os.getenv('RW_FOUR_DIRECT')=='1':
+            four=True
+            import shutil
+            files=[root/(x+'.mp4') for x in 'ABCD']
+            sp.run([rt/'ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=60:d=2','-c:v','libx264','-threads','2','-preset','ultrafast','-g','30','-bf','0',files[0]],check=True)
+            for f in files[1:]:shutil.copyfile(files[0],f)
+            extra=dict(zip(['device','second','third','fourth'],['training:'+str(f) for f in files]))
+            call('start',profile='direct',fps=60,fullHD=True,fight=1,round=1,**extra)
+        else:
+            extra=dict(second='',third='',fourth='') if four else {}
+            call('start',device='',fps=60,fullHD=True,fight=1,round=1,**extra)
         time.sleep(7 if four else 5.5)
         seen=set()
         def check_take():

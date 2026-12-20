@@ -25,7 +25,11 @@ with tempfile.TemporaryDirectory() as tmp:
             cmd+=['-f','lavfi','-i',r'sine=frequency=880:sample_rate=48000,volume=0:enable=not(between(mod(t\,1)\,0.4\,0.5))']
         cmd+=['-t','9','-c:v','libx264','-preset','ultrafast','-g',str(fps//2),'-c:a','aac','-f','mpegts']
         if mode in ('drop','outage'):
-            assert proto=='udp'
+            if proto=='srt':
+                # Unpadded low-rate stress case is kept separately reproducible.
+                if os.getenv('RW_SPARSE_TS')!='1':cmd+=['-muxrate','2000000']
+                bridge=sp.Popen(['srt-live-transmit','-c:1316','file://con',f'srt://127.0.0.1:{port}?mode=caller'],stdin=sp.PIPE,bufsize=0,stdout=sp.DEVNULL)
+                children.append(bridge)
             # Remove only the AAC PID. Leave PAT, PMT and video timing intact.
             import threading
             sender=sp.Popen(cmd+['-'],stdout=sp.PIPE)
@@ -40,7 +44,10 @@ with tempfile.TemporaryDirectory() as tmp:
                         if pid==257 and fps<=n<(4 if mode=='drop' else 8)*fps:
                             drops.append(n)
                             continue
-                        out.sendto(packet,('127.0.0.1',port))
+                        if proto=='srt':
+                            try:bridge.stdin.write(packet)
+                            except BrokenPipeError:return
+                        else:out.sendto(packet,('127.0.0.1',port))
             thread=threading.Thread(target=relay,daemon=True)
             thread.start()
         elif proto=='srt':
@@ -82,5 +89,5 @@ with tempfile.TemporaryDirectory() as tmp:
         for child in reversed(children):
             if child.poll() is None:child.kill()
             child.wait()
-        if mode in ('drop','outage') and children:thread.join(timeout=1)
+        if 'thread' in locals():thread.join(timeout=1)
         c.stop()
