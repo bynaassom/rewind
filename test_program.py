@@ -3,6 +3,8 @@ import json,os,subprocess as sp,sys,tempfile,time,socket,threading
 from pathlib import Path
 # RW_TEST_LIGHT=1 keeps the Full HD source but exercises the default sender.
 light=os.getenv("RW_TEST_LIGHT")=="1"
+numbered=os.getenv('RW_NUMBERED_NDI')=='1'
+if numbered:assert not light and sys.argv[1:]==['NDI']
 output=[1280,720,"30/1"] if light else [1920,1080,"60/1"]
 rt=Path('REWIND.app/Contents/Resources/runtime').resolve()
 if (rt.parent/'engine/console.py').read_bytes()!=Path('engine/console.py').read_bytes():
@@ -34,11 +36,14 @@ with tempfile.TemporaryDirectory() as tmp:
         return int(info['nb_read_frames'])
     try:
         four=os.getenv("RW_FOUR")=="1"
-        if os.getenv('RW_FOUR_DIRECT')=='1':
+        if numbered or os.getenv('RW_FOUR_DIRECT')=='1':
             four=True
             import shutil
             files=[root/(x+'.mp4') for x in 'ABCD']
-            sp.run([rt/'ffmpeg','-v','error','-f','lavfi','-i','testsrc2=s=1920x1080:r=60:d=2','-c:v','libx264','-threads','2','-preset','ultrafast','-g','30','-bf','0',files[0]],check=True)
+            bars='testsrc2=s=1920x1080:r=60:d=2'
+            if numbered:
+                bars+=',drawbox=y=500:h=80:c=black:t=fill'+''.join(f",drawbox=x={120*i}:y=500:w=120:h=80:c=white:t=fill:enable='bitand(n+1,{1<<i})'" for i in range(7))
+            sp.run([rt/'ffmpeg','-v','error','-f','lavfi','-i',bars,'-c:v','libx264','-threads','2','-preset','ultrafast','-g','30','-bf','0',files[0]],check=True)
             for f in files[1:]:shutil.copyfile(files[0],f)
             extra=dict(zip(['device','second','third','fourth'],['training:'+str(f) for f in files]))
             call('start',profile='direct',fps=60,fullHD=True,fight=1,round=1,**extra)
@@ -93,8 +98,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 player=sp.Popen([root/'test',name,rt/'ffmpeg',route,str(port)],env=env)
                 children.append(player)
                 if route=='NDI':
-                    time.sleep(.5)
+                    time.sleep(1.0 if numbered else .5)
                     for attempt in range(2):
+                        assert player.poll() is None,"sender exited before discovery"
                         sources=sp.check_output([rt/'rw-ndi'],env=env,text=True,timeout=5)
                         source=next((n for n in sources.splitlines() if 'REWIND PGM' in n),None)
                         if source:break
@@ -104,7 +110,7 @@ with tempfile.TemporaryDirectory() as tmp:
                     children.append(receiver)
                     # Sample complete BGRA frames at most ten times a second.
                     # A forced receiver shutdown may interrupt its final write.
-                    samples=[]
+                    samples=[]; ids=[]; stamps=[]
                     received=[0]
                     def collect_ndi():
                         w,h=output[:2]
@@ -114,6 +120,9 @@ with tempfile.TemporaryDirectory() as tmp:
                             while stream.readinto(frame)==len(frame):
                                 received[0]+=1
                                 now=time.monotonic()
+                                if numbered:
+                                    ids.append(sum((frame[(h//2*w+w//32+i*w//16)*4]>128)<<i for i in range(16)))
+                                    stamps.append(now)
                                 if now<next_sample:continue
                                 next_sample=now+.095
                                 samples.append(bytes((frame[i]+2*frame[i+1]+frame[i+2])//4
@@ -128,6 +137,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 if reader:reader.join()
             if route=='NDI':
                 print("NDI received",received[0],flush=True)
+                if numbered:
+                    import itertools
+                    active=[i for i,n in enumerate(ids) if n]
+                    first,last=active[0],active[-1]
+                    assert first>0 and last<len(ids)-1
+                    seq=[n for n,g in itertools.groupby(ids[first:last+1])]
+                    print('NDI unique',len(seq),'peak gap ms',round(1000*max(stamps[i]-stamps[i-1] for i in active),1))
+                    assert seq==[(seq[0]-1+i)%120+1 for i in range(180)],seq
                 pixels=b''.join(samples)
             else:
                 print(route,"peak gap between UDP packets (ms)",round(1000*max(b-a for a,b in zip(arrivals,arrivals[1:])),1),flush=True)

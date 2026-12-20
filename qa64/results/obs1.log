@@ -1,0 +1,18 @@
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+native true
+PLAN_AT 1797732312.496832
+PLAY_AT 1797732313.6044111
+RESUME_AT 1797732313.647394
+OBS playback 5.961639792 wall 7.176162958145142 missed ticks 0 late 0 queue full 0 replaced 0 startup 0 before play 0 during play 0
+play late 0 play full 0 peak backlog 3 peak sample to write ms 80
+OBS peak gap between UDP packets (ms) 26.1
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '580', 'nb_read_packets': '580'}
+OBS freeze and stop OK
+four sources: elapsed 15.11 capture progress 15 health [{'gaps': 0, 'ms': 0, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': 6, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': 0, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': -2, 'stale': False, 'waiting': False}]
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}

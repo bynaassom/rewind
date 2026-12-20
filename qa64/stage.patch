@@ -1,0 +1,54 @@
+--- Output.swift
++++ stage.swift
+@@ -211,6 +211,12 @@
+   limit=fullHD ? 3:2
+   width=fullHD ? 1920:1280; height=fullHD ? 1080:720; fps=fullHD ? 60:30
+   black=Data(count:width*height*4)
++ }
++ private lazy var mirror=Mirror58()
++ private var holding=false
++ func stage(_ player:AVPlayer,_ item:AVPlayerItem){
++  sampling.lock();holding=true;sampling.unlock()
++  player.pause();player.replaceCurrentItem(with:item);tick(player)
+  }
+  private var last:CVPixelBuffer?
+  private var packed=Data()
+@@ -375,8 +381,9 @@
+  // to prime the opening picture before advancing the media clock.
+  func cue(_ player:AVPlayer,item:AVPlayerItem,failed:@escaping ()->Void = {},ready:@escaping ()->Void){
+   player.pause()
+-  player.replaceCurrentItem(with:item)
++  if player.currentItem !== item {player.replaceCurrentItem(with:item)}
+   tick(player)
++  sampling.lock();holding=false;sampling.unlock()
+   // Wait for this cut only. Unrelated queued frames do not gate play.
+   lock.lock();let number=cutNumber;lock.unlock()
+   onPrimed={ [weak self,weak player,weak item] completed,success in
+@@ -461,7 +468,7 @@
+  private func prefetch(slot:Int,origin:Double,interval:Double){
+   guard sampling.try() else{return}
+   defer {sampling.unlock()}
+-  guard let tap else{return}
++  guard !holding,let tap else{return}
+   for target in (slot+1)...(slot+4) {
+    if let last=reserve.last,last.slot>=target {continue}
+    let time=tap.itemTime(forHostTime:origin+Double(target)*interval)
+@@ -474,7 +481,7 @@
+  private func prepareNext(deadline:Double){
+   guard sampling.try() else{return}
+   defer {sampling.unlock()}
+-  guard let tap else{return}
++  guard !holding,let tap else{return}
+   let now=CACurrentMediaTime()
+   let time=tap.itemTime(forHostTime:deadline)
+   guard time.isNumeric,tap.hasNewPixelBuffer(forItemTime:time),
+@@ -598,7 +605,9 @@
+       return
+      }
+      let packet=try native.encode(last)
++     mirror.prepare(last ?? native.black,context)
+      try writer.write(contentsOf:packet)
++     mirror.publish()
+     } else {
+      let sent=try last.map {try writeFrame($0,to:writer)} ?? false
+      if !sent {try writer.write(contentsOf:black)}

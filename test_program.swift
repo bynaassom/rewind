@@ -4,10 +4,11 @@ import AVFoundation
  static func main()throws{
   let args=CommandLine.arguments
   let clip=Clip(id:1,name:"PGM",fps:60,frames:180,url:args[1],fight:"1",round:"1")
-  let (asset,_,video)=try renderPlan([Cut(id:1,start:0,end:180,speed:0.5)],[clip],blend:true,motion:true,shared:true,fullHD:true)
+  let numbered=ProcessInfo.processInfo.environment["RW_NUMBERED_NDI"]=="1"
+  let (asset,_,video)=try renderPlan([Cut(id:1,start:0,end:180,speed:0.5)],[clip],blend:!numbered,motion:!numbered,shared:!numbered,fullHD:true)
   let item=AVPlayerItem(asset:asset)
   item.videoComposition=video
-  let player=AVPlayer(playerItem:item)
+  let player=numbered ? AVPlayer():AVPlayer(playerItem:item)
   player.isMuted=true
   let feed=LocalFeed(fullHD:ProcessInfo.processInfo.environment["RW_TEST_LIGHT"] != "1")
   feed.onFailure={print($0)}
@@ -17,14 +18,19 @@ import AVFoundation
   let readyLimit=Date().addingTimeInterval(3)
   while feed.starting && Date()<readyLimit {RunLoop.main.run(until:Date().addingTimeInterval(0.01))}
   precondition(!feed.starting)
+  if numbered {
+   RunLoop.main.run(until:Date().addingTimeInterval(4.5))
+   if !feed.needsCue {player.replaceCurrentItem(with:item)}
+  }
   let start=Date()
   let warmup=feed.skipped,initialLate=feed.lateIntervals,initialFull=feed.queueFull
   print("native",feed.nativeActive)
   if ProcessInfo.processInfo.environment["RW_REQUIRE_NATIVE"]=="1" && args[3] != "NDI" {precondition(feed.nativeActive)}
   let inject=args[3]=="OBS" && ProcessInfo.processInfo.environment["RW_PROGRAM_STALL"]=="1"
   var injected=false
-  player.play()
-  while player.currentTime().seconds<5.96 && Date().timeIntervalSince(start)<9 && feed.process.isRunning {
+  if numbered && feed.needsCue {feed.cue(player,item:item,failed:{fatalError("cue")}){player.play()}}
+  else {player.play()}
+  while player.currentTime().seconds<(numbered ? 5.9999:5.96) && Date().timeIntervalSince(start)<9 && feed.process.isRunning {
    RunLoop.main.run(until:Date().addingTimeInterval(0.01))
    if inject && !injected && player.currentTime().seconds>=2 {
     injected=true
@@ -36,6 +42,7 @@ import AVFoundation
   precondition(feed.process.isRunning && player.currentTime().seconds>5.9)
   print("play late",feed.lateIntervals-initialLate,"play full",feed.queueFull-initialFull,"peak backlog",feed.peak,"peak sample to write ms",feed.peakAgeMS)
   precondition(feed.peak <= (feed.fps==60 ? 4:2))
+  print("expired",feed.expiredSlots)
   player.pause()
   RunLoop.main.run(until:Date().addingTimeInterval(1.0))
   player.replaceCurrentItem(with:nil)

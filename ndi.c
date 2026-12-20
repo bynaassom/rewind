@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <errno.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -23,7 +24,16 @@ int main(int argc,char **argv){
   int async=opt && !strcmp(opt,"1");
   NDIlib_video_frame_v2_t v={.xres=w,.yres=h,.FourCC=NDIlib_FourCC_video_type_BGRX,.frame_rate_N=hd?60:30,.frame_rate_D=1,.frame_format_type=NDIlib_frame_format_type_progressive,.timecode=NDIlib_send_timecode_synthesize,.p_data=data[0],.line_stride_in_bytes=w*4};
   size_t size=(size_t)w*h*4,got;
-  while((got=fread(data[slot],1,size,stdin))==size){
+  int failed=0;
+  for(;;){
+   got=0;
+   while(got<size){
+    ssize_t count=read(STDIN_FILENO,data[slot]+got,size-got);
+    if(count<0 && errno==EINTR)continue;
+    if(count<=0){failed=count<0 || got!=0;break;}
+    got+=(size_t)count;
+   }
+   if(got!=size)break;
    v.p_data=data[slot];
    if(async){
     NDIlib_send_send_video_async_v2(tx,&v);
@@ -31,7 +41,7 @@ int main(int argc,char **argv){
    }else NDIlib_send_send_video_v2(tx,&v);
   }
   if(async)NDIlib_send_send_video_async_v2(tx,NULL);
-  int failed=got!=0 || ferror(stdin);
+
   NDIlib_send_destroy(tx);
   NDIlib_destroy();
   return failed?8:0;

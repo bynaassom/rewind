@@ -312,9 +312,9 @@ final class LocalFeed {
   tick(player)
   let source=DispatchSource.makeTimerSource(flags:.strict,queue:DispatchQueue(label:"rewind.pacing",qos:.userInteractive))
   let origin=CACurrentMediaTime()
-  let buffered = route == .obs && nativeActive && fps==60
+  let buffered = fps==60 && ((route == .obs && nativeActive) || (route == .ndi && ndiCue))
   let requested=Int(ProcessInfo.processInfo.environment["RW_PLAYOUT_FRAMES"] ?? "0") ?? 0
-  let depth=buffered ? min(16,max(0,requested)):0
+  let depth=buffered && route == .obs ? min(16,max(0,requested)):0
   playoutDepth=depth
   var recoveryStart:Int?
   var sentSlot=0
@@ -366,11 +366,13 @@ final class LocalFeed {
  // Worker only. A failed H.264 chain cannot accept more submissions.
  private var encoderFailed=false,needsKey=false
  private var cutNumber=0
+ // Experimental NDI timing stays opt-in while blocked-writer cuts are tested.
+ private let ndiCue=ProcessInfo.processInfo.environment["RW_NDI_CUE"]=="1"
  private var onPrimed:((Int,Bool)->Void)?
  private(set) var playoutDepth=0
  // Both direct OBS rates look ahead. Prime while paused before advancing.
  var primeDirectOBS:Bool {playoutDepth==0 && nativeActive && destination==ProgramRoute.obs.rawValue}
- var needsCue:Bool {playoutDepth>0 || primeDirectOBS}
+ var needsCue:Bool {playoutDepth>0 || primeDirectOBS || (ndiCue && fps==60 && destination==ProgramRoute.ndi.rawValue)}
  // Main queue only. Bind the new tap while paused and allow the worker
  // to prime the opening picture before advancing the media clock.
  func cue(_ player:AVPlayer,item:AVPlayerItem,failed:@escaping ()->Void = {},ready:@escaping ()->Void){
@@ -510,7 +512,7 @@ final class LocalFeed {
   let cut=depth>0 && cutPending && (cutToBlack || latest != nil)
   let buffer=latest,clear=resetFrame && (depth==0 || !cutPending || cut)
   let number=cutNumber
-  let firstDirect = depth==0 && cutPending && buffer != nil && primeDirectOBS
+  let firstDirect = depth==0 && cutPending && buffer != nil && needsCue
   if cut || firstDirect {cutPending=false}
   let stamp=preparedAt
   latest=nil;if clear {resetFrame=false}

@@ -1,0 +1,5 @@
+Media path: 'file://con' --> 'srt://127.0.0.1:61997?mode=caller'
+SRT target connected
+[{'gaps': 0, 'ms': 0, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': 8, 'stale': False, 'waiting': False}]
+POI 00:06 A 3036
+POI 00:06 B 0
