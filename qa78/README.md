@@ -1,0 +1,1 @@
+QA78 experimental sobre acd57ac. Rejeitado para integração. Mesmas entradas e medição da QA77. O alinhamento por segmento eliminou o desvio medido no AAC reiniciado, mas o pico no contínuo passou de 10 para 20 ms. Verificação de pixels e flashes cobre os quatro casos QA77. Retorno avaliado separadamente apenas por tons. Sem rede real.

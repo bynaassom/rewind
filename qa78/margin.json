@@ -1,0 +1,10 @@
+{
+  "margin_pcm_equal": true,
+  "margin_video_equal": true,
+  "events_ms": [
+    0.0,
+    970.0,
+    1973.0,
+    2976.0
+  ]
+}

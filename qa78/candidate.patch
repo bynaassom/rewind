@@ -1,0 +1,18 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -451,6 +451,15 @@
+                 audio='1:a:0';audio_filter_offset=48000
+         keep_pts=['-copyts'] if network_audio and (audio=='0:a:0' or margin_inputs) else []
+         silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' and not margin_inputs else []
++        # Experimental per-picture audio windows. Keep optional fallback.
++        if network_audio and late is None and not margin_inputs:
++            try:
++                late=late_audio(files,d,deadline)
++                if late is not None:
++                    audio='1:a:0'
++                    keep_pts=[]
++            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):
++                late=None
+         if late is not None:
+             silence=['-i',str(late)]
+         step=90000//source_fps
