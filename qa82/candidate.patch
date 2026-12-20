@@ -1,0 +1,73 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -345,14 +345,14 @@
+         return first.with_name(f'{match[1]}{start-1:08}.ts')
+     except (ValueError,TypeError,KeyError,IndexError,AttributeError,StopIteration):return None
+ 
+-def late_audio(files, folder, deadline):
++def late_audio(files, folder, deadline, cache=None):
+     # Called only when the first selected segment has no audio stream.
+     import math
+     tracks=[]
+     for f in files:
+         left=deadline-time.monotonic()
+         if left<=0:raise ValueError('Prazo de análise de áudio excedido')
+-        info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
++        info=cache[str(f)]['streams'] if cache is not None and str(f) in cache else json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
+             'stream=codec_type,start_time,channels','-of','json',str(f)],timeout=left))['streams']
+         video=next(t for t in info if t['codec_type']=='video')
+         start=float(video['start_time'])
+@@ -374,6 +374,37 @@
+     if left<=0:raise ValueError('Prazo de análise de áudio excedido')
+     subprocess.run(cmd+['-filter_complex',';'.join(filters),'-map','[out]','-c:a','pcm_s16le',str(out)],check=True,timeout=left,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+     return out
++
++def restarted_aac(files,deadline,cache=None):
++    # Prototype: require matching overlap evidence at EVERY boundary.
++    import math
++    if len(files)<2:return False
++    packets=[]
++    for f in files:
++        left=deadline-time.monotonic()
++        if left<=0:return False
++        data=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries','stream=codec_type,start_time,channels,codec_name,sample_rate:packet=codec_type,pts_time,duration_time','-of','json',str(f)],timeout=left))
++        if cache is not None:cache[str(f)]=data
++        streams=[x for x in data.get('streams',[]) if x.get('codec_type')=='audio']
++        if not streams:
++            packets.append(None);continue
++        if len(streams)!=1 or streams[0].get('codec_name')!='aac' or streams[0].get('sample_rate')!='48000':return False
++        data=[x for x in data['packets'] if x.get('codec_type')=='audio']
++        values=[(float(x['pts_time']),float(x['duration_time'])) for x in data]
++        if len(values)<2 or not all(math.isfinite(t) and .02<d<.022 for t,d in values):return False
++        if any(abs(values[i+1][0]-t-d)>.00001 for i,(t,d) in enumerate(values[:-1])):return False
++        if packets and packets[-1] is not None and not .023<packets[-1][-1][0]+packets[-1][-1][1]-values[0][0]<.05:return False
++        packets.append(values)
++    # Every nonempty run needs its own restart evidence; singleton is ambiguous.
++    runs=[];current=[]
++    for packet in packets+[None]:
++        if packet is None:
++            if current:runs.append(current);current=[]
++        else:current.append(packet)
++    return bool(runs) and all(len(run)>=2 and all(
++        .023<run[i-1][-1][0]+run[i-1][-1][1]-run[i][0][0]<.05
++        for i in range(1,len(run))) for run in runs)
++
+ 
+ def capture(files,source_fps,economy=False,network_audio=False,previous=None):
+     if not 1<=len(files)<=30:raise ValueError('Corte deve ter até 30 segundos')
+@@ -451,6 +482,15 @@
+                 audio='1:a:0';audio_filter_offset=48000
+         keep_pts=['-copyts'] if network_audio and (audio=='0:a:0' or margin_inputs) else []
+         silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' and not margin_inputs else []
++        if network_audio and late is None:
++            probe_cache={}
++            try:
++                if restarted_aac(([margin] if margin_inputs else [])+list(files),deadline,probe_cache):
++                    late=late_audio(files,d,deadline,probe_cache)
++                    if late is not None:
++                        audio='1:a:0';keep_pts=[];margin_inputs=[];audio_filter_offset=0
++            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):
++                late=None
+         if late is not None:
+             silence=['-i',str(late)]
+         step=90000//source_fps

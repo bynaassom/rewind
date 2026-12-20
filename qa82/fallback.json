@@ -1,0 +1,6 @@
+{
+  "stop_iteration_pcm_equal": true,
+  "stop_iteration_video_equal": true,
+  "timeout_pcm_equal": true,
+  "timeout_video_equal": true
+}

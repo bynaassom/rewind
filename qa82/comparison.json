@@ -1,0 +1,18 @@
+{
+  "continuous": {
+    "capture_seconds": [
+      0.8258534170454368,
+      0.4096838330151513
+    ],
+    "pcm_equal": true,
+    "video_equal": true
+  },
+  "restarted": {
+    "capture_seconds": [
+      1.360426582978107,
+      0.8805680000223219
+    ],
+    "pcm_equal": true,
+    "video_equal": true
+  }
+}
