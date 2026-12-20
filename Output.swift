@@ -600,6 +600,11 @@ final class LocalFeed {
      let packet=try native.encode(last)
      try writer.write(contentsOf:packet)
     } else {
+     // Commit one whole NDI frame at a time. Never truncate a write in flight.
+     if destination==ProgramRoute.ndi.rawValue {
+      lock.lock();let discard=closing || cutNumber != number;lock.unlock()
+      if discard {return}
+     }
      let sent=try last.map {try writeFrame($0,to:writer)} ?? false
      if !sent {try writer.write(contentsOf:black)}
     }
