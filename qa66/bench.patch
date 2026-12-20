@@ -1,0 +1,83 @@
+--- test_program.py
++++ run.py
+@@ -7,7 +7,7 @@
+ if numbered:assert not light and sys.argv[1:]==['NDI']
+ output=[1280,720,"30/1"] if light else [1920,1080,"60/1"]
+ rt=Path('REWIND.app/Contents/Resources/runtime').resolve()
+-if (rt.parent/'engine/console.py').read_bytes()!=Path('engine/console.py').read_bytes():
++if (Path('REWIND.app/Contents/Resources')/'engine/console.py').read_bytes()!=Path('engine/console.py').read_bytes():
+     raise SystemExit("Rebuild REWIND.app first: packaged capture code differs from engine/console.py")
+ with tempfile.TemporaryDirectory() as tmp:
+     root=Path(tmp)
+@@ -17,7 +17,7 @@
+     (root/'runtime').symlink_to(rt)
+     sp.run(['swiftc','-suppress-warnings',root/'Core.swift','Extras.swift','Effects.swift','Motion.swift','Inputs.swift','Output.swift','test_program.swift','-o',root/'test'],check=True)
+     env=dict(os.environ,REWIND_HOME=tmp,HOME=tmp,PATH=str(rt),PYTHONHOME=str(rt),RW_NDI_GROUP='rewindtest'+str(os.getpid()))
+-    p=sp.Popen([rt/'python3','-S','-B',rt.parent/'engine/main.py'],env=env,stdin=-1,stdout=-1,text=True)
++    p=sp.Popen([rt/'python3','-S','-B',Path('REWIND.app/Contents/Resources')/'engine/main.py'],env=env,stdin=-1,stdout=-1,text=True)
+     def call(op,**args):
+         print(json.dumps(dict(op=op,**args)),file=p.stdin,flush=True)
+         r=json.loads(p.stdout.readline())
+@@ -52,6 +52,7 @@
+             call('start',device='',fps=60,fullHD=True,fight=1,round=1,**extra)
+         time.sleep(7 if four else 5.5)
+         seen=set()
++        takes=[]
+         def check_take():
+             clips=call('mark',size=3)['clips']
+             count=4 if four else 1
+@@ -60,6 +61,7 @@
+             assert len(names)==len(set(names))==count,names
+             for name in names:
+                 assert probe(root/"sessao"/name,[1920,1080,"60/1"])==180
++            takes.append(names)
+             return names[0]
+         name=check_take()
+         started=time.monotonic()
+@@ -95,17 +97,17 @@
+                     if route=='SRT':
+                         children.append(sp.Popen([rt/'srt-live-transmit','-q','-c:1316',f'srt://127.0.0.1:{port}?mode=listener',f'udp://127.0.0.1:{sink.getsockname()[1]}']))
+                 time.sleep(.3)
+-                player=sp.Popen([root/'test',name,rt/'ffmpeg',route,str(port)],env=env)
++                player=sp.Popen([root/'test',name,Path('ffmpeg').resolve(),route,str(port)],env=env)
+                 children.append(player)
+                 if route=='NDI':
+                     time.sleep(1.0 if numbered else .5)
+-                    for attempt in range(2):
++                    for attempt in range(5):
+                         assert player.poll() is None,"sender exited before discovery"
+                         sources=sp.check_output([rt/'rw-ndi'],env=env,text=True,timeout=5)
+                         source=next((n for n in sources.splitlines() if 'REWIND PGM' in n),None)
+                         if source:break
+                         if not attempt:print("NDI discovery retry",flush=True)
+-                    assert source,"NDI sender missing after two discovery windows"
++                    assert source,"NDI sender missing after five discovery windows"
+                     receiver=sp.Popen([rt/'rw-ndi',source,f"{output[0]}x{output[1]}",output[2].split("/")[0]],env=env,stdout=-1)
+                     children.append(receiver)
+                     # Sample complete BGRA frames at most ten times a second.
+@@ -144,7 +146,8 @@
+                     assert first>0 and last<len(ids)-1
+                     seq=[n for n,g in itertools.groupby(ids[first:last+1])]
+                     print('NDI unique',len(seq),'peak gap ms',round(1000*max(stamps[i]-stamps[i-1] for i in active),1))
+-                    assert seq==[(seq[0]-1+i)%120+1 for i in range(180)],seq
++                    Path('received.json').write_text(json.dumps([ids,stamps]))
++                    print('sequence expected',seq==[(seq[0]-1+i)%120+1 for i in range(180)],flush=True)
+                 pixels=b''.join(samples)
+             else:
+                 print(route,"peak gap between UDP packets (ms)",round(1000*max(b-a for a,b in zip(arrivals,arrivals[1:])),1),flush=True)
+@@ -170,6 +173,15 @@
+             assert seconds>initial+3, "capture did not advance"
+             check_take()
+         call('stop')
++        def read_ids(name):
++            raw=sp.check_output([rt/'ffmpeg','-v','error','-threads','2','-i',root/'sessao'/name,'-vf','crop=1920:2:0:540,scale=16:1:flags=neighbor','-pix_fmt','gray','-f','rawvideo','-'])
++            return [sum((v>128)<<i for i,v in enumerate(raw[j:j+16])) for j in range(0,len(raw),16)]
++        groups=[[read_ids(n) for n in names] for names in takes]
++        Path('cuts.json').write_text(json.dumps(groups))
++        for group in groups:
++            print('clips',[(len(g),g[0],g[-1],sum(b!=a%120+1 for a,b in zip(g,g[1:]))) for g in group])
++            print('offsets', [sorted(set((b-a+60)%120-60 for a,b in zip(group[0],g))) for g in group])
++        print('received matches clip',seq==groups[0][0])
+     finally:
+         p.stdin.close()
+         try:p.wait(timeout=6)

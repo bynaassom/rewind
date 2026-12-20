@@ -1,0 +1,10 @@
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+NDI discovery retry
+Traceback (most recent call last):
+  File "/private/tmp/qa66.2m1kkJ/run.py", line 110, in <module>
+    assert source,"NDI sender missing after two discovery windows"
+           ^^^^^^
+AssertionError: NDI sender missing after two discovery windows

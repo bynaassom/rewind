@@ -1,0 +1,22 @@
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+native false
+NDI playback 6.0011225 wall 6.266812086105347 missed ticks 9 late 0 queue full 9 replaced 0 startup 9 before play 9 during play 0
+play late 0 play full 0 peak backlog 4 peak sample to write ms 72
+expired 0
+NDI received 564
+NDI unique 180 peak gap ms 32.7
+sequence expected True
+NDI freeze and stop OK
+four sources: elapsed 15.55 capture progress 16 health [{'gaps': 0, 'ms': 0, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': 2, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': -9, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': -9, 'stale': False, 'waiting': False}]
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+{'width': 1920, 'height': 1080, 'r_frame_rate': '60/1', 'nb_read_frames': '180', 'nb_read_packets': '180'}
+clips [(180, 61, 120, 0), (180, 61, 120, 0), (180, 61, 120, 0), (180, 61, 120, 0)]
+offsets [[0], [0], [0], [0]]
+clips [(180, 1, 60, 0), (180, 1, 60, 0), (180, 1, 60, 0), (180, 1, 60, 0)]
+offsets [[0], [0], [0], [0]]
+received matches clip True
