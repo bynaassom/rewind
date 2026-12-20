@@ -1,0 +1,58 @@
+"""Local MPEG-TS: align one white flash and one tone burst per second."""
+import os, socket, subprocess as sp, sys, tempfile, time, array
+from pathlib import Path
+
+with tempfile.TemporaryDirectory() as tmp:
+    os.environ['REWIND_HOME']=tmp
+    sys.path.insert(0,str(Path(__file__).resolve().parent/'engine'))
+    import console as c
+    proto=sys.argv[1] if len(sys.argv)>1 else 'udp'
+    mode=sys.argv[2] if len(sys.argv)>2 else 'enabled'
+    fps=int(sys.argv[3]) if len(sys.argv)>3 else 30
+    assert proto in ('udp','srt') and mode in ('enabled','disabled','missing') and fps in (30,60)
+    with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+        sock.bind(('127.0.0.1',0))
+        port=sock.getsockname()[1]
+    c.DEVICE=f'{proto}:{port}'
+    children=[]
+    try:
+        c.start(fps,1,1,config=dict(profile='auto',networkAudio0=mode!='disabled'))
+        folder=c.buffer.root/c.buffer.current
+        time.sleep(.5)
+        cmd=['ffmpeg','-v','error','-re','-f','lavfi','-i',
+             rf'color=black:s=320x180:r={fps},drawbox=color=white:t=fill:enable=between(mod(t\,1)\,0.4\,0.5)']
+        if mode!='missing':
+            cmd+=['-f','lavfi','-i',r'sine=frequency=880:sample_rate=48000,volume=0:enable=not(between(mod(t\,1)\,0.4\,0.5))']
+        cmd+=['-t','9','-c:v','libx264','-preset','ultrafast','-g',str(fps//2),'-c:a','aac','-f','mpegts']
+        if proto=='srt':
+            sender=sp.Popen(cmd+['-'],stdout=sp.PIPE)
+            children.append(sender)
+            children.append(sp.Popen(['srt-live-transmit','-c:1316','file://con',f'srt://127.0.0.1:{port}?mode=caller'],stdin=sender.stdout,stdout=sp.DEVNULL))
+            sender.stdout.close()
+        else:
+            children.append(sp.Popen(cmd+[f'udp://127.0.0.1:{port}?pkt_size=1316']))
+        deadline=time.monotonic()+9
+        while not (folder/'00000003.ts').exists():
+            assert time.monotonic()<deadline, list(folder.iterdir())
+            time.sleep(.05)
+        clip=c.capture([folder/f'{i:08d}.ts' for i in (1,2)],fps)
+        def decode(*args):
+            return sp.check_output(['ffmpeg','-v','error','-xerror','-i',str(clip),*args,'-'])
+        v=decode('-vf','scale=1:1','-pix_fmt','gray','-f','rawvideo')
+        assert len(v)==2*fps,len(v)
+        a=array.array('h',decode('-ac','1','-ar','48000','-f','s16le'))
+        assert 96000<=len(a)<97024,len(a)
+        if mode in ('disabled','missing'):assert not any(a)
+        else:
+            for i in range(2):
+                flash=next(k for k in range(i*fps,i*fps+fps) if v[k]>180)
+                tone=next(k for k in range(i*48000,i*48000+48000) if abs(a[k])>500)
+                delta=round((tone/48000-flash/fps)*1000,2)
+                print('audio minus video ms',delta)
+                assert abs(delta)<=50
+        print(proto,mode,len(v),'frames OK')
+    finally:
+        for child in reversed(children):
+            if child.poll() is None:child.kill()
+            child.wait()
+        c.stop()

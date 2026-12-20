@@ -61,7 +61,9 @@ Compile com suporte NDI conforme o [guia](../README.md). A biblioteca /usr/local
 Com suporte SRT compilado, selecione Rede · SRT listener. Inicie a gravação e conecte o emissor em modo caller à porta escolhida nos primeiros 12 segundos. Use MPEG-TS com H.264 e rede isolada, sem senha. Teste local com 90 quadros em 3 segundos. Para NDI, a alternativa experimental é [NDI Virtual Input](https://docs.ndi.video/all/using-ndi/ndi-tools/ndi-tools-for-mac/virtual-input) instalado separadamente. Selecione o sinal nesse programa, use Buscar dispositivos no REWIND e escolha a câmera virtual. Essa rota não foi validada no Mac de teste.
 
 
-Em Entradas, escolha Rede · MPEG-TS / UDP. Configure o emissor para enviar vídeo H.264 progressivo em MPEG-TS, via UDP unicast, ao endereço IPv4 do Mac na porta do canal. Use portas distintas entre 1024 e 65535, exceto 19736. Sugestão de 15100 até 15103. Envie quadros-chave a cada segundo. Selecione 30 ou 60 fps para a gravação. O áudio da rede é substituído por silêncio. Somente o primeiro vídeo é lido.
+Em Entradas, escolha Rede · MPEG-TS / UDP. Configure o emissor para enviar vídeo H.264 progressivo em MPEG-TS, via UDP unicast, ao endereço IPv4 do Mac na porta do canal. Use portas distintas entre 1024 e 65535, exceto 19736. Sugestão de 15100 até 15103. Envie quadros-chave a cada segundo. Selecione 30 ou 60 fps para a gravação. Somente o primeiro vídeo é lido.
+
+Por padrão, o áudio da rede é substituído por silêncio. Em UDP e SRT, ative **Gravar áudio da rede nos cortes, se disponível** por entrada antes de iniciar. A primeira faixa de áudio detectada na abertura é convertida para estéreo a 48 kHz. Sem faixa, o corte mantém silêncio. Use uma fonte com formato estável e confira o MP4 original antes do evento. O monitor e a saída de programa permanecem sem áudio.
 
 O receptor escuta em todas as interfaces, sem autenticação ou criptografia. Use apenas rede de produção confiável e isolada. Não abra portas na internet. Não há receptor RTSP. A validação foi local, sem equipamento de rede externo.
 

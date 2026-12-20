@@ -259,9 +259,15 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
     encoder_threads = ['-threads:v','2'] if (len(recording)==4 and width==1920 and fps==60
                                             and config.get('intra') is not True) else []
     for i,dev in enumerate(recording):
+        embedded=udp(dev) and config.get('networkAudio'+str(i)) is True
         args=baseargs+source(i,dev)+['-re','-f','lavfi','-i','anullsrc=r=48000:cl=stereo' if dev else 'sine=frequency=440:sample_rate=48000']
         vf=f'showinfo@rw{i}=checksum=0,'+('hflip,' if i and not dev else '')+f'fps={fps},{fit(width,height)},setsar=1,format=yuv420p'
-        args+=['-map',f'0:{video}:0','-map','1:a:0','-ar','48000']
+        args+=['-map',f'0:{video}:0']
+        # Keep silence last so the first audio track always exists, even on
+        # reconnect to a video-only sender. Only that first track enters clips.
+        if embedded:args+=['-map','0:a:0?']
+        args+=['-map','1:a:0','-ar','48000']
+        if embedded:args+=['-ac','2','-af','aresample=async=1:first_pts=0']
         monitor_args=preview(i,0)
         if plans[i]=='direct':
             # Millisecond rounding accumulates at each MKV loop. Anchor the
@@ -305,7 +311,7 @@ def capture(files,source_fps,economy=False):
         step=90000//source_fps
         try:
             subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-f','concat',
-                '-i',str(d/'lista.txt'),'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
+                '-i',str(d/'lista.txt'),'-map','0:v:0','-map','0:a:0','-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
                 f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
                 '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)

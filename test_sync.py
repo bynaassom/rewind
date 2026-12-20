@@ -10,7 +10,8 @@ for scene in ([100]*120,([10]*30+[200]*30)*2):
  else:raise AssertionError('ambiguous')
 # Replace only the generator with four delayed slates, exercise physical linkage path.
 f=root/'engine/console.py'
-s=f.read_text().replace('testsrc2=size=1280x720:rate={fps}',r'color=black:size=320x180:rate={fps},drawbox=color=white:t=fill:enable=gte(n\\,{[90,96,87,99][i]})').replace('simulated=not any(devices)','simulated=False')
+s=f.read_text().replace('testsrc2=size={width}x{height}:rate={fps}',r'color=black:size=320x180:rate={fps},drawbox=color=white:t=fill:enable=gte(n\\,{[90,96,87,99][i]})').replace('simulated=not any(devices)','simulated=False')
+assert "drawbox=color=white" in s, "synthetic capture generator changed"
 f.write_text(s)
 p=launch()
 try:

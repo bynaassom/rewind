@@ -33,7 +33,11 @@ extension Console {
     Text(d.busy ? "Buscando…":d.note).font(.caption).lineLimit(2)
    } else if d.channels[i] <= -3 {
     HStack {Text(d.channels[i] == -4 ? "Porta SRT":"Porta UDP");TextField("15100",text:$d.ports[i]).frame(width:80)
-     Text("Sem áudio · rede confiável").font(.caption)}
+     Text("Rede confiável").font(.caption)}
+    if i != 1 || d.route != "Multiview" {
+     Toggle("Gravar áudio da rede nos cortes, se disponível",isOn:$d.networkAudio[i])
+      .disabled(d.live || d.busy)
+    }
    }
    if d.channels[i]>=0 || d.channels[i] == -5 {
     HStack{
