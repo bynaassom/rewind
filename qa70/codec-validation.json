@@ -1,0 +1,26 @@
+{
+  "libx264": [
+    {
+      "codec_name": "h264",
+      "has_b_frames": 2,
+      "start_time": "1.466667"
+    },
+    {
+      "codec_name": "h264",
+      "has_b_frames": 2,
+      "start_time": "1.466667"
+    }
+  ],
+  "libx265": [
+    {
+      "codec_name": "hevc",
+      "has_b_frames": 2,
+      "start_time": "1.466667"
+    },
+    {
+      "codec_name": "hevc",
+      "has_b_frames": 2,
+      "start_time": "1.500000"
+    }
+  ]
+}
