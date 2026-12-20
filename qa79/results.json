@@ -1,0 +1,158 @@
+{
+  "continuous": {
+    "events_ms": [
+      0.0,
+      1002.0,
+      2005.0,
+      3008.0,
+      4010.0
+    ],
+    "seconds": 0.43242529197596014,
+    "output": "/private/tmp/rewind-qa79/sessao/01c34f5818ef406c8bc2d0e28c8f01ed.mp4",
+    "pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        }
+      ]
+    },
+    "video_encoded_equal": true
+  },
+  "restarted": {
+    "events_ms": [
+      0.0,
+      1000.0,
+      2000.0,
+      3000.0,
+      4000.0
+    ],
+    "seconds": 0.6631568330340087,
+    "output": "/private/tmp/rewind-qa79/sessao/ecaad58361ee4cb399e58e5f2b1b6975.mp4",
+    "pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        }
+      ]
+    },
+    "video_encoded_equal": true
+  },
+  "QA74_C": {
+    "events_ms": [
+      0.0,
+      1000.0,
+      2000.0,
+      3000.0,
+      4000.0,
+      5000.0,
+      6000.0,
+      7000.0,
+      8000.0,
+      9000.0,
+      10000.0,
+      11000.0,
+      12000.0,
+      13000.0,
+      14000.0
+    ],
+    "seconds": 1.423007959034294,
+    "output": "/private/tmp/rewind-qa79/sessao/e1300ade55644be3b8e476349ea9e46f.mp4",
+    "pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "15.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "15.000000"
+        }
+      ]
+    },
+    "video_encoded_equal": true
+  },
+  "QA74_D": {
+    "events_ms": [
+      0.0,
+      1000.0,
+      2000.0,
+      3000.0,
+      4000.0,
+      5000.0,
+      6000.0,
+      7000.0,
+      8000.0,
+      9000.0,
+      10000.0,
+      11000.0,
+      12000.0,
+      13000.0,
+      14000.0
+    ],
+    "seconds": 1.4323520420584828,
+    "output": "/private/tmp/rewind-qa79/sessao/98ce8412e5d74939824e651aa22ba663.mp4",
+    "pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "15.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "15.000000"
+        }
+      ]
+    },
+    "video_encoded_equal": true
+  },
+  "return": {
+    "events_ms": [
+      1213.0,
+      3213.0
+    ],
+    "seconds": 0.41136816691141576,
+    "output": "/private/tmp/rewind-qa79/sessao/79e137d7ee9f41f9bbb53c35e852f406.mp4",
+    "pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "4.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "4.000000"
+        }
+      ]
+    }
+  }
+}
