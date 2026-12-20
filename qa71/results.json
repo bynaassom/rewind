@@ -1,0 +1,137 @@
+{
+  "none": {
+    "file": "/private/tmp/rewind-qa71/sessao/5304be9262594e75bf4faa6223cfda23.mp4",
+    "seconds": 0.3073510000249371,
+    "video_sha": "cfcbdac1136dddd7d1e9f7bbdf98a5db194eadf973db92bcf04732a5a46bcaac",
+    "audio_sha": "f4a9d619801e02bb6f2e521689999ae3f0d2e566225ba228c22c10f34008d708",
+    "samples": 96000,
+    "bursts": [
+      [
+        46592,
+        48639
+      ],
+      [
+        94720,
+        95999
+      ]
+    ]
+  },
+  "margin": {
+    "file": "/private/tmp/rewind-qa71/sessao/3bf9caa3177a490883cd99ffc238c6d7.mp4",
+    "seconds": 0.24705975002143532,
+    "video_sha": "cfcbdac1136dddd7d1e9f7bbdf98a5db194eadf973db92bcf04732a5a46bcaac",
+    "audio_sha": "2c36a4ad1b4941e77d73e5adcf02b2facb2c5f661ef81333557aab0eab7ed60f",
+    "samples": 96000,
+    "bursts": [
+      [
+        0,
+        1535
+      ],
+      [
+        46592,
+        48639
+      ],
+      [
+        94720,
+        95999
+      ]
+    ]
+  },
+  "missing": {
+    "file": "/private/tmp/rewind-qa71/sessao/166b46742e03498dbfa73c3d599d42f9.mp4",
+    "seconds": 0.23524483398068696,
+    "video_sha": "cfcbdac1136dddd7d1e9f7bbdf98a5db194eadf973db92bcf04732a5a46bcaac",
+    "audio_sha": "f4a9d619801e02bb6f2e521689999ae3f0d2e566225ba228c22c10f34008d708",
+    "samples": 96000,
+    "bursts": [
+      [
+        46592,
+        48639
+      ],
+      [
+        94720,
+        95999
+      ]
+    ]
+  },
+  "wrong_camera": {
+    "file": "/private/tmp/rewind-qa71/sessao/85145508471b439cb1b889b3788ee939.mp4",
+    "seconds": 0.24489812494721264,
+    "video_sha": "cfcbdac1136dddd7d1e9f7bbdf98a5db194eadf973db92bcf04732a5a46bcaac",
+    "audio_sha": "f4a9d619801e02bb6f2e521689999ae3f0d2e566225ba228c22c10f34008d708",
+    "samples": 96000,
+    "bursts": [
+      [
+        46592,
+        48639
+      ],
+      [
+        94720,
+        95999
+      ]
+    ]
+  },
+  "ids": [
+    119,
+    120,
+    121,
+    122,
+    123,
+    124,
+    125,
+    126,
+    127,
+    128,
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    139,
+    140,
+    141,
+    142,
+    143,
+    144,
+    145,
+    146,
+    147,
+    148,
+    149,
+    150,
+    151,
+    152,
+    153,
+    154,
+    155,
+    156,
+    157,
+    158,
+    159,
+    160,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178
+  ],
+  "limit": "rejected"
+}

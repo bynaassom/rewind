@@ -1,0 +1,3 @@
+False [{'codec_type': 'video', 'duration': '30.000000', 'nb_frames': '900'}, {'codec_type': 'audio', 'duration': '30.000000', 'nb_frames': '1408'}]
+True [{'codec_type': 'video', 'duration': '30.000000', 'nb_frames': '900'}, {'codec_type': 'audio', 'duration': '30.000000', 'nb_frames': '1408'}]
+Identical encoded video, tone present in every 100 ms window

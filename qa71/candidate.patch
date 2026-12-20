@@ -1,0 +1,102 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -299,16 +299,16 @@
+         stop()
+         raise
+
+-def audio_anchors(files,folder):
++def audio_anchors(files,folder,deadline=None):
+     # One metadata probe plus one bounded packet-only batch, never decode.
+     import math
+     from fractions import Fraction
+-    deadline=time.monotonic()+3
++    deadline=deadline if deadline is not None else time.monotonic()+3
+     def remaining():
+         left=deadline-time.monotonic()
+         if left<=0:raise ValueError('Prazo de análise de áudio excedido')
+         return left
+-    if not 1<=len(files)<=30:raise ValueError('Limite de 30 segmentos')
++    if not 1<=len(files)<=31:raise ValueError('Limite de 30 segmentos')
+     info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
+         'stream=codec_type,channels,start_time','-of','json',str(files[0])],timeout=remaining()))['streams']
+     audio=next((t for t in info if t['codec_type']=='audio'),{})
+@@ -330,7 +330,26 @@
+         tracks.append([dict(codec_type='video',start_time=str(start)),audio])
+     return tracks
+
+-def capture(files,source_fps,economy=False,network_audio=False):
++def capture(files,source_fps,economy=False,network_audio=False,previous=None):
++    if not 1<=len(files)<=30:raise ValueError('Corte deve ter até 30 segundos')
++    # Caller opts in. Invalid or unavailable margin preserves the old path.
++    margin=None
++    if network_audio and previous is not None:
++        try:
++            first=Path(files[0]).resolve(strict=True); prior=Path(previous).resolve(strict=True)
++            match=re.fullmatch(r'([BCD]?)([0-9]{8})\.ts',first.name)
++            if (match and int(match[2])>0 and prior.parent==first.parent
++                    and prior.name==f'{match[1]}{int(match[2])-1:08}.ts'
++                    and prior.is_file() and not Path(previous).is_symlink()):
++                manifest=first.parent/'fight.json'
++                valid=False
++                if manifest.exists():
++                    run=json.loads(manifest.read_text())
++                    at=int(match[2]);camera=['','B','C','D'].index(match[1])
++                    intervals=run.get('gaps',[])+run.get('breaks',{}).get(str(camera),[])
++                    valid=not any(at-1<hi and at>lo for lo,hi in intervals)
++                if valid:margin=prior
++        except (OSError,ValueError,TypeError,KeyError):pass
+     size = len(files)
+     path = DATA / (uuid.uuid4().hex+'.mp4')
+     with TemporaryDirectory() as folder:
+@@ -338,7 +357,20 @@
+         for i, f in enumerate(files):
+             (d/f'{i}.ts').symlink_to(f.resolve())
+         audio='0:a:0'
+-        metadata=audio_anchors(files,d) if network_audio else []
++        deadline=time.monotonic()+3
++        allfiles=([margin]+list(files)) if margin else list(files)
++        try:
++            metadata=audio_anchors(allfiles,d,deadline) if network_audio else []
++            if margin and not next((t.get('channels') for t in metadata[0] if t['codec_type']=='audio'),None):
++                margin=None
++                metadata=audio_anchors(files,d,deadline)
++        except (ValueError,KeyError,OSError,subprocess.SubprocessError):
++            if not margin:raise
++            margin=None
++            for out in d.glob('anchor*.crc'):out.unlink()
++            metadata=audio_anchors(files,d,deadline)
++        margin_metadata=metadata[:1] if margin else []
++        if margin:metadata=metadata[1:]
+         entries=[]
+         for i,f in enumerate(files):
+             entries.append(f'file {i}.ts\n')
+@@ -354,14 +386,25 @@
+                     entries.append(f'inpoint {float(start):.6f}\n')
+             entries.append('duration 1\n')
+         (d/'lista.txt').write_text(''.join(entries))
+-        keep_pts=['-copyts'] if network_audio and audio=='0:a:0' else []
+-        silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' else []
++        margin_inputs=[]
++        audio_filter_offset=0
++        if margin and audio=='0:a:0':
++            tracks=margin_metadata[0]
++            first_audio=next((t for t in tracks if t['codec_type']=='audio'),{})
++            if first_audio.get('channels'):
++                (d/'previous.ts').symlink_to(margin)
++                start=next(t['start_time'] for t in tracks if t['codec_type']=='video')
++                (d/'audio.txt').write_text(f'file previous.ts\ninpoint {float(start):.6f}\nduration 1\n'+''.join(entries))
++                margin_inputs=['-f','concat','-i',str(d/'audio.txt')]
++                audio='1:a:0';audio_filter_offset=48000
++        keep_pts=['-copyts'] if network_audio and (audio=='0:a:0' or margin_inputs) else []
++        silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' and not margin_inputs else []
+         step=90000//source_fps
+         try:
+             subprocess.run(['ffmpeg','-v','error','-nostdin','-n',*keep_pts,'-f','concat',
+-                '-i',str(d/'lista.txt'),*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
++                '-i',str(d/'lista.txt'),*margin_inputs,*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
+                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
+-                f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
++                f'aresample=async=1:first_pts=0,apad,atrim=start_sample={audio_filter_offset}:end_sample={audio_filter_offset+48000*size},asetpts=PTS-STARTPTS',
+                 '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)
+             n, _, dur = analisar(path,'Captura')
+             if n!=size*source_fps or dur<size:
