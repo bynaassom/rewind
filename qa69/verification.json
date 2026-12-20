@@ -1,0 +1,43 @@
+{
+  "0": {
+    "equal": true,
+    "hashes": [
+      [
+        "cfcbdac1136dddd7d1e9f7bbdf98a5db194eadf973db92bcf04732a5a46bcaac",
+        "f4a9d619801e02bb6f2e521689999ae3f0d2e566225ba228c22c10f34008d708"
+      ],
+      [
+        "cfcbdac1136dddd7d1e9f7bbdf98a5db194eadf973db92bcf04732a5a46bcaac",
+        "f4a9d619801e02bb6f2e521689999ae3f0d2e566225ba228c22c10f34008d708"
+      ]
+    ]
+  },
+  "1": {
+    "equal": true,
+    "hashes": [
+      [
+        "a51c83c45ce972c640dfaba9d08f66267ac5cc89ee6f49852a4b84cae1a5fc64",
+        "f7e16e13a5316f15f039fda2ffe1cb5d4bf4abf0c58ac20344728279459c7a5f"
+      ],
+      [
+        "a51c83c45ce972c640dfaba9d08f66267ac5cc89ee6f49852a4b84cae1a5fc64",
+        "f7e16e13a5316f15f039fda2ffe1cb5d4bf4abf0c58ac20344728279459c7a5f"
+      ]
+    ]
+  },
+  "2": {
+    "equal": true,
+    "hashes": [
+      [
+        "0b666dd4ed968b8b3d9f897676e65abce0bd772431c561f047e3a033da36c38a",
+        "fd7c3e7f65a5917053306729df7fefbf600480651c46e6d93b89e96d21925b31"
+      ],
+      [
+        "0b666dd4ed968b8b3d9f897676e65abce0bd772431c561f047e3a033da36c38a",
+        "fd7c3e7f65a5917053306729df7fefbf600480651c46e6d93b89e96d21925b31"
+      ]
+    ]
+  },
+  "invalid": "rejected",
+  "deadline": "rejected"
+}

@@ -1,0 +1,57 @@
+[
+  {
+    "count": 2,
+    "seconds": 0.24919904198031873,
+    "file": "/private/tmp/rewind-qa69/candidate-output/sessao/c418df1aa791465982541e4823bc6212.mp4",
+    "inputs": [
+      "/tmp/rewind-qa69/session/sessao/fight-buffer/82832496e8ff4175a24d3ec00dd959f4/00000004.ts",
+      "/tmp/rewind-qa69/session/sessao/fight-buffer/82832496e8ff4175a24d3ec00dd959f4/00000005.ts"
+    ]
+  },
+  {
+    "count": 2,
+    "seconds": 0.22953279200010002,
+    "file": "/private/tmp/rewind-qa69/candidate-output/sessao/cc85f4fafc4e4297bca2e1836ff4bb44.mp4",
+    "inputs": [
+      "/tmp/rewind-qa69/segments/000.ts",
+      "/tmp/rewind-qa69/segments/001.ts"
+    ]
+  },
+  {
+    "count": 30,
+    "seconds": 0.5470874169841409,
+    "file": "/private/tmp/rewind-qa69/candidate-output/sessao/a12808277264430d9be02f3b6b5dd87b.mp4",
+    "inputs": [
+      "/tmp/rewind-qa69/segments/000.ts",
+      "/tmp/rewind-qa69/segments/001.ts",
+      "/tmp/rewind-qa69/segments/002.ts",
+      "/tmp/rewind-qa69/segments/003.ts",
+      "/tmp/rewind-qa69/segments/004.ts",
+      "/tmp/rewind-qa69/segments/005.ts",
+      "/tmp/rewind-qa69/segments/006.ts",
+      "/tmp/rewind-qa69/segments/007.ts",
+      "/tmp/rewind-qa69/segments/008.ts",
+      "/tmp/rewind-qa69/segments/009.ts",
+      "/tmp/rewind-qa69/segments/010.ts",
+      "/tmp/rewind-qa69/segments/011.ts",
+      "/tmp/rewind-qa69/segments/012.ts",
+      "/tmp/rewind-qa69/segments/013.ts",
+      "/tmp/rewind-qa69/segments/014.ts",
+      "/tmp/rewind-qa69/segments/015.ts",
+      "/tmp/rewind-qa69/segments/016.ts",
+      "/tmp/rewind-qa69/segments/017.ts",
+      "/tmp/rewind-qa69/segments/018.ts",
+      "/tmp/rewind-qa69/segments/019.ts",
+      "/tmp/rewind-qa69/segments/020.ts",
+      "/tmp/rewind-qa69/segments/021.ts",
+      "/tmp/rewind-qa69/segments/022.ts",
+      "/tmp/rewind-qa69/segments/023.ts",
+      "/tmp/rewind-qa69/segments/024.ts",
+      "/tmp/rewind-qa69/segments/025.ts",
+      "/tmp/rewind-qa69/segments/026.ts",
+      "/tmp/rewind-qa69/segments/027.ts",
+      "/tmp/rewind-qa69/segments/028.ts",
+      "/tmp/rewind-qa69/segments/029.ts"
+    ]
+  }
+]

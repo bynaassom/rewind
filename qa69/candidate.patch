@@ -1,0 +1,58 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -299,6 +299,37 @@
+         stop()
+         raise
+
++def audio_anchors(files,folder):
++    # One metadata probe plus one bounded packet-only batch, never decode.
++    import math
++    from fractions import Fraction
++    deadline=time.monotonic()+3
++    def remaining():
++        left=deadline-time.monotonic()
++        if left<=0:raise ValueError('Prazo de análise de áudio excedido')
++        return left
++    if not 1<=len(files)<=30:raise ValueError('Limite de 30 segmentos')
++    info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
++        'stream=codec_type,channels,start_time','-of','json',str(files[0])],timeout=remaining()))['streams']
++    audio=next((t for t in info if t['codec_type']=='audio'),{})
++    if not audio.get('channels'):return [info]*len(files)
++    cmd=['ffmpeg','-v','error','-nostdin','-copyts']
++    for f in files:cmd+=['-i',str(f)]
++    outputs=[folder/f'anchor{i}.crc' for i in range(len(files))]
++    for i,out in enumerate(outputs):
++        cmd+=['-map',f'{i}:v:0','-c','copy','-frames:v','1','-f','framecrc',str(out)]
++    subprocess.run(cmd,check=True,timeout=remaining(),stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
++    tracks=[]
++    for out in outputs:
++        text=out.read_text()
++        tb=re.search(r'^#tb 0: (.+)$',text,re.M)
++        packet=next((l for l in text.splitlines() if l and not l.startswith('#')),None)
++        if not tb or not packet:raise ValueError('Sem início de vídeo válido')
++        start=float(int(packet.split(',')[2])*Fraction(tb[1]))
++        if not math.isfinite(start):raise ValueError('Início de vídeo inválido')
++        tracks.append([dict(codec_type='video',start_time=str(start)),audio])
++    return tracks
++
+ def capture(files,source_fps,economy=False,network_audio=False):
+     size = len(files)
+     path = DATA / (uuid.uuid4().hex+'.mp4')
+@@ -307,15 +338,14 @@
+         for i, f in enumerate(files):
+             (d/f'{i}.ts').symlink_to(f.resolve())
+         audio='0:a:0'
++        metadata=audio_anchors(files,d) if network_audio else []
+         entries=[]
+         for i,f in enumerate(files):
+             entries.append(f'file {i}.ts\n')
+             if network_audio and audio=='0:a:0':
+                 # A fallback silence track may precede video after an AAC outage.
+                 # Anchor every segment to its first picture, not the earliest PID.
+-                probe=subprocess.check_output(['ffprobe','-v','error','-show_entries',
+-                    'stream=codec_type,channels,start_time','-of','json',str(f)],timeout=3)
+-                tracks=json.loads(probe)['streams']
++                tracks=metadata[i]
+                 if i==0:
+                     first=next((t for t in tracks if t['codec_type']=='audio'),{})
+                     if not first.get('channels'):audio='1:a:0'
