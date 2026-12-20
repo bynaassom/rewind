@@ -1,0 +1,2 @@
+Six cases passed with installed planner
+[{'codec_type': 'video', 'duration': '15.000000', 'nb_frames': '450'}, {'codec_type': 'audio', 'duration': '15.000000', 'nb_frames': '705'}] 720000 tone in every 100 ms, previous ['00000000.ts']

@@ -1,0 +1,76 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -299,7 +299,7 @@
+         stop()
+         raise
+ 
+-def audio_anchors(files,folder,deadline=None):
++def audio_anchors(files,folder,deadline=None,audio_index=0):
+     # One metadata probe plus one bounded packet-only batch, never decode.
+     import math
+     from fractions import Fraction
+@@ -310,7 +310,7 @@
+         return left
+     if not 1<=len(files)<=31:raise ValueError('Limite de 30 segmentos')
+     info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
+-        'stream=codec_type,channels,start_time','-of','json',str(files[0])],timeout=remaining()))['streams']
++        'stream=codec_type,channels,start_time','-of','json',str(files[audio_index])],timeout=remaining()))['streams']
+     audio=next((t for t in info if t['codec_type']=='audio'),{})
+     if not audio.get('channels'):return [info]*len(files)
+     cmd=['ffmpeg','-v','error','-nostdin','-copyts']
+@@ -349,7 +349,7 @@
+                     intervals=run.get('gaps',[])+run.get('breaks',{}).get(str(camera),[])
+                     valid=not any(at-1<hi and at>lo for lo,hi in intervals)
+                 if valid:margin=prior
+-        except (OSError,ValueError,TypeError,KeyError):pass
++        except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
+     size = len(files)
+     path = DATA / (uuid.uuid4().hex+'.mp4')
+     with TemporaryDirectory() as folder:
+@@ -360,7 +360,7 @@
+         deadline=time.monotonic()+3
+         allfiles=([margin]+list(files)) if margin else list(files)
+         try:
+-            metadata=audio_anchors(allfiles,d,deadline) if network_audio else []
++            metadata=audio_anchors(allfiles,d,deadline,audio_index=1 if margin else 0) if network_audio else []
+             if margin and not next((t.get('channels') for t in metadata[0] if t['codec_type']=='audio'),None):
+                 margin=None
+                 metadata=audio_anchors(files,d,deadline)
+@@ -413,6 +413,21 @@
+             path.unlink(missing_ok=True)
+             raise
+     return path
++
++def poi_margin(run,files,camera,number):
++    # Use the same in-memory session snapshot as the POI planner.
++    try:
++        first=files[0];match=re.fullmatch(r'([BCD]?)([0-9]{8})\.ts',first.name)
++        if not match or ['','B','C','D'][camera]!=match[1]:return None
++        start=int(match[2])
++        if start<=0:return None
++        if any(start-1<hi and start>lo for lo,hi in
++               run.get('gaps',[])+run.get('breaks',{}).get(str(camera),[])):return None
++        rounds=run['rounds']
++        if any(start-1<at<=start for at,num in rounds):return None
++        if next(num for at,num in reversed(rounds) if at<start)!=number:return None
++        return first.with_name(f'{match[1]}{start-1:08}.ts')
++    except (ValueError,TypeError,KeyError,IndexError,AttributeError,StopIteration):return None
+ 
+ def action(c, op, body):
+     if op=='start': start(body.get('fps',60),int(body['fight']),int(body['round']),body.get('second'),body,body.get('third'),body.get('fourth'))
+@@ -469,7 +484,14 @@
+         if not labels:raise ValueError('Aguarde um trecho contínuo após a reconexão')
+         with ThreadPoolExecutor(max_workers=2) as pool:
+             embedded=r.get('networkAudio',[False]*4)
+-            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps'],r.get('profiles')==['economy'],embedded['ABCD'.index(label or 'A')]) for label in labels]
++            jobs=[]
++            for label in labels:
++                camera='ABCD'.index(label or 'A')
++                selected=[f.with_name(label+f.name) for f in files]
++                network=bool(camera<len(embedded) and embedded[camera])
++                previous=poi_margin(r,selected,camera,number) if network else None
++                jobs.append(pool.submit(capture,selected,r['fps'],r.get('profiles')==['economy'],network,previous=previous))
++
+         if any(job.exception() for job in jobs):
+             for job in jobs:
+                 if not job.exception():job.result().unlink(missing_ok=True)
