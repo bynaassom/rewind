@@ -1,0 +1,65 @@
+{
+  "continuous": {
+    "pcm_equal": true,
+    "video_equal": true,
+    "control_seconds": 0.23013920802623034,
+    "candidate_seconds": 0.546517875045538,
+    "detected": false,
+    "events_ms": [
+      0.0,
+      1002.0,
+      2005.0,
+      3008.0,
+      4010.0
+    ]
+  },
+  "mixed": {
+    "pcm_equal": true,
+    "video_equal": true,
+    "control_seconds": 0.24049370898865163,
+    "candidate_seconds": 0.522211542003788,
+    "detected": false,
+    "events_ms": [
+      0.0,
+      1002.0,
+      2005.0,
+      2026.0,
+      3050.0,
+      4074.0
+    ]
+  },
+  "crossing": {
+    "pcm_equal": true,
+    "video_equal": true,
+    "control_seconds": 0.25283508305437863,
+    "candidate_seconds": 0.4643369580153376,
+    "detected": false,
+    "events_ms": [
+      0.0
+    ]
+  },
+  "margin": {
+    "pcm_equal": true,
+    "video_equal": true,
+    "control_seconds": 0.4396429159678519,
+    "candidate_seconds": 0.6286684159422293,
+    "detected": false,
+    "events_ms": [
+      0.0,
+      970.0,
+      1973.0,
+      2976.0
+    ]
+  },
+  "return": {
+    "pcm_equal": true,
+    "video_equal": true,
+    "control_seconds": 0.37723699992056936,
+    "candidate_seconds": 0.5275616670260206,
+    "detected": false,
+    "events_ms": [
+      1213.0,
+      3213.0
+    ]
+  }
+}
