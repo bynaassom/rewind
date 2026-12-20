@@ -301,30 +301,127 @@ def start(fps,fight,number,second=None,config=None,third=None,fourth=None):
         stop()
         raise
 
-def capture(files,source_fps,economy=False,network_audio=False):
+def audio_anchors(files,folder,deadline=None,audio_index=0):
+    # One metadata probe plus one bounded packet-only batch, never decode.
+    import math
+    from fractions import Fraction
+    deadline=deadline if deadline is not None else time.monotonic()+3
+    def remaining():
+        left=deadline-time.monotonic()
+        if left<=0:raise ValueError('Prazo de análise de áudio excedido')
+        return left
+    if not 1<=len(files)<=31:raise ValueError('Limite de 30 segmentos')
+    info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
+        'stream=codec_type,channels,start_time','-of','json',str(files[audio_index])],timeout=remaining()))['streams']
+    audio=next((t for t in info if t['codec_type']=='audio'),{})
+    if not audio.get('channels'):return [info]*len(files)
+    cmd=['ffmpeg','-v','error','-nostdin','-copyts']
+    for f in files:cmd+=['-i',str(f)]
+    outputs=[folder/f'anchor{i}.crc' for i in range(len(files))]
+    for i,out in enumerate(outputs):
+        cmd+=['-map',f'{i}:v:0','-c','copy','-frames:v','1','-f','framecrc',str(out)]
+    subprocess.run(cmd,check=True,timeout=remaining(),stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+    tracks=[]
+    for out in outputs:
+        text=out.read_text()
+        tb=re.search(r'^#tb 0: (.+)$',text,re.M)
+        packet=next((l for l in text.splitlines() if l and not l.startswith('#')),None)
+        if not tb or not packet:raise ValueError('Sem início de vídeo válido')
+        start=float(int(packet.split(',')[2])*Fraction(tb[1]))
+        if not math.isfinite(start):raise ValueError('Início de vídeo inválido')
+        tracks.append([dict(codec_type='video',start_time=str(start)),audio])
+    return tracks
+
+def poi_margin(run,files,camera,number):
+    # Use the same in-memory session snapshot as the POI planner.
+    try:
+        first=files[0];match=re.fullmatch(r'([BCD]?)([0-9]{8})\.ts',first.name)
+        if not match or ['','B','C','D'][camera]!=match[1]:return None
+        start=int(match[2])
+        if start<=0:return None
+        if any(start-1<hi and start>lo for lo,hi in
+               run.get('gaps',[])+run.get('breaks',{}).get(str(camera),[])):return None
+        rounds=run['rounds']
+        if any(start-1<at<=start for at,num in rounds):return None
+        if next(num for at,num in reversed(rounds) if at<start)!=number:return None
+        return first.with_name(f'{match[1]}{start-1:08}.ts')
+    except (ValueError,TypeError,KeyError,IndexError,AttributeError,StopIteration):return None
+
+def capture(files,source_fps,economy=False,network_audio=False,previous=None):
+    if not 1<=len(files)<=30:raise ValueError('Corte deve ter até 30 segundos')
+    # Caller opts in. Invalid or unavailable margin preserves the old path.
+    margin=None
+    if network_audio and previous is not None:
+        try:
+            first=Path(files[0]).resolve(strict=True); prior=Path(previous).resolve(strict=True)
+            match=re.fullmatch(r'([BCD]?)([0-9]{8})\.ts',first.name)
+            if (match and int(match[2])>0 and prior.parent==first.parent
+                    and prior.name==f'{match[1]}{int(match[2])-1:08}.ts'
+                    and prior.is_file() and not Path(previous).is_symlink()):
+                manifest=first.parent/'fight.json'
+                valid=False
+                if manifest.exists():
+                    run=json.loads(manifest.read_text())
+                    at=int(match[2]);camera=['','B','C','D'].index(match[1])
+                    intervals=run.get('gaps',[])+run.get('breaks',{}).get(str(camera),[])
+                    valid=not any(at-1<hi and at>lo for lo,hi in intervals)
+                if valid:margin=prior
+        except (OSError,ValueError,TypeError,KeyError,AttributeError):pass
     size = len(files)
     path = DATA / (uuid.uuid4().hex+'.mp4')
     with TemporaryDirectory() as folder:
         d = Path(folder)
         for i, f in enumerate(files):
             (d/f'{i}.ts').symlink_to(f.resolve())
-        (d/'lista.txt').write_text(''.join(f'file {i}.ts\nduration 1\n' for i in range(size)))
         audio='0:a:0'
-        if network_audio:
-            # An advertised but empty AAC stream has no decoder parameters.
-            # Generate silence for a cut starting in that gap.
-            probe=subprocess.check_output(['ffprobe','-v','error','-select_streams','a',
-                '-show_entries','stream=channels','-of','json',str(files[0])],timeout=3)
-            tracks=json.loads(probe)['streams']
-            if not tracks or not tracks[0].get('channels'):
-                audio='1:a:0'
-        silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' else []
+        deadline=time.monotonic()+3
+        # Selected segments are mandatory; optional margin never consumes their budget.
+        metadata=audio_anchors(files,d,deadline) if network_audio else []
+        margin_metadata=[]
+        if margin and next((t.get('channels') for t in metadata[0] if t['codec_type']=='audio'),None):
+            try:
+                md=d/'margin';md.mkdir()
+                margin_metadata=audio_anchors([margin],md,deadline)
+                if not next((t.get('channels') for t in margin_metadata[0] if t['codec_type']=='audio'),None):
+                    margin=None
+            except (ValueError,KeyError,OSError,subprocess.SubprocessError):
+                margin=None
+        else:
+            margin=None
+        entries=[]
+        for i,f in enumerate(files):
+            entries.append(f'file {i}.ts\n')
+            if network_audio and audio=='0:a:0':
+                # A fallback silence track may precede video after an AAC outage.
+                # Anchor every segment to its first picture, not the earliest PID.
+                tracks=metadata[i]
+                if i==0:
+                    first=next((t for t in tracks if t['codec_type']=='audio'),{})
+                    if not first.get('channels'):audio='1:a:0'
+                if audio=='0:a:0':
+                    start=next(t['start_time'] for t in tracks if t['codec_type']=='video')
+                    entries.append(f'inpoint {float(start):.6f}\n')
+            entries.append('duration 1\n')
+        (d/'lista.txt').write_text(''.join(entries))
+        margin_inputs=[]
+        audio_filter_offset=0
+        if margin and audio=='0:a:0':
+            tracks=margin_metadata[0]
+            first_audio=next((t for t in tracks if t['codec_type']=='audio'),{})
+            if first_audio.get('channels'):
+                (d/'previous.ts').symlink_to(margin)
+                start=next(t['start_time'] for t in tracks if t['codec_type']=='video')
+                (d/'audio.txt').write_text(f'file previous.ts\ninpoint {float(start):.6f}\nduration 1\n'+''.join(entries))
+                margin_inputs=['-f','concat','-i',str(d/'audio.txt')]
+                audio='1:a:0';audio_filter_offset=48000
+        keep_pts=['-copyts'] if network_audio and (audio=='0:a:0' or margin_inputs) else []
+        silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' and not margin_inputs else []
         step=90000//source_fps
         try:
-            subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-f','concat',
-                '-i',str(d/'lista.txt'),*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
+            subprocess.run(['ffmpeg','-v','error','-nostdin','-n',*keep_pts,'-f','concat',
+                '-i',str(d/'lista.txt'),*margin_inputs,*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
-                f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
+                f'aresample=async=1:first_pts=0,apad,atrim=start_sample={audio_filter_offset}:end_sample={audio_filter_offset+48000*size},asetpts=PTS-STARTPTS',
                 '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)
             n, _, dur = analisar(path,'Captura')
             if n!=size*source_fps or dur<size:
@@ -389,7 +486,14 @@ def action(c, op, body):
         if not labels:raise ValueError('Aguarde um trecho contínuo após a reconexão')
         with ThreadPoolExecutor(max_workers=2) as pool:
             embedded=r.get('networkAudio',[False]*4)
-            jobs=[pool.submit(capture,[f.with_name(label+f.name) for f in files],r['fps'],r.get('profiles')==['economy'],embedded['ABCD'.index(label or 'A')]) for label in labels]
+            jobs=[]
+            for label in labels:
+                camera='ABCD'.index(label or 'A')
+                selected=[f.with_name(label+f.name) for f in files]
+                network=bool(camera<len(embedded) and embedded[camera])
+                previous=poi_margin(r,selected,camera,number) if network else None
+                jobs.append(pool.submit(capture,selected,r['fps'],r.get('profiles')==['economy'],network,previous=previous))
+
         if any(job.exception() for job in jobs):
             for job in jobs:
                 if not job.exception():job.result().unlink(missing_ok=True)
