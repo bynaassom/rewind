@@ -1,0 +1,62 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -345,6 +345,36 @@
+         return first.with_name(f'{match[1]}{start-1:08}.ts')
+     except (ValueError,TypeError,KeyError,IndexError,AttributeError,StopIteration):return None
+ 
++def late_audio(files, folder, deadline):
++    # Called only when the first selected segment has no audio stream.
++    import math
++    tracks=[]
++    for f in files:
++        left=deadline-time.monotonic()
++        if left<=0:raise ValueError('Prazo de análise de áudio excedido')
++        info=json.loads(subprocess.check_output(['ffprobe','-v','error','-show_entries',
++            'stream=codec_type,start_time,channels','-of','json',str(f)],timeout=left))['streams']
++        video=next(t for t in info if t['codec_type']=='video')
++        start=float(video['start_time'])
++        if not math.isfinite(start):raise ValueError('Início de vídeo inválido')
++        tracks.append((start,next((t.get('channels',0) for t in info if t['codec_type']=='audio'),0)))
++    if not any(present for _,present in tracks):return None
++    cmd=['ffmpeg','-v','error','-nostdin','-copyts']
++    for f in files:cmd+=['-i',str(f)]
++    filters=[]
++    for i,(start,present) in enumerate(tracks):
++        if present:
++            # Duplicate mono at unity gain instead of the default -3 dB upmix.
++            layout='pan=stereo|c0=c0|c1=c0' if present==1 else 'aformat=channel_layouts=stereo'
++            filters.append(f'[{i}:a:0]asetpts=PTS-({start:.9f})/TB,aresample=48000:async=1:first_pts=0,{layout},apad,atrim=end_sample=48000,asetpts=PTS-STARTPTS[a{i}]')
++        else:filters.append(f'anullsrc=r=48000:cl=stereo,atrim=end_sample=48000[a{i}]')
++    filters.append(''.join(f'[a{i}]' for i in range(len(files)))+f'concat=n={len(files)}:v=0:a=1[out]')
++    out=folder/'late.wav'
++    left=deadline-time.monotonic()
++    if left<=0:raise ValueError('Prazo de análise de áudio excedido')
++    subprocess.run(cmd+['-filter_complex',';'.join(filters),'-map','[out]','-c:a','pcm_s16le',str(out)],check=True,timeout=left,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
++    return out
++
+ def capture(files,source_fps,economy=False,network_audio=False,previous=None):
+     if not 1<=len(files)<=30:raise ValueError('Corte deve ter até 30 segundos')
+     # Caller opts in. Invalid or unavailable margin preserves the old path.
+@@ -375,6 +405,13 @@
+         deadline=time.monotonic()+3
+         # Selected segments are mandatory; optional margin never consumes their budget.
+         metadata=audio_anchors(files,d,deadline) if network_audio else []
++        late=None
++        if network_audio and not next((t.get('channels') for t in metadata[0] if t['codec_type']=='audio'),None):
++            try:
++                late=late_audio(files,d,deadline)
++            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):
++                # Optional recovery cannot invalidate an otherwise valid silent POI.
++                late=None
+         margin_metadata=[]
+         if margin and next((t.get('channels') for t in metadata[0] if t['codec_type']=='audio'),None):
+             try:
+@@ -414,6 +451,8 @@
+                 audio='1:a:0';audio_filter_offset=48000
+         keep_pts=['-copyts'] if network_audio and (audio=='0:a:0' or margin_inputs) else []
+         silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' and not margin_inputs else []
++        if late is not None:
++            silence=['-i',str(late)]
+         step=90000//source_fps
+         try:
+             subprocess.run(['ffmpeg','-v','error','-nostdin','-n',*keep_pts,'-f','concat',
