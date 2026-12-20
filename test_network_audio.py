@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as tmp:
     proto=sys.argv[1] if len(sys.argv)>1 else 'udp'
     mode=sys.argv[2] if len(sys.argv)>2 else 'enabled'
     fps=int(sys.argv[3]) if len(sys.argv)>3 else 30
-    assert proto in ('udp','srt') and mode in ('enabled','disabled','missing') and fps in (30,60)
+    assert proto in ('udp','srt') and mode in ('enabled','disabled','missing','drop','outage') and fps in (30,60)
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
@@ -24,25 +24,52 @@ with tempfile.TemporaryDirectory() as tmp:
         if mode!='missing':
             cmd+=['-f','lavfi','-i',r'sine=frequency=880:sample_rate=48000,volume=0:enable=not(between(mod(t\,1)\,0.4\,0.5))']
         cmd+=['-t','9','-c:v','libx264','-preset','ultrafast','-g',str(fps//2),'-c:a','aac','-f','mpegts']
-        if proto=='srt':
+        if mode in ('drop','outage'):
+            assert proto=='udp'
+            # Remove only the AAC PID. Leave PAT, PMT and video timing intact.
+            import threading
+            sender=sp.Popen(cmd+['-'],stdout=sp.PIPE)
+            children.append(sender)
+            drops=[]
+            def relay():
+                with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as out:
+                    n=0
+                    while packet:=sender.stdout.read(188):
+                        pid=((packet[1]&31)<<8)|packet[2]
+                        if pid==256 and packet[1]&64:n+=1
+                        if pid==257 and fps<=n<(4 if mode=='drop' else 8)*fps:
+                            drops.append(n)
+                            continue
+                        out.sendto(packet,('127.0.0.1',port))
+            thread=threading.Thread(target=relay,daemon=True)
+            thread.start()
+        elif proto=='srt':
             sender=sp.Popen(cmd+['-'],stdout=sp.PIPE)
             children.append(sender)
             children.append(sp.Popen(['srt-live-transmit','-c:1316','file://con',f'srt://127.0.0.1:{port}?mode=caller'],stdin=sender.stdout,stdout=sp.DEVNULL))
             sender.stdout.close()
         else:
             children.append(sp.Popen(cmd+[f'udp://127.0.0.1:{port}?pkt_size=1316']))
-        deadline=time.monotonic()+9
-        while not (folder/'00000003.ts').exists():
+        deadline=time.monotonic()+(6.5 if mode=='outage' else 9)
+        end={'drop':6,'outage':4}.get(mode,3)
+        while not (folder/f'{end:08d}.ts').exists():
             assert time.monotonic()<deadline, list(folder.iterdir())
             time.sleep(.05)
-        clip=c.capture([folder/f'{i:08d}.ts' for i in (1,2)],fps)
+        clip=c.capture([folder/f'{i:08d}.ts' for i in ((2,3) if mode in ('drop','outage') else (1,2))],fps,network_audio=mode!="disabled")
         def decode(*args):
             return sp.check_output(['ffmpeg','-v','error','-xerror','-i',str(clip),*args,'-'])
         v=decode('-vf','scale=1:1','-pix_fmt','gray','-f','rawvideo')
         assert len(v)==2*fps,len(v)
         a=array.array('h',decode('-ac','1','-ar','48000','-f','s16le'))
         assert 96000<=len(a)<97024,len(a)
-        if mode in ('disabled','missing'):assert not any(a)
+        if mode=='drop':
+            assert drops and not any(a[:48000])
+            clip=c.capture([folder/'00000004.ts',folder/'00000005.ts'],fps,network_audio=mode!="disabled")
+            recovered=array.array('h',decode('-ac','1','-ar','48000','-f','s16le'))
+            assert max(recovered)>500
+            print('dropped audio packets',len(drops),'tone resumed')
+        elif mode=='outage':assert drops and not any(a)
+        elif mode in ('disabled','missing'):assert not any(a)
         else:
             for i in range(2):
                 flash=next(k for k in range(i*fps,i*fps+fps) if v[k]>180)
@@ -55,4 +82,5 @@ with tempfile.TemporaryDirectory() as tmp:
         for child in reversed(children):
             if child.poll() is None:child.kill()
             child.wait()
+        if mode in ('drop','outage') and children:thread.join(timeout=1)
         c.stop()
