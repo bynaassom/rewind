@@ -1,0 +1,41 @@
+0.002 0 None
+Media path: 'file://con' --> 'srt://127.0.0.1:62993?mode=caller'
+SRT target connected
+0.613 1 0.404667
+relay 60 0.67
+relay 120 1.68
+1.707 2 1.604667
+relay 180 2.68
+2.764 3 2.654667
+3.576 4 3.521333
+relay 240 3.68
+relay 300 4.68
+relay 360 5.68
+relay 420 6.67
+7.276 5 4.254667
+relay 480 7.68
+8.225 6 5.288
+relay 540 8.68
+relay 600 9.68
+program,stream,0,1.538667,1.000000
+stream,1,1.592000,0.853333
+stream,2,1.400000,0.746667
+
+stream,0,1.538667,1.000000
+stream,1,1.592000,0.853333
+stream,2,1.400000,0.746667
+
+program,stream,0,1.514667,1.000000
+stream,1,1.656000,0.768000
+stream,2,1.400000,0.746667
+
+stream,0,1.514667,1.000000
+stream,1,1.656000,0.768000
+stream,2,1.400000,0.746667
+
+offset ms 159.33
+flash 25 tone 27648
+offset ms 162.0
+flash 85 tone 75776
+dropped audio packets 42 tone resumed
+srt drop 120 frames OK

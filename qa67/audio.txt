@@ -1,0 +1,56 @@
+sync.py srt drop 60
+0.002 0 None
+Media path: 'file://con' --> 'srt://127.0.0.1:59579?mode=caller'
+SRT target connected
+0.453 1 0.188
+relay 60 0.68
+1.507 2 1.504667
+relay 120 1.67
+2.522 3 2.504667
+relay 180 2.68
+3.523 4 3.521333
+relay 240 3.68
+relay 300 4.68
+relay 360 5.68
+relay 420 6.68
+7.052 5 4.338
+relay 480 7.68
+7.952 6 5.288
+relay 540 8.59
+offset ms 20.67
+offset ms 23.33
+dropped audio packets 42 tone resumed
+srt drop 120 frames OK
+result=0
+test_network_audio.py udp enabled 30
+audio minus video ms -37.33
+audio minus video ms -34.67
+udp enabled 60 frames OK
+result=0
+test_network_audio.py srt enabled 60
+Media path: 'file://con' --> 'srt://127.0.0.1:61012?mode=caller'
+SRT target connected
+audio minus video ms -4.0
+audio minus video ms -1.33
+srt enabled 120 frames OK
+result=0
+test_network_audio.py udp outage 60
+udp outage 120 frames OK
+result=0
+test_network_audio.py udp missing 30
+udp missing 60 frames OK
+result=0
+test_network_channels.py 0
+Media path: 'file://con' --> 'srt://127.0.0.1:54665?mode=caller'
+SRT target connected
+[{'gaps': 0, 'ms': 0, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': 1, 'stale': False, 'waiting': False}]
+POI 00:06 A 3036
+POI 00:06 B 0
+result=0
+test_network_channels.py 1
+Media path: 'file://con' --> 'srt://127.0.0.1:62749?mode=caller'
+SRT target connected
+[{'gaps': 0, 'ms': 0, 'stale': False, 'waiting': False}, {'gaps': 0, 'ms': 23, 'stale': False, 'waiting': False}]
+POI 00:06 A 0
+POI 00:06 B 3079
+result=0

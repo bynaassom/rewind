@@ -1,0 +1,42 @@
+--- a/engine/console.py
++++ b/engine/console.py
+@@ -306,20 +306,29 @@
+         d = Path(folder)
+         for i, f in enumerate(files):
+             (d/f'{i}.ts').symlink_to(f.resolve())
+-        (d/'lista.txt').write_text(''.join(f'file {i}.ts\nduration 1\n' for i in range(size)))
+         audio='0:a:0'
+-        if network_audio:
+-            # An advertised but empty AAC stream has no decoder parameters.
+-            # Generate silence for a cut starting in that gap.
+-            probe=subprocess.check_output(['ffprobe','-v','error','-select_streams','a',
+-                '-show_entries','stream=channels','-of','json',str(files[0])],timeout=3)
+-            tracks=json.loads(probe)['streams']
+-            if not tracks or not tracks[0].get('channels'):
+-                audio='1:a:0'
++        entries=[]
++        for i,f in enumerate(files):
++            entries.append(f'file {i}.ts\n')
++            if network_audio and audio=='0:a:0':
++                # A fallback silence track may precede video after an AAC outage.
++                # Anchor every segment to its first picture, not the earliest PID.
++                probe=subprocess.check_output(['ffprobe','-v','error','-show_entries',
++                    'stream=codec_type,channels,start_time','-of','json',str(f)],timeout=3)
++                tracks=json.loads(probe)['streams']
++                if i==0:
++                    first=next((t for t in tracks if t['codec_type']=='audio'),{})
++                    if not first.get('channels'):audio='1:a:0'
++                if audio=='0:a:0':
++                    start=next(t['start_time'] for t in tracks if t['codec_type']=='video')
++                    entries.append(f'inpoint {float(start):.6f}\n')
++            entries.append('duration 1\n')
++        (d/'lista.txt').write_text(''.join(entries))
++        keep_pts=['-copyts'] if network_audio and audio=='0:a:0' else []
+         silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' else []
+         step=90000//source_fps
+         try:
+-            subprocess.run(['ffmpeg','-v','error','-nostdin','-n','-f','concat',
++            subprocess.run(['ffmpeg','-v','error','-nostdin','-n',*keep_pts,'-f','concat',
+                 '-i',str(d/'lista.txt'),*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
+                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
+                 f'aresample=async=1:first_pts=0,apad,atrim=end_sample={48000*size}',
