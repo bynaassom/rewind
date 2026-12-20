@@ -1,0 +1,1542 @@
+{
+  "continuous": {
+    "segments": [
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "1.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "1.400000",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "1.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "1.400000",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          9.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "2.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "2.424000",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "2.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "2.424000",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          9.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "3.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "3.426667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "3.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "3.426667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          9.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "4.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "4.429333",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "4.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "4.429333",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          9.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "5.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "5.432000",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "5.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "5.432000",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      }
+    ],
+    "output_events_ms": [
+      0.0,
+      1002.0,
+      2005.0,
+      3008.0,
+      4010.0
+    ],
+    "output": "/private/tmp/rewind-qa77/sessao/4d882efeaafa4b32b0941a7f9baaa490.mp4",
+    "output_pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        }
+      ]
+    }
+  },
+  "restarted": {
+    "segments": [
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "1.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "1.400000",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "1.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "1.400000",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "2.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "2.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "2.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "2.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "3.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "3.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "3.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "3.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "4.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "4.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "4.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "4.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "5.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "5.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "5.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "5.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      }
+    ],
+    "output_events_ms": [
+      0.0,
+      1024.0,
+      2048.0,
+      3072.0,
+      4096.0
+    ],
+    "output": "/private/tmp/rewind-qa77/sessao/7d2b31360d5649f1bb5e1a5d371ea9bb.mp4",
+    "output_pts": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_type": "video",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        },
+        {
+          "codec_type": "audio",
+          "start_time": "0.000000",
+          "duration": "5.000000"
+        }
+      ]
+    }
+  },
+  "QA74_C": {
+    "segments": [
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "1.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "1.400000",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "1.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "1.400000",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "2.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "2.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "2.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "2.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "3.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "3.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "3.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "3.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "4.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "4.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "4.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "4.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "5.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "5.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "5.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "5.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "6.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "6.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "6.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "6.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "7.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "7.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "7.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "7.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "8.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "8.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "8.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "8.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "9.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "9.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "9.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "9.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "10.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "10.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "10.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "10.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "11.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "11.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "11.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "11.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "12.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "12.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "12.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "12.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "13.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "13.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "13.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "13.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "14.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "14.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "14.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "14.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "15.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "15.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "15.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "15.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      }
+    ],
+    "output_events_ms": [
+      0.0,
+      1024.0,
+      2048.0,
+      3072.0,
+      4096.0,
+      5098.0,
+      6024.0,
+      7048.0,
+      8072.0,
+      9096.0,
+      10098.0,
+      11024.0,
+      12048.0,
+      13072.0,
+      14096.0
+    ],
+    "output": "/private/tmp/rewind-qa77/sessao/83746b42390a4bf396f6f4494c36f385.mp4"
+  },
+  "QA74_D": {
+    "segments": [
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "1.421333",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "1.400000",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "1.421333",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "1.400000",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "2.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "2.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "2.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "2.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "3.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "3.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "3.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "3.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "4.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "4.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "4.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "4.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "5.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "5.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "5.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "5.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "6.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "6.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "6.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "6.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "7.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "7.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "7.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "7.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "8.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "8.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "8.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "8.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "9.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "9.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "9.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "9.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "10.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "10.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "10.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "10.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "11.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "11.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "11.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "11.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "12.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "12.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "12.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "12.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "13.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "13.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "13.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "13.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "14.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "14.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "14.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "14.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      },
+      {
+        "events_ms": [
+          21.0
+        ],
+        "pts": {
+          "programs": [
+            {
+              "streams": [
+                {
+                  "codec_type": "video",
+                  "start_time": "15.400000",
+                  "duration": "1.000000"
+                },
+                {
+                  "codec_type": "audio",
+                  "start_time": "15.378667",
+                  "duration": "0.746667"
+                }
+              ]
+            }
+          ],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_type": "video",
+              "start_time": "15.400000",
+              "duration": "1.000000"
+            },
+            {
+              "codec_type": "audio",
+              "start_time": "15.378667",
+              "duration": "0.746667"
+            }
+          ]
+        }
+      }
+    ],
+    "output_events_ms": [
+      0.0,
+      1024.0,
+      2048.0,
+      3072.0,
+      4096.0,
+      5098.0,
+      6024.0,
+      7048.0,
+      8072.0,
+      9096.0,
+      10098.0,
+      11024.0,
+      12048.0,
+      13072.0,
+      14096.0
+    ],
+    "output": "/private/tmp/rewind-qa77/sessao/703d6bd72b784addbf1114570f5e1bcf.mp4"
+  }
+}
