@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/"main.swift").write_text("""
 import AVFoundation
 import AppKit
-let stopping = CommandLine.arguments[1] == "stop"
+let mode = CommandLine.arguments[1]
 let feed = LocalFeed(fullHD:true)
 feed.destination = ProgramRoute.ndi.rawValue
 let pipe = Pipe()
@@ -30,10 +30,15 @@ feed.cutPending = true
 submit(17)
 var bytes = pipe.fileHandleForReading.readData(ofLength:4096)
 precondition(bytes.count == 4096)
-submit(34)
-if stopping {
+if mode != "freeze" {submit(34)}
+switch mode {
+case "stop":
     feed.stop()
-} else {
+case "freeze", "black":
+    if mode == "black" {feed.bindItem(nil)}
+    precondition(feed.sendFrame(missed:0))
+    feed.worker.async {try? feed.writer?.close()}
+default:
     feed.bindItem(nil)
     feed.cutPending = true
     submit(51)
@@ -42,7 +47,8 @@ if stopping {
 }
 bytes.append(pipe.fileHandleForReading.readDataToEndOfFile())
 feed.worker.sync {}
-let expected:[UInt8] = stopping ? [17] : [17,51,68]
+let sequences:[String:[UInt8]] = ["stop":[17], "switch":[17,51,68], "freeze":[17,17], "black":[17,0]]
+let expected = sequences[mode]!
 let size = feed.width*feed.height*4
 precondition(bytes.count == size*expected.count)
 for (i,id) in expected.enumerated() {
@@ -54,6 +60,6 @@ print(CommandLine.arguments[1],expected)
     subprocess.run(["swiftc", "-suppress-warnings", "Feed.swift", "main.swift", "-o", "check"],
                    cwd=root, check=True, timeout=60)
     for cue in ("0", "1"):
-        for mode in ("switch", "stop"):
+        for mode in ("switch", "stop", "freeze", "black"):
             subprocess.run(["./check", mode], cwd=root, check=True, timeout=10,
                            env=dict(os.environ, RW_NDI_CUE=cue))
