@@ -482,15 +482,23 @@ def capture(files,source_fps,economy=False,network_audio=False,previous=None):
                 audio='1:a:0';audio_filter_offset=48000
         keep_pts=['-copyts'] if network_audio and (audio=='0:a:0' or margin_inputs) else []
         silence=['-f','lavfi','-t',str(size),'-i','anullsrc=r=48000:cl=stereo'] if audio=='1:a:0' and not margin_inputs else []
+        compensation=''
         if network_audio and late is None:
             probe_cache={}
+            timed_out=False
             try:
                 if restarted_aac(([margin] if margin_inputs else [])+list(files),deadline,probe_cache):
                     late=late_audio(files,d,deadline,probe_cache)
                     if late is not None:
                         audio='1:a:0';keep_pts=[];margin_inputs=[];audio_filter_offset=0
-            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):
+            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError) as exc:
+                timed_out=isinstance(exc,subprocess.TimeoutExpired)
                 late=None
+            # Also cover the budget running out between probes or before reconstruction.
+            # A 22 ms threshold tolerates one AAC frame at 48 kHz but catches
+            # a 24 ms overlap before it accumulates to FFmpeg's default 100 ms.
+            if keep_pts and (timed_out or time.monotonic()>=deadline):
+                compensation=':min_hard_comp=0.022'
         if late is not None:
             silence=['-i',str(late)]
         step=90000//source_fps
@@ -498,7 +506,7 @@ def capture(files,source_fps,economy=False,network_audio=False,previous=None):
             subprocess.run(['ffmpeg','-v','error','-nostdin','-n',*keep_pts,'-f','concat',
                 '-i',str(d/'lista.txt'),*margin_inputs,*silence,'-map','0:v:0','-map',audio,'-c:v','copy',*(['-tag:v','hvc1'] if economy else []),'-video_track_timescale','90000',
                 '-bsf:v',f'setts=ts=N*{step}:duration={step}','-af',
-                f'aresample=async=1:first_pts=0,apad,atrim=start_sample={audio_filter_offset}:end_sample={audio_filter_offset+48000*size},asetpts=PTS-STARTPTS',
+                f'aresample=async=1:first_pts=0{compensation},apad,atrim=start_sample={audio_filter_offset}:end_sample={audio_filter_offset+48000*size},asetpts=PTS-STARTPTS',
                 '-c:a','aac','-movflags','+faststart',str(path)],check=True,timeout=30)
             n, _, dur = analisar(path,'Captura')
             if n!=size*source_fps or dur<size:
