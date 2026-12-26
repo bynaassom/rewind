@@ -1,0 +1,9 @@
+before_probe eb963afa3a307abc [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+before_rebuild eb963afa3a307abc [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+rebuild_timeout eb963afa3a307abc [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+probe_error eb963afa3a307abc [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+Traceback (most recent call last):
+  File "/content/openbot/workspaces/rewind/aac84/qa84/edges.py", line 39, in <module>
+    assert not errors,errors
+           ^^^^^^^^^^
+AssertionError: ['before_probe', 'before_rebuild', 'rebuild_timeout']

@@ -1,0 +1,11 @@
+A normal probe_timeouts 0 seconds 2.332 pcm 67db83f12fa593d7 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+A timeout probe_timeouts 0 seconds 2.366 pcm 67db83f12fa593d7 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B normal probe_timeouts 0 seconds 2.384 pcm f89e2ae02606422b offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B timeout probe_timeouts 1 seconds 0.872 pcm 5ef003b893f129b8 offset_ms [0, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]
+C normal probe_timeouts 0 seconds 2.538 pcm c408a8771434e283 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C timeout probe_timeouts 1 seconds 0.933 pcm 6169e42311a94991 offset_ms [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C deadline probe_timeouts 1 seconds 3.695 pcm 6169e42311a94991 offset_ms [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+D normal probe_timeouts 0 seconds 2.568 pcm ef13b7c5a57c1ffb offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+D timeout probe_timeouts 1 seconds 0.97 pcm a54f78e9ecf97d31 offset_ms [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+continuous margin False ([], [4], '4968a3708ce0442e') ([], [4], '4968a3708ce0442e')
+continuous margin True ([], [0], 'bcbd4de3219a4d4d') ([], [0], 'bcbd4de3219a4d4d')

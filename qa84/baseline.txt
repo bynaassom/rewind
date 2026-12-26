@@ -1,0 +1,16 @@
+A normal probe_timeouts 0 seconds 2.251 pcm 67db83f12fa593d7 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+A timeout probe_timeouts 0 seconds 2.314 pcm 67db83f12fa593d7 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B normal probe_timeouts 0 seconds 2.369 pcm f89e2ae02606422b offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B timeout probe_timeouts 1 seconds 0.834 pcm f73faca6103d30c9 offset_ms [0, 24, 48, 72, 96, 0, 24, 48, 72, 96, 98, 24]
+C normal probe_timeouts 0 seconds 2.43 pcm c408a8771434e283 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C timeout probe_timeouts 1 seconds 0.892 pcm 931391b6b04ba55e offset_ms [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+C deadline probe_timeouts 1 seconds 3.621 pcm 931391b6b04ba55e offset_ms [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+D normal probe_timeouts 0 seconds 2.373 pcm ef13b7c5a57c1ffb offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+D timeout probe_timeouts 1 seconds 0.903 pcm 1bee76ee1c3eae86 offset_ms [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+continuous margin False ([], [4], '4968a3708ce0442e') ([], [4], '4968a3708ce0442e')
+continuous margin True ([], [0], 'bcbd4de3219a4d4d') ([], [0], 'bcbd4de3219a4d4d')
+Traceback (most recent call last):
+  File "/content/openbot/workspaces/rewind/aac84/qa84/sync.py", line 83, in <module>
+    assert not errors,errors
+           ^^^^^^^^^^
+AssertionError: [('B', 'timeout'), ('C', 'timeout'), ('C', 'deadline'), ('D', 'timeout')]
