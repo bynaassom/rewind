@@ -1,0 +1,18 @@
+C margin False normal c408a8771434e283 peak_ms 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C margin False error 6169e42311a94991 peak_ms 2 [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin False rebuild 6169e42311a94991 peak_ms 2 [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin False invalid 6169e42311a94991 peak_ms 2 [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin False io 6169e42311a94991 peak_ms 2 [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin True normal f894076dea1b26c9 peak_ms 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C margin True error dad4301f354b87ea peak_ms 2 [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin True rebuild dad4301f354b87ea peak_ms 2 [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin True invalid dad4301f354b87ea peak_ms 2 [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C margin True io dad4301f354b87ea peak_ms 2 [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+B margin False normal e602b90763c9eb45 peak_ms 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B margin False error 8d13cc0fbe346b0f peak_ms 2 [0, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]
+B margin False rebuild 8d13cc0fbe346b0f peak_ms 2 [0, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]
+B margin False invalid 8d13cc0fbe346b0f peak_ms 2 [0, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]
+B margin False io 8d13cc0fbe346b0f peak_ms 2 [0, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]
+continuous margin False ([], [4], '4968a3708ce0442e') ([], [4], '4968a3708ce0442e')
+continuous margin True ([], [0], 'bcbd4de3219a4d4d') ([], [0], 'bcbd4de3219a4d4d')
+mandatory probe error propagated

@@ -1,0 +1,23 @@
+C margin False normal c408a8771434e283 peak_ms 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C margin False error 931391b6b04ba55e peak_ms 98 [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+C margin False rebuild 931391b6b04ba55e peak_ms 98 [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+C margin False invalid 931391b6b04ba55e peak_ms 98 [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+C margin False io 931391b6b04ba55e peak_ms 98 [0, 24, 48, 72, 96, 98, 24, 48, 72, 96, 98, 24, 48, 72, 96]
+C margin True normal f894076dea1b26c9 peak_ms 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C margin True error eb963afa3a307abc peak_ms 98 [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+C margin True rebuild eb963afa3a307abc peak_ms 98 [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+C margin True invalid eb963afa3a307abc peak_ms 98 [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+C margin True io eb963afa3a307abc peak_ms 98 [24, 48, 72, 96, 98, 24, 48, 72, 96, 98]
+B margin False normal e602b90763c9eb45 peak_ms 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B margin False error b7947e78506d4417 peak_ms 98 [0, 24, 48, 72, 96, 0, 24, 48, 72, 96, 98, 24]
+B margin False rebuild b7947e78506d4417 peak_ms 98 [0, 24, 48, 72, 96, 0, 24, 48, 72, 96, 98, 24]
+B margin False invalid b7947e78506d4417 peak_ms 98 [0, 24, 48, 72, 96, 0, 24, 48, 72, 96, 98, 24]
+B margin False io b7947e78506d4417 peak_ms 98 [0, 24, 48, 72, 96, 0, 24, 48, 72, 96, 98, 24]
+continuous margin False ([], [4], '4968a3708ce0442e') ([], [4], '4968a3708ce0442e')
+continuous margin True ([], [0], 'bcbd4de3219a4d4d') ([], [0], 'bcbd4de3219a4d4d')
+mandatory probe error propagated
+Traceback (most recent call last):
+  File "/tmp/tmp.ObugxOrsaI/qa85/errors.py", line 87, in <module>
+    assert not failures, failures
+           ^^^^^^^^^^^^
+AssertionError: [('C', 0, 'error'), ('C', 0, 'rebuild'), ('C', 0, 'invalid'), ('C', 0, 'io'), ('C', 5, 'error'), ('C', 5, 'rebuild'), ('C', 5, 'invalid'), ('C', 5, 'io'), ('B', 0, 'error'), ('B', 0, 'rebuild'), ('B', 0, 'invalid'), ('B', 0, 'io')]

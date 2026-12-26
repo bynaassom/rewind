@@ -1,0 +1,49 @@
+before_probe dad4301f354b87ea [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+before_rebuild dad4301f354b87ea [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+rebuild_timeout dad4301f354b87ea [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+probe_error dad4301f354b87ea [2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+A normal probe_timeouts 0 seconds 2.482 pcm 67db83f12fa593d7 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+A timeout probe_timeouts 0 seconds 2.428 pcm 67db83f12fa593d7 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B normal probe_timeouts 0 seconds 2.565 pcm f89e2ae02606422b offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+B timeout probe_timeouts 1 seconds 0.986 pcm 5ef003b893f129b8 offset_ms [0, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2]
+C normal probe_timeouts 0 seconds 2.668 pcm c408a8771434e283 offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+C timeout probe_timeouts 1 seconds 0.926 pcm 6169e42311a94991 offset_ms [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+C deadline probe_timeouts 1 seconds 3.706 pcm 6169e42311a94991 offset_ms [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+D normal probe_timeouts 0 seconds 2.695 pcm ef13b7c5a57c1ffb offset_ms [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+D timeout probe_timeouts 1 seconds 0.861 pcm a54f78e9ecf97d31 offset_ms [0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
+continuous margin False ([], [4], '4968a3708ce0442e') ([], [4], '4968a3708ce0442e')
+continuous margin True ([], [0], 'bcbd4de3219a4d4d') ([], [0], 'bcbd4de3219a4d4d')
+ABCD broken - absent - saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 C', 'POI 00:03 D'] warning  error False
+ABCD broken C absent - saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 D'] warning Replay parcial · sem C error False
+ABCD broken A absent - saved ['POI 00:03 B', 'POI 00:03 C', 'POI 00:03 D'] warning Replay parcial · sem A error False
+ABCD broken BD absent - saved ['POI 00:03 A', 'POI 00:03 C'] warning Replay parcial · sem B, D error False
+ABCD broken ABC absent - saved ['POI 00:03 D'] warning Replay parcial · sem A, B, C error False
+ABCD broken ABCD absent - saved [] warning None error True
+A broken A absent - saved [] warning None error True
+A broken - absent - saved ['POI 00:03 '] warning  error False
+ABCD broken D absent B saved ['POI 00:03 A', 'POI 00:03 C'] warning Replay parcial · sem B, D error False
+ABCD broken - absent C saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 D'] warning Replay parcial · sem C error False
+AB broken B absent - saved ['PGM POI 00:03 A'] warning Replay parcial · sem B error False
+ABC broken A absent - saved ['POI 00:03 B', 'POI 00:03 C'] warning Replay parcial · sem A error False
+ABCD broken - absent A saved ['POI 00:03 B', 'POI 00:03 C', 'POI 00:03 D'] warning Replay parcial · sem A error False
+ABCD broken C absent - saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 D'] warning Replay parcial · sem C · Fonte recuperada error False
+PASS: 14 cases
+PASS gap barrier, recovery, history, health reset, syntax
+PASS frozen timestamp, independent channel, clock reset and stale reader
+PASS timeout boundary, duplicate after reset and resumed progress
+PASS short burst, pause, sustained duplicates and reset
+PASS sustained duration and stale duplicate boundaries
+5 150
+10 300
+15 450
+test_grace_deadline_and_other_sources (test_health_reconnect.RecoveryTest.test_grace_deadline_and_other_sources) ... ok
+test_backwards_clock_and_empty (test_health_sync.HealthSyncTest.test_backwards_clock_and_empty) ... ok
+test_distinct_reference_and_arrival_times (test_health_sync.HealthSyncTest.test_distinct_reference_and_arrival_times) ... ok
+test_old_reader_cannot_update_after_reset (test_health_sync.HealthSyncTest.test_old_reader_cannot_update_after_reset) ... ok
+test_reset_requires_new_baselines (test_health_sync.HealthSyncTest.test_reset_requires_new_baselines) ... ok
+test_stale_and_return (test_health_sync.HealthSyncTest.test_stale_and_return) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.024s
+
+OK
