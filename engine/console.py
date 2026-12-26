@@ -485,19 +485,19 @@ def capture(files,source_fps,economy=False,network_audio=False,previous=None):
         compensation=''
         if network_audio and late is None:
             probe_cache={}
-            timed_out=False
+            analysis_failed=False
             try:
                 if restarted_aac(([margin] if margin_inputs else [])+list(files),deadline,probe_cache):
                     late=late_audio(files,d,deadline,probe_cache)
                     if late is not None:
                         audio='1:a:0';keep_pts=[];margin_inputs=[];audio_filter_offset=0
-            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError) as exc:
-                timed_out=isinstance(exc,subprocess.TimeoutExpired)
+            except (OSError,ValueError,KeyError,TypeError,StopIteration,subprocess.SubprocessError):
+                analysis_failed=True
                 late=None
             # Also cover the budget running out between probes or before reconstruction.
             # A 22 ms threshold tolerates one AAC frame at 48 kHz but catches
             # a 24 ms overlap before it accumulates to FFmpeg's default 100 ms.
-            if keep_pts and (timed_out or time.monotonic()>=deadline):
+            if keep_pts and (analysis_failed or time.monotonic()>=deadline):
                 compensation=':min_hard_comp=0.022'
         if late is not None:
             silence=['-i',str(late)]
