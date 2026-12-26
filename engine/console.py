@@ -571,10 +571,11 @@ def action(c, op, body):
                 previous=poi_margin(r,selected,camera,number) if network else None
                 jobs.append(pool.submit(capture,selected,r['fps'],r.get('profiles')==['economy'],network,previous=previous))
 
-        if any(job.exception() for job in jobs):
-            for job in jobs:
-                if not job.exception():job.result().unlink(missing_ok=True)
-        paths=[job.result() for job in jobs]
+        # Keep camera identity even if A or a middle angle fails to render.
+        saved=[(label,job.result()) for label,job in zip(labels,jobs) if job.exception() is None]
+        if not saved:
+            raise jobs[0].exception()
+        labels,paths=zip(*saved)
         ids=[]
         with c.db:
             for j,path in enumerate(paths):
@@ -592,6 +593,9 @@ def action(c, op, body):
                     angles.link(c,ident,other,max(0,-delta),max(0,delta),'ABCD'[j])
         r['marks'].append([end,ident])
         buffer.save(key)
+        missing=[name for name in 'ABCD'[:total] if ('' if name=='A' else name) not in labels]
+        if missing:
+            return dict(id=ident,markWarning='Replay parcial · sem '+', '.join(missing))
         return dict(id=ident)
     elif op=='label_clips':
         ids, tint = body.get('ids'), body.get('tint')

@@ -82,6 +82,8 @@ try:
             if b['op']!='status':
                 with c.lock:
                     result.update(c.action(db,'status',{}))
+                    if 'markWarning' in result:
+                        result['warning']=' · '.join(filter(None,[result.pop('markWarning'),result.get('warning')]))
                     if b['op']!='state': result.update(c.action(db,'state',{}))
         except Exception as e:result={'error':str(e)}
         print(json.dumps(result),flush=True)
