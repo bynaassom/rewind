@@ -1,0 +1,19 @@
+PASS gap barrier, recovery, history, health reset, syntax
+PASS frozen timestamp, independent channel, clock reset and stale reader
+PASS timeout boundary, duplicate after reset and resumed progress
+PASS short burst, pause, sustained duplicates and reset
+PASS sustained duration and stale duplicate boundaries
+5 150
+10 300
+15 450
+test_grace_deadline_and_other_sources (test_health_reconnect.RecoveryTest.test_grace_deadline_and_other_sources) ... ok
+test_backwards_clock_and_empty (test_health_sync.HealthSyncTest.test_backwards_clock_and_empty) ... ok
+test_distinct_reference_and_arrival_times (test_health_sync.HealthSyncTest.test_distinct_reference_and_arrival_times) ... ok
+test_old_reader_cannot_update_after_reset (test_health_sync.HealthSyncTest.test_old_reader_cannot_update_after_reset) ... ok
+test_reset_requires_new_baselines (test_health_sync.HealthSyncTest.test_reset_requires_new_baselines) ... ok
+test_stale_and_return (test_health_sync.HealthSyncTest.test_stale_and_return) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.018s
+
+OK

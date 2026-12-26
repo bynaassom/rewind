@@ -1,0 +1,15 @@
+ABCD broken - absent - saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 C', 'POI 00:03 D'] warning  error False
+ABCD broken C absent - saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 D'] warning Replay parcial · sem C error False
+ABCD broken A absent - saved ['POI 00:03 B', 'POI 00:03 C', 'POI 00:03 D'] warning Replay parcial · sem A error False
+ABCD broken BD absent - saved ['POI 00:03 A', 'POI 00:03 C'] warning Replay parcial · sem B, D error False
+ABCD broken ABC absent - saved ['POI 00:03 D'] warning Replay parcial · sem A, B, C error False
+ABCD broken ABCD absent - saved [] warning None error True
+A broken A absent - saved [] warning None error True
+A broken - absent - saved ['POI 00:03 '] warning  error False
+ABCD broken D absent B saved ['POI 00:03 A', 'POI 00:03 C'] warning Replay parcial · sem B, D error False
+ABCD broken - absent C saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 D'] warning Replay parcial · sem C error False
+AB broken B absent - saved ['PGM POI 00:03 A'] warning Replay parcial · sem B error False
+ABC broken A absent - saved ['POI 00:03 B', 'POI 00:03 C'] warning Replay parcial · sem A error False
+ABCD broken - absent A saved ['POI 00:03 B', 'POI 00:03 C', 'POI 00:03 D'] warning Replay parcial · sem A error False
+ABCD broken C absent - saved ['POI 00:03 A', 'POI 00:03 B', 'POI 00:03 D'] warning Replay parcial · sem C · Fonte recuperada error False
+PASS: 14 cases
