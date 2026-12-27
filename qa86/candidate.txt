@@ -1,0 +1,2 @@
+{"trial": 0, "preview_ms": 269, "ready_ms": 3072, "median_rss_mib": 322.5, "max_threads": 108, "stop_ms": 64, "decode_first_ms": 184, "decode_max_gap_ms": 20, "frames": 180, "clips": 4, "max_skew_ms": 17}
+{"trial": 1, "preview_ms": 281, "ready_ms": 3087, "median_rss_mib": 321.1, "max_threads": 108, "stop_ms": 65, "decode_first_ms": 178, "decode_max_gap_ms": 19, "frames": 180, "clips": 4, "max_skew_ms": 12}
