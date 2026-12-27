@@ -1,0 +1,16 @@
+{"black_tail": 31, "hold": 27, "median_ms": 45.35, "mode": "recording", "motion_ms": 351.21, "opening_ms": 267.61, "p95_ms": 63.74, "peak_frame_gap_ms": 83.38, "received": 321, "sender": {"expired": 0, "full": 0, "late": 1, "peak": 3, "replaced": 0, "startup": 0}, "source_ids": 180, "speed": 1.0}
+{"black_tail": 31, "hold": 27, "median_ms": 41.49, "mode": "idle", "motion_ms": 207.95, "opening_ms": 141.05, "p95_ms": 42.09, "peak_frame_gap_ms": 51.55, "received": 306, "sender": {"expired": 0, "full": 0, "late": 0, "peak": 2, "replaced": 0, "startup": 0}, "source_ids": 180, "speed": 1.0}
+5 negative controls OK
+{"black_tail": 30, "hold": 27, "median_ms": 44.8, "mode": "recording", "motion_ms": 328.6, "opening_ms": 245.48, "p95_ms": 46.32, "peak_frame_gap_ms": 18.49, "received": 322, "sender": {"expired": 0, "full": 0, "late": 0, "peak": 2, "replaced": 0, "startup": 0}, "source_ids": 180, "speed": 1.0}
+{"black_tail": 31, "hold": 26, "median_ms": 53.95, "mode": "idle", "motion_ms": 232.57, "opening_ms": 149.31, "p95_ms": 58.91, "peak_frame_gap_ms": 21.3, "received": 307, "sender": {"expired": 0, "full": 0, "late": 0, "peak": 2, "replaced": 0, "startup": 0}, "source_ids": 180, "speed": 1.0}
+5 negative controls OK
+{"black_tail": 30, "hold": 28, "median_ms": 47.92, "mode": "recording", "motion_ms": 307.67, "opening_ms": 224.98, "p95_ms": 49.51, "peak_frame_gap_ms": 30.47, "received": 496, "sender": {"expired": 0, "full": 0, "late": 0, "peak": 3, "replaced": 0, "startup": 0}, "source_ids": 180, "speed": 0.5}
+{"black_tail": 30, "hold": 28, "median_ms": 40.92, "mode": "idle", "motion_ms": 231.93, "opening_ms": 165.8, "p95_ms": 44.76, "peak_frame_gap_ms": 60.72, "received": 486, "sender": {"expired": 0, "full": 0, "late": 2, "peak": 2, "replaced": 0, "startup": 0}, "source_ids": 180, "speed": 0.5}
+5 negative controls OK
+ff1d3f7fc4b5544cc6db6d74d0dac0396bb8d5e1db64fd725875f8c0cbdaf774  qa87/Trial.swift
+c7ef7b9f76dd9b42dbddc2bf27134c18d2f4f79413a95d9c572dba82b4774782  qa87/failure.txt
+750406ae4600552fbfa622f47c90bcdcfec60a8147dc846927fb3c102ce22288  qa87/normal.jsonl
+1c226856fa1e5112cd93c6fbf52ab60cfe925aece8b3240b2c003b1e8411c528  qa87/repeat.jsonl
+b661d3b4551cf5a3a1a5bea8cd3762e07d8f7d4f10491915490de2644385e92d  qa87/run.py
+9cfaf9a1d6d143ce6f1cad52f7bf6aafa27661161257dadb288720525ad02b88  qa87/slow.jsonl
+70cb5f9ca041dfc69fa1f0c7555fcc2ee733a6b80715e742f6fa79ef826385c7  qa87/verify.py
