@@ -1,0 +1,10 @@
+rolling pressure OK
+broken OK
+blocked OK
+hardware path true
+ffmpeg OK
+timeout OK
+stalled OK
+quit OK
+stopThenQuit OK
+normalSRT OK
