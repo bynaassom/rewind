@@ -1,0 +1,19 @@
+QA90 ABBA
+standard ID2 263.299 max read gap after 120 19.934
+early ID2 243.399 max read gap after 140 19.234
+early ID2 235.079 max read gap after 40 27.277
+standard ID2 244.811 max read gap after 167 19.778
+early minus standard (ms) {'ready': -18.377, 'firstCopy': -20.151, 'written': -20.148, 'motion': -19.9}
+early minus standard (ms) {'ready': -7.871, 'firstCopy': -9.741, 'written': -9.725, 'motion': -9.732}
+QA91 BAAB
+early {'bound': 6.534, 'lastUnknown': 181.818, 'ready': 187.112, 'firstCopy': 201.995, 'window': 5.294, 'bind_to_ready': 180.578, 'ready_to_copy': 14.883, 'copy_to_write': 22.921, 'prepared': 201.995, 'written': 224.916, 'play': 224.93, 'opening': 258.107, 'motion': 341.124, 'prepare_to_write': 22.921, 'write_to_motion': 116.208, 'gap': 20.026, 'hold': 27, 'black': 30} {'replaced': 0, 'full': 0, 'expired': 0, 'warmup': 0, 'peak': 1, 'startup': 0, 'late': 0, 'startupDelta': 0} ID1 count 5
+kernel ID1/ID2 258.059 341.083 max kernel gap after 128 20.02 max read gap after 128 20.026 same kernel gap 20.02 read lag at endpoints 0.064 0.07 max lag ID2..179 0.244
+standard {'bound': 2.529, 'lastUnknown': 90.139, 'ready': 95.654, 'firstCopy': 104.971, 'window': 5.515, 'bind_to_ready': 93.125, 'ready_to_copy': 9.317, 'copy_to_write': 22.537, 'prepared': 104.971, 'written': 127.508, 'play': 127.523, 'opening': 160.877, 'motion': 244.245, 'prepare_to_write': 22.537, 'write_to_motion': 116.737, 'gap': 20.829, 'hold': 27, 'black': 30} {'late': 0, 'replaced': 0, 'warmup': 0, 'startupDelta': 0, 'full': 0, 'expired': 0, 'peak': 1, 'startup': 0} ID1 count 5
+kernel ID1/ID2 160.827 244.185 max kernel gap after 140 20.833 max read gap after 140 20.829 same kernel gap 20.833 read lag at endpoints 0.066 0.062 max lag ID2..179 0.217
+standard {'bound': 6.323, 'lastUnknown': 124.882, 'ready': 130.8, 'firstCopy': 133.159, 'window': 5.918, 'bind_to_ready': 124.477, 'ready_to_copy': 2.359, 'copy_to_write': 22.335, 'prepared': 133.159, 'written': 155.494, 'play': 155.504, 'opening': 189.238, 'motion': 272.349, 'prepare_to_write': 22.335, 'write_to_motion': 116.855, 'gap': 21.58, 'hold': 27, 'black': 30} {'expired': 0, 'peak': 1, 'late': 0, 'replaced': 0, 'warmup': 0, 'full': 0, 'startup': 0, 'startupDelta': 0} ID1 count 5
+kernel ID1/ID2 189.141 272.284 max kernel gap after 169 21.124 max read gap after 169 21.58 same kernel gap 21.124 read lag at endpoints 0.058 0.514 max lag ID2..179 0.514
+early {'bound': 2.776, 'lastUnknown': 100.185, 'ready': 105.924, 'firstCopy': 122.451, 'window': 5.739, 'bind_to_ready': 103.148, 'ready_to_copy': 16.527, 'copy_to_write': 22.363, 'prepared': 122.451, 'written': 144.814, 'play': 144.825, 'opening': 178.206, 'motion': 261.626, 'prepare_to_write': 22.363, 'write_to_motion': 116.812, 'gap': 19.318, 'hold': 27, 'black': 30} {'startup': 0, 'expired': 0, 'full': 0, 'warmup': 0, 'peak': 1, 'replaced': 0, 'late': 0, 'startupDelta': 0} ID1 count 5
+kernel ID1/ID2 178.129 261.568 max kernel gap after 116 19.293 max read gap after 116 19.318 same kernel gap 19.293 read lag at endpoints 0.063 0.088 max lag ID2..179 0.56
+early minus standard (ms) {'ready': 91.458, 'firstCopy': 97.024, 'written': 97.408, 'motion': 96.879, 'kernel_motion': 96.898}
+early minus standard (ms) {'ready': -24.876, 'firstCopy': -10.708, 'written': -10.68, 'motion': -10.723, 'kernel_motion': -10.716}
+BAAB 4 x 180 markers OK, 56 negative controls OK
