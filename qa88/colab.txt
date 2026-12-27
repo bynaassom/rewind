@@ -1,0 +1,7 @@
+1.0 idle {'prepared': 139.607, 'written': 161.914, 'play': 161.928, 'opening': 195.253, 'motion': 278.604, 'prepare_to_write': 22.307, 'write_to_motion': 116.69, 'gap': 20.097, 'hold': 27, 'black': 30} {'late': 0, 'expired': 0, 'full': 0, 'replaced': 0, 'peak': 1, 'startup': 0}
+1.0 recording {'prepared': 195.676, 'written': 218.547, 'play': 218.559, 'opening': 251.385, 'motion': 334.893, 'prepare_to_write': 22.871, 'write_to_motion': 116.346, 'gap': 17.917, 'hold': 27, 'black': 30} {'replaced': 0, 'late': 0, 'startup': 0, 'full': 0, 'expired': 0, 'peak': 1}
+1.0 recording {'prepared': 364.618, 'written': 387.032, 'play': 387.057, 'opening': 421.09, 'motion': 520.894, 'prepare_to_write': 22.414, 'write_to_motion': 133.862, 'gap': 18.836, 'hold': 28, 'black': 31} {'startup': 0, 'late': 0, 'full': 0, 'replaced': 0, 'peak': 4, 'expired': 0}
+1.0 idle {'prepared': 112.348, 'written': 134.73, 'play': 134.742, 'opening': 168.083, 'motion': 251.104, 'prepare_to_write': 22.382, 'write_to_motion': 116.374, 'gap': 21.535, 'hold': 27, 'black': 30} {'replaced': 0, 'expired': 0, 'late': 0, 'peak': 1, 'full': 0, 'startup': 0}
+recording minus idle (ms) {'prepared': 56.069, 'prepare_to_write': 0.564, 'write_to_motion': -0.344, 'motion': 56.289}
+recording minus idle (ms) {'prepared': 252.27, 'prepare_to_write': 0.032, 'write_to_motion': 17.488, 'motion': 269.79}
+4 x 180 markers OK, 12 negative controls OK
