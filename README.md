@@ -6,7 +6,7 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.7.0 RC1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.7.0 RC2 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 Na Timeline, a miniatura de cada corte mostra o quadro de entrada. Arraste na régua para navegar na prévia. Use os botões de zoom para mudar a escala e a seta circular para restaurá-la. Em Área de trabalho, escolha A ou B e salve ou restaure o perfil. No inspetor, Reverter recupera a curva salva antes de aplicar uma mudança.
 
@@ -65,19 +65,15 @@ Configure as variáveis desejadas **antes** de rodar `bash build.sh`. A compila�
 - **SRT**: compile ou instale [SRT](https://github.com/Haivision/srt) com o utilitário `srt-live-transmit`. Defina `SRT_BIN` com o caminho absoluto desse executável. O empacotador aceita bibliotecas do sistema e dependências com caminhos absolutos sob `/opt/homebrew`. Use uma rede isolada, pois este modo não configura senha.
 - **NDI**: obtenha o [SDK do NDI](https://ndi.video/for-developers/ndi-sdk/) separadamente e instale o runtime em `/usr/local/lib/libndi.dylib`. Defina `NDI_INCLUDE` com o diretório que contém `Processing.NDI.Lib.h`. O runtime continua externo ao app.
 
-### Estabilidade da 0.6.9 RC1
+### Estabilidade da 0.7.0 RC2
 
-Em repouso, o console consulta o motor a cada 10 segundos. Durante a captura ou com saída ligada, consulta a cada meio segundo. A diferença entre fontes estima a deriva dos relógios descontando o tempo entre observações. Recalibre pelo mesmo movimento após reconectar.
+Ao iniciar a saída local (`LocalFeed`), o AVPlayer de programa é pré-aquecido de forma segura e cancelável, sem enviar quadros à saída nem bloquear cue, troca direta ou parada. Cortes válidos são preservados quando outro ângulo falha; o áudio de rede UDP/SRT é opcional, com limites para deriva AAC e recuperação de áudio tardio. Quadros NDI enfileirados são descartados após troca de corte ou parada. Também há perfis H.264 de treino validados.
 
-Passe o cursor sobre o estado da saída para ver a proporção de intervalos perdidos após o aquecimento.
-
-O envio NDI assíncrono é opcional. Inicie o binário com `RW_NDI_ASYNC=1` para alternar dois buffers, com uma imagem adicional em memória (cerca de 7,9 MiB em Full HD). Em duas execuções de cerca de seis segundos com um clipe local em 1080p60 a 50%, sem receptor, não houve descartes do emissor. Picos entre coleta e escrita de 43 ms no padrão e 44 ms no modo assíncrono. Sem evidência de ganho ou validação multicâmera.
+Essas verificações são de software no macOS. A homologação com capturadoras físicas, saída HDMI e OBS/NDI/SRT em equipamentos reais, hardware Shuttle e operação em evento real continua pendente.
 
 ### Programa e câmera lenta em Full HD
 
-No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
-
-Escolha uma saída em **Saídas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+No Mac, **Entradas → Captura Full HD · 1080p** controla a resolução de gravação e seleciona 60 fps; confira o formato físico de cada câmera. A fonte precisa fornecer essa cadência para ter 60 imagens originais por segundo. Isso não altera a resolução do programa: para saída 1080p60, ative separadamente **Saídas → Programa Full HD · 1080p60**. Sem essa opção, o programa permanece em 720p30. A importação e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída e encerre a captura antes de desativar cada opção desejada. Escolha um destino em **Saídas** e ligue pela barra principal. O envio é sem áudio. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 **Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
 

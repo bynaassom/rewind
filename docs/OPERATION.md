@@ -1,4 +1,4 @@
-# REWIND for Mac 0.6.2 RC2 · Operator guide
+# REWIND for Mac 0.7.0 RC2 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
 
@@ -18,9 +18,7 @@ This experimental build uses SwiftUI and AVFoundation. The local build bundles P
 
 ### Full HD program and slow motion
 
-On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
-
-Select program resolution and destination in **Saídas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+On Mac, **Entradas → Captura Full HD · 1080p** controls recording resolution and selects 60 fps; check each input format. The source must supply that rate for 60 distinct original frames per second. This does not change Program resolution: for 1080p60 output, separately enable **Saídas → Programa Full HD · 1080p60**. Without it, Program remains at 720p30. Short imports and ISO tails remain 720p. Stop program playback, output and capture before disabling either setting. Select a destination in **Saídas** and start it from the top bar; output is silent. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
 
 **M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
 
@@ -68,7 +66,7 @@ The footer and **Monitores** compare elapsed video time against A, starting at e
 
 A group POI may stall or fail during detection. Once the failed input drops out, history continues with the remaining sources. Partial POIs retain the original camera letters without automatically linking angles. A clip window spanning a failure excludes the affected angle.
 
-REWIND retries each input up to three times per take. Local cameras must keep the same device index and a unique name. If two devices share a name, select them manually in a new take. Monitor-only Multiview does not reconnect automatically.
+REWIND retries each input up to three times per failure cycle. The counter automatically rearms after 30 seconds of healthy operation. Local cameras must keep the same device index and a unique name. If two devices share a name, select them manually in a new take. Monitor-only Multiview does not reconnect automatically.
 
 After recovery, wait for fresh footage and recalibrate. The monitor’s relative time may remain offset. Restarting the take resets the reference.
 
@@ -148,7 +146,7 @@ Open **Zoom**, choose 1× to 4× magnification, and pan horizontally and vertica
 
 ### Choose a slow-motion mode
 
-For smoother playback, enable **Quadros independentes** (Independent frames) in **Entradas** before recording. Otherwise, every tenth frame is independent. In a four-second test at 60 fps, the files used about 12 MiB with this option and 7.6 MiB without it. Disk use varies by scene. Reserve space before the fight. New imports use independent frames. Existing clips retain their encoding.
+In **Entradas → Gravação** (Recording), choose **Intra · quadros independentes** (Intra · independent frames) to force independent frames; this can use more disk. **Automático · por entrada** (Automatic · per input) uses **Direto** (Direct) for compatible local videos, preserving the source GOP structure, and **Equilibrado** (Balanced) for other inputs. **Direto · H.264 compatível** (Direct · compatible H.264) requests direct copying when the source passes validation and may preserve a different GOP structure; it is not the same as Intra. **Intra** forces independent frames. Disk use varies by scene. Reserve space before the fight; existing clips retain their encoding.
 
 Stop Program before changing modes in **Montagem** (Sequence). The editing preview keeps the source frames. Actual playback cadence depends on the Mac and its workload.
 

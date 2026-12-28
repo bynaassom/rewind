@@ -1,4 +1,4 @@
-# REWIND Mac 0.6.2 RC2 · versão de bancada
+# REWIND Mac 0.7.0 RC2 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
 
@@ -16,9 +16,7 @@ A interface SwiftUI usa AVFoundation e Python, FFmpeg e ffprobe incluídos no pa
 
 ### Programa e câmera lenta em Full HD
 
-No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
-
-Configure a resolução do programa e o destino em **Saídas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+No Mac, **Entradas → Captura Full HD · 1080p** controla a resolução de gravação e seleciona 60 fps; confira o formato físico de cada câmera. A fonte precisa fornecer essa cadência para ter 60 imagens originais por segundo. Essa opção não altera a resolução do programa: para saída 1080p60, ative separadamente **Saídas → Programa Full HD · 1080p60**. Sem ela, o programa permanece em 720p30. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Pare o programa, desligue a saída e encerre a captura antes de desativar cada opção desejada. Escolha o destino em **Saídas** e ligue pela barra principal; o envio é sem áudio. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 **Limite observado no M1** · Durante a gravação com replay em Full HD houve perda de intervalos de envio. A saída pode repetir quadros para manter a duração. Com quatro fontes simuladas, o progresso de uma gravação ficou até 1,28 s atrás da referência em uma leitura. Confira a sincronia pelo mesmo movimento em todas as câmeras antes de usar o lance.
 
@@ -30,7 +28,7 @@ No Windows, extraia a pasta e abra `Console.cmd` se a política local permitir. 
 
 ## Câmera lenta e testes com lutas reais
 
-Em Entradas, escolha Quadros independentes antes de gravar para priorizar fluidez. O vídeo ocupa mais disco. Sem essa opção, cada décimo quadro é independente. Em um teste de 4 segundos a 60 fps, os arquivos ocuparam cerca de 12 e 7,6 MiB, respectivamente. O tamanho varia com a cena. Reserve espaço antes da luta. As novas importações usam quadros independentes. Clipes antigos permanecem com a codificação anterior.
+Em **Entradas → Gravação**, escolha **Intra · quadros independentes** para forçar quadros independentes; isso pode ocupar mais disco. **Automático · por entrada** usa **Direto** em vídeos locais compatíveis, preservando a estrutura GOP da fonte, e **Equilibrado** nas demais entradas. **Direto · H.264 compatível** solicita cópia direta quando a fonte passa pela validação e pode preservar outra estrutura GOP; não equivale a Intra. O modo **Intra** força quadros independentes. O uso de disco varia conforme a cena. Reserve espaço antes da luta; clipes existentes mantêm a codificação anterior.
 
 Na montagem, pare o programa e selecione Original, Fusão, Metal · beta ou Metal amplo · beta. Metal mantém a busca de até 8 pixels por eixo da versão anterior e é a opção mais leve entre os dois modos Metal. Metal amplo pesquisa deslocamentos de até 16 pixels por eixo, em passos de dois pixels, e estima movimento em blocos para a reprodução do programa e sua exportação em 720p60. A prévia de edição mantém os quadros de origem. Pode haver distorção nos contornos, cruzamentos de braços, deslocamentos rápidos e trocas de plano. Use Original para avaliar um golpe ou conferir contato. Fusão continua sendo o padrão.
 
@@ -70,7 +68,7 @@ O receptor escuta em todas as interfaces, sem autenticação ou criptografia. Us
 ## Saúde das entradas
 O rodapé e Monitores indicam o avanço dos tempos de vídeo em relação à fonte A, relativo ao primeiro quadro de cada fonte. O desvio inclui diferenças de inicialização e agendamento. Não comprova sincronia visual. O alerta aparece acima de 150 ms ou se houver lacunas. A contagem cumulativa estima quadros ausentes por intervalos superiores a 1,65 vez o período nominal antes de converter a cadência. Pode haver falsos positivos com cadência variável. Quadros repetidos com marcações regulares não são detectados.
 
-Sem quadros por dois segundos gera alerta. O motor verifica a cada dois segundos e desativa entradas sem atualização há mais de três segundos ou sem primeiro quadro após doze segundos. Durante a detecção, o POI coletivo pode esperar ou falhar. Após a exclusão, o histórico avança pelas demais fontes e novos POIs parciais mantêm a letra original sem vínculo automático entre os ângulos. Se A cair, ignore a diferença em ms até reiniciar. O gravador tenta recuperar cada entrada até três vezes por tomada. A reconexão exige o mesmo índice e nome único nas câmeras locais. Se houver dois dispositivos com o mesmo nome, refaça a seleção manualmente em nova tomada. A janela que atravessa uma falha exclui o ângulo afetado. Depois da volta, aguarde um trecho novo e recalibre. O tempo relativo do monitor pode ficar deslocado após a reconexão. Reiniciar a tomada redefine a referência. O Multiview de monitor não é recuperado automaticamente.
+Sem quadros por dois segundos gera alerta. O motor verifica a cada dois segundos e desativa entradas sem atualização há mais de três segundos ou sem primeiro quadro após doze segundos. Durante a detecção, o POI coletivo pode esperar ou falhar. Após a exclusão, o histórico avança pelas demais fontes e novos POIs parciais mantêm a letra original sem vínculo automático entre os ângulos. Se A cair, ignore a diferença em ms até reiniciar. O gravador tenta recuperar cada entrada até três vezes por ciclo de falha. Após 30 segundos de operação saudável, o contador é rearmado automaticamente. A reconexão exige o mesmo índice e nome único nas câmeras locais. Se houver dois dispositivos com o mesmo nome, refaça a seleção manualmente em nova tomada. A janela que atravessa uma falha exclui o ângulo afetado. Depois da volta, aguarde um trecho novo e recalibre. O tempo relativo do monitor pode ficar deslocado após a reconexão. Reiniciar a tomada redefine a referência. O Multiview de monitor não é recuperado automaticamente.
 
 ## Recuperação rápida
 O vídeo H.264 gravado pelo REWIND é copiado para o MP4 sem nova compressão, em até duas tarefas simultâneas. O áudio continua sendo processado. Ao vivo, o POI aguarda o fechamento do segundo atual.
