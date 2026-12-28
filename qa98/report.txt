@@ -1,0 +1,33 @@
+QA98 — orçamento hipotético de antecedência para custo de prontidão B
+Origem: validadores QA96 + pareamento same-slot/oráculo QA97; unidade ms.
+Medido: custo B até pronto está fora do caminho; ganho observado = delta plano A−B no ID2 do leitor.
+QA94/95 e QA97 usam janela artificial ~1 s nos dois braços; espera limitada a 250 ms.
+Modelo otimista (não medido): G líquido = delta plano − max(0, custo B − antecedência).
+Limiar de empate = custo B − delta plano quando positivo; delta plano > custo já é positivo em 0, e igualdade é empate.
+Valores abaixo arredondados só para exibição; sinais, limiares e contagens calculados em precisão integral.
+
+Histórico QA94+QA95
+slot  delta_plano  custo_B  empate_ms/estado  G@0  G@50  G@100  G@250
+   1      100.097  159.246          59.149 -59.149 -9.149 40.851 100.097
+   2       16.790   41.320          24.530 -24.530 16.790 16.790 16.790
+   3        0.191   38.677          38.486 -38.486  0.191  0.191  0.191
+   4       66.424   88.486          22.061 -22.061 27.939 66.424 66.424
+estritamente positivos @ antecedência 0 ms: 0/4
+estritamente positivos @ antecedência 50 ms: 3/4
+estritamente positivos @ antecedência 100 ms: 4/4
+estritamente positivos @ antecedência 250 ms: 4/4
+
+QA97 BAAB+ABBA
+slot  delta_plano  custo_B  empate_ms/estado  G@0  G@50  G@100  G@250
+   1       83.584  104.687          21.102 -21.102 28.898 78.898 83.584
+   2       16.677   53.265          36.588 -36.588 13.412 16.677 16.677
+   3       33.366   37.611           4.244 -4.244 33.366 33.366 33.366
+   4       33.245   31.016      positivo@0  2.229 33.245 33.245 33.245
+estritamente positivos @ antecedência 0 ms: 1/4
+estritamente positivos @ antecedência 50 ms: 4/4
+estritamente positivos @ antecedência 100 ms: 4/4
+estritamente positivos @ antecedência 250 ms: 4/4
+
+Lacuna QA97: custo B foi medido fora do caminho e ambos os braços tiveram janela artificial ~1 s; não mediu antecedência necessária nem resposta sob janela menor.
+Reduzir a janela pode mudar resposta, cache e preparo. A simulação é otimista/hipotética; não é custo total nem remoção, CPU, emissão, exibição ou homologação.
+Sem recomendação de produto baseada nesta simulação. Decisão restrita ao desenho do próximo ensaio.
