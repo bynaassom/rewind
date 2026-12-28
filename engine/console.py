@@ -470,11 +470,82 @@ def capture(files,source_fps,economy=False,network_audio=False,previous=None):
             raise
     return path
 
+def _catalog_round(c, fight, number):
+    if type(fight) is not int or type(number) is not int or not c.db.execute(
+            'SELECT 1 FROM round WHERE fight_id=? AND number=?', (fight, number)).fetchone():
+        raise ValueError('Luta e round não existem no card configurado')
+
+
+def _run_references(fight, rounds=None):
+    for run in buffer.runs.values():
+        if run.get('fight') == fight and (rounds is None or any(
+                type(entry) is list and len(entry) > 1 and entry[1] in rounds
+                for entry in run.get('rounds', []))):
+            return True
+    return False
+
+
+def _positive_int(value, label):
+    if isinstance(value, bool) or isinstance(value, float):
+        raise ValueError(f'{label} deve ser um inteiro positivo')
+    if isinstance(value, str):
+        if not re.fullmatch(r'[0-9]+', value):
+            raise ValueError(f'{label} deve ser um inteiro positivo')
+        value = int(value)
+    if type(value) is not int or value <= 0:
+        raise ValueError(f'{label} deve ser um inteiro positivo')
+    return value
+
+
 def action(c, op, body):
-    if op=='start': start(body.get('fps',60),int(body['fight']),int(body['round']),body.get('second'),body,body.get('third'),body.get('fourth'))
+    if op=='start':
+        fight, number = _positive_int(body['fight'],'Luta'), _positive_int(body['round'],'Round')
+        _catalog_round(c, fight, number)
+        start(body.get('fps',60),fight,number,body.get('second'),body,body.get('third'),body.get('fourth'))
     elif op=='stop': stop()
     elif op=='finish': buffer.finish(body['key'],body['minutes'])
-    elif op=='round': buffer.change(body['key'],int(body['round']))
+    elif op=='round':
+        number = _positive_int(body['round'],'Round')
+        key = body['key']
+        if key not in buffer.runs: raise ValueError('Sessão inválida')
+        _catalog_round(c, buffer.runs[key]['fight'], number)
+        buffer.change(key,number)
+    elif op=='add_fight':
+        title = body.get('title')
+        rounds = _positive_int(body.get('rounds',3),'Rounds')
+        if rounds > 15: raise ValueError('Rounds devem ser de 1 a 15')
+        if title is not None and (not isinstance(title,str) or not title.strip()): raise ValueError('Título inválido')
+        with c.db:
+            event = c.db.execute('SELECT id FROM event ORDER BY id LIMIT 1').fetchone()
+            if not event: raise ValueError('Evento indisponível')
+            number = c.db.execute('SELECT coalesce(max(id),0)+1 FROM fight').fetchone()[0]
+            fight = c.db.execute('INSERT INTO fight(event_id,name) VALUES(?,?)', (event[0], (title or f'Luta {number}').strip())).lastrowid
+            c.db.executemany('INSERT INTO round(fight_id,number) VALUES(?,?)', [(fight,n) for n in range(1,rounds+1)])
+        return {'id':fight}
+    elif op=='update_fight':
+        fight = _positive_int(body.get('id'),'Luta'); title = body.get('title'); rounds = body.get('rounds')
+        if not c.db.execute('SELECT 1 FROM fight WHERE id=?',(fight,)).fetchone(): raise ValueError('Luta indisponível')
+        if title is None and rounds is None: raise ValueError('Informe título ou rounds')
+        if title is not None and (not isinstance(title,str) or not title.strip()): raise ValueError('Título inválido')
+        if rounds is not None:
+            rounds = _positive_int(rounds,'Rounds')
+            if rounds > 15: raise ValueError('Rounds devem ser de 1 a 15')
+            existing = {r[0] for r in c.db.execute('SELECT number FROM round WHERE fight_id=?',(fight,))}
+            removed = existing - set(range(1,rounds+1))
+            if removed and (c.db.execute('SELECT 1 FROM clip JOIN round ON round.id=clip.round_id WHERE round.fight_id=? AND round.number IN (%s) LIMIT 1' % ','.join('?'*len(removed)),(fight,*sorted(removed))).fetchone() or _run_references(fight,removed)):
+                raise ValueError('Não é possível reduzir rounds referenciados por clipes ou tomadas')
+        with c.db:
+            if title is not None: c.db.execute('UPDATE fight SET name=? WHERE id=?',(title.strip(),fight))
+            if rounds is not None:
+                c.db.execute('DELETE FROM round WHERE fight_id=? AND number>?',(fight,rounds))
+                c.db.executemany('INSERT OR IGNORE INTO round(fight_id,number) VALUES(?,?)',[(fight,n) for n in range(1,rounds+1)])
+    elif op=='remove_fight':
+        fight = _positive_int(body.get('id'),'Luta')
+        if not c.db.execute('SELECT 1 FROM fight WHERE id=?',(fight,)).fetchone(): raise ValueError('Luta indisponível')
+        if _run_references(fight) or c.db.execute('SELECT 1 FROM clip JOIN round ON round.id=clip.round_id WHERE round.fight_id=? LIMIT 1',(fight,)).fetchone():
+            raise ValueError('Não é possível remover luta referenciada por clipes ou tomadas')
+        with c.db:
+            c.db.execute('DELETE FROM round WHERE fight_id=?',(fight,)); c.db.execute('DELETE FROM fight WHERE id=?',(fight,))
     elif op in ('measure','apply_sync','clear_sync'):
         from calibration import measure
         key=buffer.current
@@ -613,7 +684,7 @@ def action(c, op, body):
         angles.link(c,body['base'],body['other'],body['anchor'],body['match'],body['label'])
         return dict(angles=angles.list_angles(c))
     elif op=='state':
-        return dict(angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],tint=r['tint'],marker=r['marker'],fight=str(r['fight_id']),
+        return dict(fights=[dict(id=r['id'],title=r['name'],rounds=[x[0] for x in c.db.execute('SELECT number FROM round WHERE fight_id=? ORDER BY number',(r['id'],))]) for r in c.db.execute('SELECT id,name FROM fight ORDER BY id')],angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],tint=r['tint'],marker=r['marker'],fight=str(r['fight_id']),
             round=str(r['round_number']),fps=r['fps_num']//r['fps_den'],frames=r['frames'],start=r['start'],end=r['end'],
             time=r['marked_at'][11:19]+' UTC',url='/media/'+Path(r['path']).name)
             for r in c.clips() if r['path']],

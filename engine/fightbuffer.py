@@ -52,7 +52,7 @@ class Buffer:
         tmp.replace(folder/'fight.json')
 
     def begin(self,fight,number,fps):
-        if self.current or fight not in (1,2) or number not in (1,2,3):
+        if self.current or type(fight) is not int or fight < 1 or type(number) is not int or number < 1:
             raise ValueError('Verifique a sessão ativa')
         key = uuid.uuid4().hex
         (self.root/key).mkdir()
@@ -85,7 +85,7 @@ class Buffer:
         return n
 
     def change(self,key,number):
-        if key!=self.current or number not in (1,2,3):
+        if key!=self.current or type(number) is not int or number < 1:
             raise ValueError('Sessão inválida')
         self.runs[key]['rounds'].append([self.length(key)+1,number])
         self.save(key)
