@@ -6,25 +6,23 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.7.0 RC1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.7.0 RC2 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 Na Timeline, a miniatura de cada corte mostra o quadro de entrada. Arraste na régua para navegar na prévia. Use os botões de zoom para mudar a escala e a seta circular para restaurá-la. Em Área de trabalho, escolha A ou B e salve ou restaure o perfil. No inspetor, Reverter recupera a curva salva antes de aplicar uma mudança.
 
-### Estabilidade da 0.6.9 RC1
+### Estabilidade da 0.7.0 RC2
 
-Em repouso, o console consulta o motor a cada 10 segundos. Durante a captura ou com saída ligada, consulta a cada meio segundo. A diferença entre fontes estima a deriva dos relógios descontando o tempo entre observações. Recalibre pelo mesmo movimento após reconectar.
+Ao iniciar a saída local (`LocalFeed`), o AVPlayer de programa é pré-aquecido de forma segura e cancelável, sem enviar quadros à saída nem bloquear cue, troca direta ou parada. Cortes válidos são preservados quando outro ângulo falha; o áudio de rede UDP/SRT é opcional, com limites para deriva AAC e recuperação de áudio tardio. Quadros NDI enfileirados são descartados após troca de corte ou parada. Também há perfis H.264 de treino validados.
 
-Passe o cursor sobre o estado da saída para ver a proporção de intervalos perdidos após o aquecimento. Para medir recepção UDP local, use `python3 test_frame_ids.py` com a porta 19736 livre e o aplicativo compilado. Para medir um processo no Mac, use `python3 bench_resources.py PID --seconds 6`. O consumo de CPU e a memória residente são do processo informado. A GPU é do sistema inteiro e pode aparecer sem leitura. O limite é de 30 segundos.
+Essas verificações são de software no macOS. A homologação com capturadoras físicas, saída HDMI e OBS/NDI/SRT em equipamentos reais, hardware Shuttle e operação em evento real continua pendente.
 
-O envio NDI assíncrono é opcional. Inicie o binário com `RW_NDI_ASYNC=1` para alternar dois buffers, com uma imagem adicional em memória (cerca de 7,9 MiB em Full HD). Em duas execuções de cerca de seis segundos com um clipe local em 1080p60 a 50%, sem receptor, não houve descartes do emissor. Picos entre coleta e escrita de 43 ms no padrão e 44 ms no modo assíncrono. Sem evidência de ganho ou validação multicâmera.
+Para medir recepção UDP local, use `python3 test_frame_ids.py` com a porta 19736 livre e o aplicativo compilado. Para medir um processo no Mac, use `python3 bench_resources.py PID --seconds 6`. O consumo de CPU e a memória residente são do processo informado. A GPU é do sistema inteiro e pode aparecer sem leitura. O limite é de 30 segundos.
 
 [Console Windows x64 e dependências](windows/README.md)
 
 ### Programa e câmera lenta em Full HD
 
-No Mac, antes de gravar, abra **Entradas** e ative **Full HD**. Confira o formato físico de cada câmera e a taxa de gravação. Ativar a opção seleciona 60 fps. A câmera precisa fornecer essa cadência para ter 60 imagens originais por segundo. A importação curta e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída, encerre a captura e desmarque Full HD.
-
-Configure a resolução do programa e o destino em **Saídas** e ligue pelo botão correspondente na barra principal. O envio é sem áudio, em 720p30 por padrão ou 1080p60 nominal com Full HD. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
+No Mac, **Entradas → Captura Full HD · 1080p** controla a resolução de gravação e seleciona 60 fps; confira o formato físico de cada câmera. A fonte precisa fornecer essa cadência para ter 60 imagens originais por segundo. Isso não altera a resolução do programa: para saída 1080p60, ative separadamente **Saídas → Programa Full HD · 1080p60**. Sem essa opção, o programa permanece em 720p30. A importação e a leitura de arquivos ISO mantêm o perfil 720p. Para voltar ao perfil leve, pare o programa, desligue a saída e encerre a captura antes de desativar cada opção desejada. Escolha um destino em **Saídas** e ligue pela barra principal. O envio é sem áudio. O aviso junto ao botão conta intervalos que o emissor perdeu, sem confirmar o recebimento. Passe o cursor sobre o aviso para separar atrasos do temporizador de envios descartados por fila cheia. O total inclui a partida. O aviso separa os intervalos perdidos nas primeiras 7 escritas em 720p ou 15 em 1080p dos perdidos depois. Aguarde “Aquecendo” desaparecer e confira o sinal no receptor antes de colocar o replay no ar. Se aumentar, volte ao perfil leve e teste antes de transmitir.
 
 No Mac, use `python3 test_output_failure.py` para simular um codificador que deixa de ler ou encerra no meio do quadro. Com o aplicativo recompilado e o runtime NDI instalado, rode `python3 test_program.py` e depois `RW_TEST_LIGHT=1 python3 test_program.py`. Os testes comparam movimento, congelamento e retorno ao preto em amostras recebidas de cada saída local. Execute um perfil por vez.
 

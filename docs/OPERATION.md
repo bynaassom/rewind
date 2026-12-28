@@ -1,4 +1,4 @@
-# REWIND for Mac 0.6.2 RC2 · Operator guide
+# REWIND for Mac 0.7.0 RC2 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
 
@@ -18,9 +18,7 @@ This experimental build uses SwiftUI and AVFoundation. The local build bundles P
 
 ### Full HD program and slow motion
 
-On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
-
-Select program resolution and destination in **Saídas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
+On Mac, **Entradas → Captura Full HD · 1080p** controls recording resolution and selects 60 fps; check each input format. The source must supply that rate for 60 distinct original frames per second. This does not change Program resolution: for 1080p60 output, separately enable **Saídas → Programa Full HD · 1080p60**. Without it, Program remains at 720p30. Short imports and ISO tails remain 720p. Stop program playback, output and capture before disabling either setting. Select a destination in **Saídas** and start it from the top bar; output is silent. The warning counts missed sender intervals. It cannot confirm delivery. If the counter grows, switch back and rehearse before going live.
 
 **M1 test limit** · Simultaneous Full HD recording and replay missed output intervals. Frames may repeat to preserve duration. With four simulated sources one recording lagged the reference by 1.28 s in a progress sample. Check the same movement across angles before using the replay.
 
@@ -68,7 +66,7 @@ The footer and **Monitores** compare elapsed video time against A, starting at e
 
 A group POI may stall or fail during detection. Once the failed input drops out, history continues with the remaining sources. Partial POIs retain the original camera letters without automatically linking angles. A clip window spanning a failure excludes the affected angle.
 
-REWIND retries each input up to three times per take. Local cameras must keep the same device index and a unique name. If two devices share a name, select them manually in a new take. Monitor-only Multiview does not reconnect automatically.
+REWIND retries each input up to three times per failure cycle. The counter automatically rearms after 30 seconds of healthy operation. Local cameras must keep the same device index and a unique name. If two devices share a name, select them manually in a new take. Monitor-only Multiview does not reconnect automatically.
 
 After recovery, wait for fresh footage and recalibrate. The monitor’s relative time may remain offset. Restarting the take resets the reference.
 
@@ -85,7 +83,7 @@ Build with [NDI support](../README.en.md). Install the [official runtime](https:
 3. Match the exact progressive resolution and rate. Supported formats are 720p and 1080p at 25, 29.97, 30, 50, 59.94, or 60 fps. A mismatch stops the input.
 4. Confirm, start recording, and check **Monitores**. By default recordings use 720p30 or 720p60 with silent audio. The gap counter uses FFmpeg’s reconstructed clock and cannot measure NDI packet loss.
 
-In `test_ndi.py`, a synthetic sender used a test group on the same Mac. The receiver discovered the source and saved 90 frames of changing video at 720p30. External sources and simultaneous NDI inputs remain unverified.
+A synthetic sender used a test group on the same Mac. The receiver discovered the source and saved 90 frames of changing video at 720p30. External sources and simultaneous NDI inputs remain unverified.
 
 An experimental alternative is to install [NDI Virtual Input](https://docs.ndi.video/all/using-ndi/ndi-tools/ndi-tools-for-mac/virtual-input), select the feed there, then click **Buscar dispositivos** in REWIND and choose the virtual camera. This path was not tested on the reference Mac.
 
@@ -148,7 +146,7 @@ Open **Zoom**, choose 1× to 4× magnification, and pan horizontally and vertica
 
 ### Choose a slow-motion mode
 
-For smoother playback, enable **Quadros independentes** (Independent frames) in **Entradas** before recording. Otherwise, every tenth frame is independent. In a four-second test at 60 fps, the files used about 12 MiB with this option and 7.6 MiB without it. Disk use varies by scene. Reserve space before the fight. New imports use independent frames. Existing clips retain their encoding.
+In **Entradas → Gravação** (Recording), choose **Intra · quadros independentes** (Intra · independent frames) to force independent frames; this can use more disk. **Automático · por entrada** (Automatic · per input) uses **Direto** (Direct) for compatible local videos, preserving the source GOP structure, and **Equilibrado** (Balanced) for other inputs. **Direto · H.264 compatível** (Direct · compatible H.264) requests direct copying when the source passes validation and may preserve a different GOP structure; it is not the same as Intra. **Intra** forces independent frames. Disk use varies by scene. Reserve space before the fight; existing clips retain their encoding.
 
 Stop Program before changing modes in **Montagem** (Sequence). The editing preview keeps the source frames. Actual playback cadence depends on the Mac and its workload.
 
@@ -196,7 +194,7 @@ Stop capture and click **Encerrar**. Leave the app open for 60 minutes to allow 
 
 ### Clip recovery
 
-REWIND copies recorded H.264 video into MP4 without recompression, running up to two jobs concurrently. Audio still requires processing. A live POI waits for the current second to finish. `bench.py` measures an already closed interval. `test_exact.py` compares decoded frames. `test_udp.py` needs a temporary port and sends only to the same Mac.
+REWIND copies recorded H.264 video into MP4 without recompression, running up to two jobs concurrently. Audio still requires processing. A live POI waits for the current second to finish.
 
 ### Slow motion with fight footage
 
@@ -211,17 +209,9 @@ The 300 and 600 decoded frames in the two samples had distinct hashes. File cade
 
 Standard Metal reduced mean squared error by 20.9% and 28.9% respectively and beat blending on 413 of 448 frames. The wider search won on 407. A lower average error can still mean worse individual frames. Both samples were used for tuning. No independent fights were evaluated.
 
-In the first integrated 60 fps run, the wider search delivered 338 images by 5.95 seconds versus 358 with blending. In the final color player build, `test_real.sh` used three seconds of independent frames at 50% speed. All six exports decoded to 360 frames over six seconds each. Polling the player returned 358 images by 5.95 seconds in each run. This did not measure HDMI, SDI, or a physical display.
+In the first integrated 60 fps run, the wider search delivered 338 images by 5.95 seconds versus 358 with blending. In the final color player build, the run used three seconds of independent frames at 50% speed. All six exports decoded to 360 frames over six seconds each. Polling the player returned 358 images by 5.95 seconds in each run. This did not measure HDMI, SDI, or a physical display.
 
-### Run local checks
-
-After `bash build.sh`, run the appropriate checks on a test machine.
-
-- `python3 test_inputs.py` checks simulated PGM and an isolated monitor feed.
-- `bash test.sh` sends a local sample on the OBS port. Disconnect OBS first.
-- `python3 test_four.py`, `python3 test_tails.py`, and `python3 test_growing.py` cover multi-camera capture, file tails, and growing recordings.
-- `python3 test_sync.py` and `python3 test_play.py` cover sync and concurrent playback.
-- `bash visual.sh` renders the console and four-camera grid using test data. The grid keeps lower warnings visible at 960 × 680. Interactive operation and stability remain untested.
+### Optional SRT support
 
 `Motion.swift` contains the integrated compositor. For optional SRT builds, set `SRT_BIN` as described in the [build instructions](../README.en.md).
 

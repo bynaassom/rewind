@@ -6,25 +6,23 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.7.0 RC1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.7.0 RC2 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 Each timeline thumbnail shows the first frame of its cut. Drag on the ruler to scrub Preview. Use the zoom controls to change the scale and the circular arrow to reset it. In the workspace panel, select A or B to save or recall a layout. Revert in the inspector restores the saved curve before you apply changes.
 
-### Stability in 0.6.9 RC1
+### Stability in 0.7.0 RC2
 
-Idle status polling runs every ten seconds, or every half second during capture or output. Relative clock drift accounts for observation times. Recalibrate against matching motion after reconnecting.
+When local output (`LocalFeed`) starts, the program AVPlayer is safely and cancellably warmed up without leaking frames to output or blocking cue, direct switching, or stopping. Valid cuts are preserved when another angle fails; optional UDP/SRT network audio has AAC drift limits and late-audio recovery. NDI-queued frames are discarded after a cut change or stop. Validated H.264 training profiles are also available.
 
-Hover over output status for the post-warmup sender drop ratio. Test UDP reception separately with `python3 test_frame_ids.py` after building the Mac app and freeing port 19736. Run `python3 bench_resources.py PID --seconds 6` for process CPU and resident memory plus system-wide GPU utilization when available (30 seconds maximum).
+These checks are software validation on macOS. Qualification with physical capture devices, HDMI and OBS/NDI/SRT output on real equipment, Shuttle hardware, and live-event operation remains pending.
 
-Optional `RW_NDI_ASYNC=1` alternates two buffers and adds about 7.9 MiB at Full HD. Two short single-clip 1080p60 runs at half speed without a receiver showed no sender drops and peak sample-to-write times of 43 ms (default) and 44 ms (async). No demonstrated gain or multicamera validation.
+Test UDP reception separately with `python3 test_frame_ids.py` after building the Mac app and freeing port 19736. Run `python3 bench_resources.py PID --seconds 6` for process CPU and resident memory plus system-wide GPU utilization when available (30 seconds maximum).
 
 [Windows x64 console and prerequisites](windows/README.md)
 
 ### Full HD program and slow motion
 
-On Mac, enable **Full HD** in **Entradas** before recording. Check each input format and recording rate. Enabling Full HD selects 60 fps. The source must supply that rate for 60 distinct original frames per second. Short imports and ISO tails remain 720p. Stop program playback, output and capture before switching back to the lighter profile.
-
-Select program resolution and destination in **Saídas** and start it from the top bar. Output is silent, nominally 720p30 by default or 1080p60 in Full HD. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals during the first 7 writes at 720p or 15 at 1080p from later misses. Wait for “Aquecendo” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
+On Mac, **Entradas → Captura Full HD · 1080p** controls recording resolution and selects 60 fps; check each input format. The source must supply that rate for 60 distinct original frames per second. This does not change Program resolution: for 1080p60 output, separately enable **Saídas → Programa Full HD · 1080p60**. Without it, Program remains at 720p30. Imports and ISO tails remain 720p. Stop program playback, output and capture before disabling either setting. Select a destination in **Saídas** and start it from the top bar; output is silent. The warning counts missed sender intervals. It cannot confirm delivery. Hover over the warning to distinguish timer delays from a full send queue. The total includes startup. The tooltip separates missed intervals during the first 7 writes at 720p or 15 at 1080p from later misses. Wait for “Aquecendo” to clear and check the receiver before taking a replay live. If the counter grows, switch back and rehearse before going live.
 
 On Mac, run `python3 test_output_failure.py` to simulate an encoder that stops reading or exits mid-frame. With the rebuilt app and the NDI runtime installed, run `python3 test_program.py` followed by `RW_TEST_LIGHT=1 python3 test_program.py`. These tests check motion, freeze and return to black in samples received from each local output. Run one profile at a time.
 
