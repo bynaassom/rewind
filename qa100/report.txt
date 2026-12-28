@@ -1,0 +1,12 @@
+QA100 paired report; fixed SHA256 evidence; ms; same-slot A minus B; ABBA before BAAB
+reader since request; plan-to-ID2; nominal deadline-to-ID2 = excess+gap+plan+arrival, excluding feed
+slot A_pid B_pid A-B_reader A-B_plan A-B_deadline | B_ready B_cost B_window B_excess B_gap B_plan B_arrival B_deadline | maxgap A_kernel A_reader B_kernel B_reader | A_hold A_black B_hold B_black
+1 68068 68958 104.896 146.397 133.393 | 113.093 113.207 113.208 13.208 0.002 7.227 234.715 255.152 | 18.982 19.049 18.966 19.131 | 27 30 27 30
+2 68975 68089 31.759 33.238 33.291 | 44.528 44.711 100.075 0.075 0.010 5.590 216.681 222.356 | 19.686 19.690 18.550 18.561 | 27 30 27 30
+3 68993 68110 24.728 32.883 32.988 | 33.225 33.401 100.083 0.083 0.013 4.821 234.131 239.047 | 19.674 19.684 18.883 18.897 | 27 31 27 30
+4 68122 69004 9.376 16.342 16.598 | 18.106 18.203 100.098 0.098 0.016 4.279 234.611 239.004 | 25.078 25.736 18.729 18.744 | 27 30 27 30
+mean slots 1-4 A-B reader=42.690 plan_to_ID2=57.215 nominal_deadline_to_ID2=54.067
+mean slots 2-4 A-B reader=21.954 plan_to_ID2=27.488 nominal_deadline_to_ID2=27.626
+sign: positive means B reached ID2 sooner; negative means B took longer. Four pairs only; no causal inference.
+validated: eight unique PIDs; global chronology; Y=0; pre-cue/replay failure counters=0; health clean; QA91 controls pass
+negative controls: swapped order and altered feed rejected; all eight fixed SHA256 hashes matched

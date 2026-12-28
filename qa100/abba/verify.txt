@@ -1,0 +1,5 @@
+QA100 order=ABBA QA91 checks+controls pass; 25 negatives rejected
+1 A feed=1202.795 window=100.188 gap=0.017 plan=48.729 ID2=388.545 precue={'full': 0, 'late': 0, 'expired': 0, 'replaced': 0, 'startup': 0} replay={'expired': 0, 'startup': 0, 'peak': 2, 'warmup': 0, 'startupDelta': 0, 'full': 0, 'replaced': 0, 'late': 0} hold=27 black=30
+2 B feed=1119.592 window=100.075 gap=0.010 plan=5.590 ID2=222.356 precue={'late': 0, 'expired': 0, 'full': 0, 'replaced': 0, 'startup': 0} replay={'full': 0, 'replaced': 0, 'warmup': 0, 'peak': 1, 'startupDelta': 0, 'startup': 0, 'late': 0, 'expired': 0} hold=27 black=30
+3 B feed=1100.006 window=100.083 gap=0.013 plan=4.821 ID2=239.047 precue={'expired': 0, 'startup': 0, 'full': 0, 'replaced': 0, 'late': 0} replay={'late': 0, 'expired': 0, 'startup': 0, 'replaced': 0, 'peak': 1, 'warmup': 0, 'startupDelta': 0, 'full': 0} hold=27 black=30
+4 A feed=1086.594 window=100.347 gap=0.023 plan=11.245 ID2=255.602 precue={'full': 0, 'replaced': 0, 'expired': 0, 'late': 0, 'startup': 0} replay={'startup': 0, 'warmup': 0, 'replaced': 0, 'expired': 0, 'startupDelta': 0, 'full': 0, 'peak': 1, 'late': 0} hold=27 black=30

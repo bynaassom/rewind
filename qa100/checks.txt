@@ -1,0 +1,9 @@
+ABBA synthetic cost_overshoot=False: QA91+QA100 verifier and negatives passed
+ABBA synthetic cost_overshoot=True: QA91+QA100 verifier and negatives passed
+ABBA: original QA99 row, guard/copy/Y/feed/gap/counter negatives rejected
+BAAB synthetic cost_overshoot=False: QA91+QA100 verifier and negatives passed
+BAAB synthetic cost_overshoot=True: QA91+QA100 verifier and negatives passed
+BAAB: original QA99 row, guard/copy/Y/feed/gap/counter negatives rejected
+generated ABBA/BAAB runners compile; temporary Output instrumentation applies once and missing-anchor negative rejects
+structural comparison: QA99 starts window before feed; QA100 waits for feed readiness, then arms window
+all fixtures came from pinned QA99 JSON and were transformed in memory; no media/capture/native run
