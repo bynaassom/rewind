@@ -1,6 +1,10 @@
 """Uma pasta privada por tomada. Só expiram segmentos de tomadas encerradas."""
 import json, re, uuid, time, shutil
 from pathlib import Path
+try:
+    from .diagnostics import disk_autonomy
+except ImportError:
+    from diagnostics import disk_autonomy
 
 def _load_counter(name="rwnd_seconds"):
     lib = Path(__file__).resolve().parent.parent/'runtime'/'librwnd.dylib'
@@ -112,9 +116,12 @@ class Buffer:
             if not any(folder.iterdir()): folder.rmdir()
 
     def describe(self):
-        return dict(current=self.current,warning=self.warning,free=round(shutil.disk_usage(self.root).free/1e9,2),
-            runs=sorted([dict(r,key=k,seconds=self.length(k)) for k,r in self.runs.items()],
-                        key=lambda r:r['started'],reverse=True))
+        runs = [dict(r,key=k,seconds=self.length(k)) for k,r in self.runs.items()]
+        seconds_by_key = {run['key']: run['seconds'] for run in runs}
+        free_bytes = shutil.disk_usage(self.root).free
+        return dict(current=self.current,warning=self.warning,free=round(free_bytes/1e9,2),
+            runs=sorted(runs, key=lambda r:r['started'],reverse=True),
+            disk=disk_autonomy(self.root,self.runs,self.current,seconds_by_key,free_bytes=free_bytes))
 
     def window(self,key,end,size):
         r = self.runs[key]
