@@ -1,0 +1,40 @@
+QA96 — base fb0ca6fb533d61c5e9bcf6de252b353d523fb1f2
+SHA256: qa94=576e71969aedb0a4b41c407e8d8d14e9e059862a4b425e86e37b65072d029454 qa95=9ae4302a11a890d457e605ac47ee25678e4b61a67bb244dbbb60de4cd0bb1879
+Totais ms: plan_ms separado; total desde request = soma após plan_ms; desde plano = plan_ms + total request.
+
+qa94 (ABBA)
+n cond warmup plan req→ready ready→copy copy→written written→ID1 ID1→ID2 ID2→leitor total-request total-plano
+1 A 0.000 58.518 146.793 11.316 22.573 33.223 83.253 0.051 297.209 355.727
+2 B 41.320 15.022 74.457 10.452 22.542 33.416 83.112 0.053 224.032 239.054
+3 B 38.677 10.020 89.705 16.770 22.498 33.152 83.302 0.058 245.485 255.505
+4 A 0.000 28.283 105.116 16.756 22.341 33.386 99.786 0.041 277.426 305.709
+
+qa95 (BAAB)
+n cond warmup plan req→ready ready→copy copy→written written→ID1 ID1→ID2 ID2→leitor total-request total-plano
+1 B 159.246 16.279 89.108 11.126 22.857 33.330 82.879 0.051 239.351 255.630
+2 A 0.000 11.195 103.437 2.005 22.293 33.197 83.661 0.055 244.648 255.843
+3 A 0.000 10.032 93.437 13.171 22.355 33.050 83.605 0.046 245.664 255.696
+4 B 88.486 6.688 84.552 8.972 22.375 33.687 82.959 0.052 232.597 239.285
+
+Par AB — delta A−B; segmentos plan_ms + request→ready + cinco trechos
+qa94 total-request +73.177 total-plano +116.673 segmentos +43.496 +72.336 +0.864 +0.031 -0.193 +0.141 -0.002
+qa95 total-request +13.067 total-plano +16.410 segmentos +3.343 +8.885 +4.199 -0.020 -0.637 +0.646 -0.006
+QA94−QA95: +40.152 +63.451 -3.335 +0.051 +0.444 -0.505 +0.004 maior mudança: request→ready +63.451 ms
+
+Par BA — delta A−B; segmentos plan_ms + request→ready + cinco trechos
+qa94 total-request +31.941 total-plano +50.205 segmentos +18.264 +15.411 -0.014 -0.157 +0.234 +16.484 -0.017
+qa95 total-request +5.297 total-plano +0.214 segmentos -5.083 +14.329 -9.121 -0.564 -0.133 +0.782 +0.004
+QA94−QA95: +23.347 +1.082 +9.107 +0.407 +0.367 +15.702 -0.021 maior mudança: plan_ms +23.347 ms
+
+Comparação publicada: oito linhas; warm-up, janela, plan→request, ready, copy, write, ID1 kernel, ID2 kernel e ID2 reader; tolerância ±0.0011 ms.
+NEGATIVO OK — troca de arquivo (QA95 no lugar de QA94)
+NEGATIVO OK — adulteração/hash
+NEGATIVO OK — troca de ordem
+NEGATIVO OK — cronologia negativa
+NEGATIVO OK — todos os ID2 removidos
+NEGATIVO OK — tempo não finito
+NEGATIVO OK — warm-up inválido
+NEGATIVO OK — warm-up invertido com custo coerente
+NEGATIVO OK — linha verify adulterada
+
+Limites: amostras sintéticas e duas rodadas; sem causalidade. A é controle sem aquecimento; B recebe pré-aquecimento. O primeiro trial/processo tem condição diferente entre QA94 e QA95, portanto ordem não é isolada. Kernel e leitor são observações locais distintas da emissão e da exibição; não representam esses eventos. Próxima medição curta: mais blocos ABBA/BAAB com posição balanceada e telemetria igual.
