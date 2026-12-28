@@ -1,0 +1,25 @@
+QA97 — comparação same-slot A (sem) − B (pré-aquecido); tempos ms; ID2 leitor.
+Histórico: QA94 ABBA + QA95 BAAB. Novo: QA97 BAAB e depois ABBA; sem pareamento adjacente.
+SHA256 nativos QA97: BAAB=89c91064df8a1d6eae1d2a2d470b0fbbe260694b311bd9c1c1acb7375f65dcd2; ABBA=a1f46fa7ca0693f1ede6517ee07fc802552663bd6842f3521de2e3e0afa654a8
+
+histórico — slot A−B desde request | A−B desde plano | custo B fora do caminho
+1 +57.858 +100.097 159.246
+2 +20.616 +16.790 41.320
+3 +0.179 +0.191 38.677
+4 +44.829 +66.424 88.486
+média posições 1–4: request +30.870; plano +45.875
+média posições 2–4: request +21.875; plano +27.802
+
+QA97 — slot A−B desde request | A−B desde plano | custo B fora do caminho
+1 +56.406 +83.584 104.687
+2 +14.979 +16.677 53.265
+3 +26.816 +33.366 37.611
+4 +17.879 +33.245 31.016
+média posições 1–4: request +29.020; plano +41.718
+média posições 2–4: request +19.891; plano +27.763
+QA97: requests estritamente crescentes BAAB→ABBA; 8 PIDs distintos; IDs 2..180 contínuos; health sem gaps/stale/waiting; falhas do emissor=0.
+BAAB max gaps kernel/leitor ID2..180 por processo: 18.838/18.846; 31.288/32.012; 23.731/23.726; 21.231/21.223 ms
+ABBA max gaps kernel/leitor ID2..180 por processo: 25.947/26.016; 20.131/20.449; 18.496/21.271; 22.812/23.585 ms
+QA96 regressão histórica: passou (40 linhas, 9 negativos reais).
+Negativos QA97 rejeitados: troca de diretório ABBA/BAAB; adulteração de byte/hash; atribuição incorreta de condição; perda ID2 com vetores alinhados; sinal invertido rejeitado pelo validador de deltas; ordem temporal adulterada rejeitada
+Limites: mesma posição reduz mistura de ordem, mas não isola cache/ambiente; n pequeno, duas rodadas; não inferir causa, exibição, homologação nem mudar produto com base nisso.
