@@ -98,6 +98,51 @@ private final class ProgramEncoder {
 }
 
 // Programme-only feed. Keep the last frame while frozen, black on Stop.
+protocol WarmWriter:AnyObject {
+ var status:AVAssetWriter.Status {get}
+ var isReadyForMoreMediaData:Bool {get}
+ func appendFrame(_ frame:Int)->Bool
+ func markAsFinished()
+ func finishWriting(_ completion:@escaping ()->Void)
+ func cancelWriting()
+}
+private final class AVWarmWriter:WarmWriter {
+ private let writer:AVAssetWriter
+ private let input:AVAssetWriterInput
+ private let adaptor:AVAssetWriterInputPixelBufferAdaptor
+ private let pool:CVPixelBufferPool
+ var status:AVAssetWriter.Status {writer.status}
+ var isReadyForMoreMediaData:Bool {input.isReadyForMoreMediaData}
+ init?(at url:URL) {
+  guard let writer=try? AVAssetWriter(outputURL:url,fileType:.mp4) else{return nil}
+  let input=AVAssetWriterInput(mediaType:.video,outputSettings:[AVVideoCodecKey:AVVideoCodecType.h264,AVVideoWidthKey:32,AVVideoHeightKey:32])
+  guard writer.canAdd(input) else{return nil}
+  let attrs:[String:Any]=[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA,kCVPixelBufferWidthKey as String:32,kCVPixelBufferHeightKey as String:32,kCVPixelBufferCGImageCompatibilityKey as String:true,kCVPixelBufferCGBitmapContextCompatibilityKey as String:true]
+  let adaptor=AVAssetWriterInputPixelBufferAdaptor(assetWriterInput:input,sourcePixelBufferAttributes:attrs)
+  writer.add(input)
+  guard writer.startWriting(),let pool=adaptor.pixelBufferPool else{writer.cancelWriting();return nil}
+  writer.startSession(atSourceTime:.zero)
+  self.writer=writer;self.input=input;self.adaptor=adaptor;self.pool=pool
+ }
+ func appendFrame(_ frame:Int)->Bool {
+  var buffer:CVPixelBuffer?
+  guard CVPixelBufferPoolCreatePixelBuffer(nil,pool,&buffer)==kCVReturnSuccess,let buffer else{return false}
+  CVPixelBufferLockBaseAddress(buffer,[])
+  if let base=CVPixelBufferGetBaseAddress(buffer) {memset(base,0,CVPixelBufferGetBytesPerRow(buffer)*32)}
+  CVPixelBufferUnlockBaseAddress(buffer,[])
+  return adaptor.append(buffer,withPresentationTime:CMTime(value:Int64(frame),timescale:30))
+ }
+ func markAsFinished(){input.markAsFinished()}
+ func finishWriting(_ completion:@escaping ()->Void){writer.finishWriting(completionHandler:completion)}
+ func cancelWriting(){writer.cancelWriting()}
+}
+final class WarmupToken {
+ private let lock=NSLock()
+ private var value=false
+ var cancelled:Bool {lock.lock();defer{lock.unlock()};return value}
+ func cancel(){lock.lock();value=true;lock.unlock()}
+ let finishGroup=DispatchGroup()
+}
 enum ProgramRoute:String,CaseIterable {
  case obs="OBS",srt="SRT",ndi="NDI"
 }
@@ -187,6 +232,16 @@ final class LocalFeed {
  private var late=0
  private var full=0
  private var clock:DispatchSourceTimer?
+ private var warmItem:AVPlayerItem?
+ private var warmStatus:NSKeyValueObservation?
+ private var warmTimeout:DispatchWorkItem?
+ private var warmMuted:Bool?
+ private var warmPending=false
+ private var warmGeneration=0
+ private var warmURL:URL?
+ private var warmToken:WarmupToken?
+ private let warmWork=DispatchGroup()
+ private let warmCleanup=DispatchGroup()
  private var closing=false
  private var native:ProgramEncoder?
  var nativeActive:Bool {native != nil}
@@ -207,6 +262,21 @@ final class LocalFeed {
   return "\(mode) · \(state) · fila \(backlog)"+detail
  }
  private(set) var replaced=0
+ deinit {
+  warmToken?.cancel()
+  if let warmURL {DispatchQueue.global(qos:.utility).async {try? FileManager.default.removeItem(at:warmURL)}}
+ }
+ func waitForWarmupForTesting(timeout:TimeInterval=2)->Bool {
+  let end=ProcessInfo.processInfo.systemUptime+timeout
+  while ProcessInfo.processInfo.systemUptime<end {
+   let workDone=warmWork.wait(timeout:.now()) == .success
+   let cleanupDone=warmCleanup.wait(timeout:.now()) == .success
+   let writerDone=warmToken?.finishGroup.wait(timeout:.now()) != .timedOut
+   if workDone && cleanupDone && writerDone {return true}
+   RunLoop.current.run(until:Date().addingTimeInterval(0.002))
+  }
+  return false
+ }
  init(fullHD:Bool=false){
   limit=fullHD ? 3:2
   width=fullHD ? 1920:1280; height=fullHD ? 1080:720; fps=fullHD ? 60:30
@@ -305,6 +375,11 @@ final class LocalFeed {
    }
   }
   termination=NotificationCenter.default.addObserver(forName:NSApplication.willTerminateNotification,object:nil,queue:.main){[weak self] _ in self?.stop(quitting:true)}
+  if player.currentItem == nil {
+   if Thread.isMainThread {beginWarmup(player)} else {DispatchQueue.main.async { [weak self,weak player] in
+    guard let self,let player,!self.stopped,player.currentItem == nil else{return};self.beginWarmup(player)
+   }}
+  }
 
   let interval=1/Double(fps)
   // One media clock. Main only binds player items and publishes counters.
@@ -375,7 +450,8 @@ final class LocalFeed {
  var needsCue:Bool {playoutDepth>0 || primeDirectOBS || (ndiCue && fps==60 && destination==ProgramRoute.ndi.rawValue)}
  // Main queue only. Bind the new tap while paused and allow the worker
  // to prime the opening picture before advancing the media clock.
- func cue(_ player:AVPlayer,item:AVPlayerItem,failed:@escaping ()->Void = {},ready:@escaping ()->Void){
+ func cue(_ player:AVPlayer,item:AVPlayerItem,failed:@escaping ()->Void = {},ready:@escaping ()->Void = {}){
+  cancelWarmup(player)
   player.pause()
   player.replaceCurrentItem(with:item)
   tick(player)
@@ -410,13 +486,96 @@ final class LocalFeed {
   if !starting && lastWrite>0 && now-lastWrite>4 {
    stop();onFailure?("Saída bloqueada por mais de 4 s");return
   }
-  if attached !== player.currentItem || (tap != nil && player.currentItem==nil) {
+  if warmPending && player.currentItem != nil {cancelWarmup(player)}
+  if let warm=warmItem,player.currentItem !== warm {cancelWarmup(player)}
+  if warmItem == nil && !warmPending && (attached !== player.currentItem || (tap != nil && player.currentItem==nil)) {
    bindItem(player.currentItem)
   }
  }
  // Stop sampling before AVPlayer invalidates the outgoing item's clock.
  func clearProgram(){
+  cancelWarmup(bridgePlayer)
   if tap != nil || attached != nil {bindItem(nil)}
+ }
+ private weak var bridgePlayer:AVPlayer?
+ private func beginWarmup(_ player:AVPlayer){
+  guard warmItem == nil,!warmPending,player.currentItem == nil else{return}
+  bridgePlayer=player;warmPending=true;warmGeneration &+= 1
+  let generation=warmGeneration
+  let url=FileManager.default.temporaryDirectory.appendingPathComponent("rewind-warm-\(UUID().uuidString).mp4")
+  warmURL=url
+  let token=WarmupToken();warmToken=token
+  let deadline=ProcessInfo.processInfo.systemUptime+0.5
+  warmWork.enter()
+  DispatchQueue.global(qos:.utility).async { [weak self,weak player] in
+   let result=Self.makeWarmMovie(at:url,token:token,deadline:deadline)
+   DispatchQueue.main.async {
+    defer{self?.warmWork.leave()}
+    guard let self,let player,self.warmPending,self.warmGeneration==generation else {self?.removeWarmFile(url);return}
+    self.warmPending=false
+    guard result,player.currentItem == nil else {self.removeWarmFile(url);if self.warmURL==url {self.warmURL=nil};return}
+    let item=AVPlayerItem(url:url)
+    self.warmItem=item;self.warmMuted=player.isMuted;player.isMuted=true
+    player.replaceCurrentItem(with:item);player.pause()
+    self.warmStatus=item.observe(\.status,options:[.initial,.new]){[weak self,weak player,weak item] observed,_ in
+     guard observed.status == .readyToPlay || observed.status == .failed else{return}
+     DispatchQueue.main.async { guard let self,let player,let item,self.warmItem === item else{return};self.finishWarmup(player,item:item) }
+    }
+    let timeout=DispatchWorkItem{[weak self,weak player,weak item] in
+     guard let self,let player,let item,self.warmItem === item else{return};self.finishWarmup(player,item:item)
+    }
+    self.warmTimeout=timeout;DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(500),execute:timeout)
+   }
+  }
+ }
+ static func makeWarmMovie(at url:URL,token:WarmupToken,deadline:TimeInterval)->Bool {
+  guard !token.cancelled,ProcessInfo.processInfo.systemUptime<deadline else{try? FileManager.default.removeItem(at:url);return false}
+  guard let writer=AVWarmWriter(at:url) else{try? FileManager.default.removeItem(at:url);return false}
+  return writeWarmMovie(at:url,token:token,deadline:deadline,writer:writer)
+ }
+ static func writeWarmMovie(at url:URL,token:WarmupToken,deadline:TimeInterval,writer:WarmWriter)->Bool {
+  func abort()->Bool {writer.cancelWriting();try? FileManager.default.removeItem(at:url);return false}
+  guard !token.cancelled,ProcessInfo.processInfo.systemUptime<deadline else{return abort()}
+  for frame in 0..<30 {
+   while !writer.isReadyForMoreMediaData {
+    if token.cancelled || writer.status != .writing || ProcessInfo.processInfo.systemUptime>=deadline {return abort()}
+    Thread.sleep(forTimeInterval:0.001)
+   }
+   if token.cancelled || writer.status != .writing || ProcessInfo.processInfo.systemUptime>=deadline {return abort()}
+   guard writer.appendFrame(frame) else{return abort()}
+  }
+  writer.markAsFinished();let done=DispatchSemaphore(value:0)
+  token.finishGroup.enter()
+  writer.finishWriting {
+   if token.cancelled || ProcessInfo.processInfo.systemUptime>=deadline {try? FileManager.default.removeItem(at:url)}
+   done.signal();token.finishGroup.leave()
+  }
+  while done.wait(timeout: .now() + .milliseconds(10)) == .timedOut {
+   if token.cancelled || ProcessInfo.processInfo.systemUptime>=deadline {return abort()}
+  }
+  guard !token.cancelled,ProcessInfo.processInfo.systemUptime<deadline,writer.status == .completed else{return abort()}
+  return true
+ }
+ private func removeWarmFile(_ url:URL){
+  warmCleanup.enter()
+  DispatchQueue.global(qos:.utility).async {try? FileManager.default.removeItem(at:url);self.warmCleanup.leave()}
+ }
+ private func finishWarmup(_ player:AVPlayer,item:AVPlayerItem){
+  guard warmItem === item else{return}
+  warmStatus?.invalidate();warmStatus=nil;warmTimeout?.cancel();warmTimeout=nil
+  warmItem=nil
+  if let muted=warmMuted {player.isMuted=muted};warmMuted=nil
+  if player.currentItem === item {player.pause();player.replaceCurrentItem(with:nil)}
+  if let url=warmURL {removeWarmFile(url);warmURL=nil}
+ }
+ private func cancelWarmup(_ player:AVPlayer?){
+  guard warmItem != nil || warmPending else{return}
+  warmToken?.cancel();warmGeneration &+= 1;warmPending=false
+  warmStatus?.invalidate();warmStatus=nil;warmTimeout?.cancel();warmTimeout=nil
+  if let player,let muted=warmMuted {player.isMuted=muted}
+  if let player,let item=warmItem,player.currentItem === item {player.pause();player.replaceCurrentItem(with:nil)}
+  warmItem=nil;warmMuted=nil
+  if let url=warmURL {removeWarmFile(url);warmURL=nil}
  }
  private func bindItem(_ item:AVPlayerItem?){
    sampling.lock();defer {sampling.unlock()}
@@ -690,6 +849,7 @@ final class LocalFeed {
  func stop(quitting:Bool=false){
   // Main thread. Keep the quit observer until an earlier Stop has finished.
   if !stopped {
+   cancelWarmup(bridgePlayer)
    stopped=true;clock?.cancel()
    if !quitting {onPrimed?(cutNumber,false)}
    onPrimed=nil
