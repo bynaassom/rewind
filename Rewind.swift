@@ -1123,7 +1123,9 @@ struct Console:View {
  var capture:some View {
   HStack(spacing:10){
    Button(d.captureHD ? "Entradas · 1080p":"Entradas…"){d.showInputs=true}.disabled(d.live)
-   Text((d.device == -6 ? "TREINO · sem áudio":d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A"))+(d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route))).foregroundStyle(violet)
+   let sourceText: String = d.device == -6 ? "TREINO · sem áudio":d.device == -5 ? "NDI":d.device == -4 ? "SRT":d.device == -3 ? "UDP":d.device == -1 ? "SIM":(d.pgmInput ? "PGM":"A")
+   let inputsText: String = d.countInputs>2 ? " · "+String(d.countInputs)+" fontes":(d.second == -2 ? "":" + "+d.route)
+   Text(sourceText+inputsText).foregroundStyle(violet)
    if d.live && d.countInputs>1 && d.route != "Multiview" {syncMenu}
    Button("Monitores"){d.openInputs()}
    Picker("",selection:$d.fps){Text("30 fps").tag(30);Text("60 fps").tag(60)}.frame(width:88).disabled(d.live)
