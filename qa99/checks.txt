@@ -1,0 +1,9 @@
+ABBA fixture=under100: synthetic positive and inherited/QA99 negatives passed
+ABBA fixture=over100: synthetic positive and inherited/QA99 negatives passed
+ABBA: short coherent window rejected; central same-condition swap rejected by chronology
+BAAB fixture=under100: synthetic positive and inherited/QA99 negatives passed
+BAAB fixture=over100: synthetic positive and inherited/QA99 negatives passed
+BAAB: short coherent window rejected; central same-condition swap rejected by chronology
+legacy BAAB negative suite fails as expected: fixed-index mutations are no-ops
+generated Swift identical across orders; both generated runners compile and differ only in sequence
+fixtures: git-show QA97 JSON; synthetic transformations only; no measurements or media

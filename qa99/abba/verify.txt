@@ -1,0 +1,5 @@
+QA99 order=ABBA inherited QA91 checks+controls pass; 19 distinct QA99 negatives rejected
+1 A cost=0.000 ready=-1.000 window=103.719 feed=1188.488 ID2_total_deadline=1597.963 hold=27 black=30
+2 B cost=28.312 ready=28.185 window=100.137 feed=1080.592 ID2_total_deadline=1336.467 hold=27 black=30
+3 B cost=25.553 ready=25.435 window=100.756 feed=1069.674 ID2_total_deadline=1309.584 hold=27 black=30
+4 A cost=0.000 ready=-1.000 window=106.059 feed=1111.452 ID2_total_deadline=1406.567 hold=27 black=30
