@@ -1,0 +1,6 @@
+QA91 qa91.check + controls: 4 standard trials; replay markers 4 x 180; capture markers 4 x 180.
+1 A: warm-up cost 0.000 ms, window 1001.629 ms; plan-to-request 58.518 ms; ready 146.793; copy 158.109; write 180.682; ID1 kernel 213.905; ID2 kernel 297.158; ID2 reader 297.209; max gap kernel/read 25.286/26.199 ms; hold 27; black 30
+2 B: warm-up cost 41.320 ms, window 1000.175 ms; plan-to-request 15.022 ms; ready 74.457; copy 84.909; write 107.451; ID1 kernel 140.867; ID2 kernel 223.979; ID2 reader 224.032; max gap kernel/read 19.486/19.485 ms; hold 27; black 30
+3 B: warm-up cost 38.677 ms, window 1000.982 ms; plan-to-request 10.020 ms; ready 89.705; copy 106.475; write 128.973; ID1 kernel 162.125; ID2 kernel 245.427; ID2 reader 245.485; max gap kernel/read 18.344/18.330 ms; hold 27; black 30
+4 A: warm-up cost 0.000 ms, window 1000.941 ms; plan-to-request 28.283 ms; ready 105.116; copy 121.872; write 144.213; ID1 kernel 177.599; ID2 kernel 277.385; ID2 reader 277.426; max gap kernel/read 19.672/19.720 ms; hold 27; black 30
+12 QA94-specific negative controls rejected; QA91 inherited controls passed.
