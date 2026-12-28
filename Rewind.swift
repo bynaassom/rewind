@@ -13,6 +13,7 @@ struct Clip:Decodable,Identifiable {
  var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
 }
 
+struct FightCard: Identifiable, Equatable, Decodable { let id:Int; let title:String; let rounds:[Int] }
 struct Run:Equatable,Decodable {var profiles:[String]?;let key:String,seconds:Int,fight:Int,started:Double,expires:Double?;var sync:[Int]?,candidate:[Int]?}
 struct FeedHealth:Equatable,Decodable {
  let gaps:Int,ms:Int?,stale:Bool,waiting:Bool
@@ -26,6 +27,7 @@ struct FeedHealth:Equatable,Decodable {
 }
 struct Reply:Decodable {
  var health:[FeedHealth]?
+ var fights:[FightCard]?
  var ndi:[String]?
  var devices:[String:String]?
  var angles:[Angle]?
@@ -214,7 +216,9 @@ final class Desk:ObservableObject {
 
  @Published var clips=[Clip](); @Published var cuts=[Cut](); @Published var runs=[Run]()
  @Published var live=false; @Published var busy=false; @Published var free=0.0; @Published var current=""; @Published var run=""; @Published var end=0; @Published var follow=true
- @Published var fight=1; @Published var round=1; @Published var size=5; @Published var fps=60; @Published var device = -1; @Published var second = -2
+ @Published var fights=[FightCard(id:1,title:"Luta 1",rounds:[1,2,3]),FightCard(id:2,title:"Luta 2",rounds:[1,2,3])]
+ @Published var fight=1; @Published var round=1; @Published var showCards=false; @Published var cardTitle=""; @Published var cardRounds=3; @Published var editingFight:Int?
+ @Published var size=5; @Published var fps=60; @Published var device = -1; @Published var second = -2
  @Published var selected:Clip?; @Published var a=0; @Published var b=1; @Published var frame=0; @Published var speed=1.0
  @Published var note="Abrindo biblioteca…"; @Published var pgm="Em espera"; @Published var remaining=0
  let preview=AVPlayer(),program=AVPlayer()
@@ -229,6 +233,26 @@ final class Desk:ObservableObject {
    self.tick()
   }
  }
+ func reconcileCardSelection(){
+  guard !fights.isEmpty else {return}
+  if !fights.contains(where:{$0.id==fight}) {fight=fights[0].id}
+  let card=fights.first{$0.id==fight}!
+  if !card.rounds.contains(round) {round=card.rounds.first ?? 1}
+ }
+ func selectFight(_ id:Int){fight=id;reconcileCardSelection()}
+ func selectRound(_ number:Int){
+  if live && busy {return}
+  round=number
+  if live && !current.isEmpty {send("round",["key":current,"round":number],"Round atualizado")}
+ }
+ func saveFight(){
+  let title=cardTitle.trimmingCharacters(in:.whitespacesAndNewlines)
+  if let id=editingFight {
+   send("update_fight",["id":id,"title":title.isEmpty ? (fights.first{$0.id==id}?.title ?? "Luta"):title,"rounds":cardRounds],"Card atualizado")
+  } else {send("add_fight",["title":title.isEmpty ? NSNull():title as Any,"rounds":cardRounds],"Luta adicionada")}
+  showCards=false
+ }
+ func removeFight(_ id:Int){send("remove_fight",["id":id],"Luta removida")}
  func tick(){
   fileTicks+=1;if fileTicks%4==0 {pollFiles()}
   let warming=feed?.starting ?? false
@@ -260,8 +284,10 @@ final class Desk:ObservableObject {
     }
    }
    if let error=r.error {note=error;return}
+   if ["add_fight","update_fight","remove_fight"].contains(op) {send("state")}
    if let sources=r.ndi {ndi=sources;note=sources.isEmpty ? "Sem fontes NDI · confira a rede": "NDI · escolha a fonte e o formato"}
    if let devices=r.devices {inputs=devices;device = -1;selectInput(1,-2);pgmInput=false}
+   if let cards=r.fights { fights=cards.isEmpty ? []:cards; reconcileCardSelection() }
    let feeds=r.health ?? [], sessions=r.runs ?? []
    if health != feeds {health=feeds}
    if live != (r.live ?? false) {live=r.live ?? false}
@@ -1120,6 +1146,21 @@ struct Console:View {
    Button("Saída limpa"){d.output()}
   }
  }
+ var cardEditor:some View {
+  VStack(alignment:.leading,spacing:8){
+   Text("CARD DE LUTAS").font(.caption.bold()).foregroundStyle(.secondary)
+   ForEach(d.fights){f in HStack{Text("#\(f.id) · \(f.title) · \(f.rounds.count) rounds").lineLimit(1);Spacer()
+    Button("Editar"){d.editingFight=f.id;d.cardTitle=f.title;d.cardRounds=f.rounds.count}
+    Button(role:.destructive){d.removeFight(f.id)}label:{Image(systemName:"trash")}
+   }}
+   Divider()
+   TextField("Título (opcional)",text:$d.cardTitle).textFieldStyle(.roundedBorder)
+   Stepper("\(d.cardRounds) rounds",value:$d.cardRounds,in:1...15)
+   HStack{if d.editingFight != nil {Button("Novo"){d.editingFight=nil;d.cardTitle="";d.cardRounds=3}}
+    Spacer();Button(d.editingFight == nil ? "Adicionar luta":"Salvar alterações"){d.saveFight()}.disabled(d.busy)}
+   Text(d.note).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+  }.padding(12).frame(width:320).background(panel)
+ }
  var capture:some View {
   HStack(spacing:10){
    Button(d.captureHD ? "Entradas · 1080p":"Entradas…"){d.showInputs=true}.disabled(d.live)
@@ -1128,6 +1169,11 @@ struct Console:View {
    Button("Monitores"){d.openInputs()}
    Picker("",selection:$d.fps){Text("30 fps").tag(30);Text("60 fps").tag(60)}.frame(width:88).disabled(d.live)
    Button("Saídas…"){d.showOutput=true}
+   Picker("Luta",selection:Binding(get:{d.fight},set:{d.selectFight($0)})){
+    ForEach(d.fights){f in Text("#\(f.id) · \(f.title)").tag(f.id)}
+   }.frame(maxWidth:150).disabled(d.live)
+   Picker("Round",selection:Binding(get:{d.round},set:{d.selectRound($0)})){ForEach(d.fights.first(where:{$0.id==d.fight})?.rounds ?? [],id:\.self){n in Text("R\(n)").tag(n)}}.frame(width:65).disabled(d.busy)
+   Button("Card"){d.showCards=true}.popover(isPresented:$d.showCards){cardEditor}
    Spacer()
    Button(d.live ? (d.trainingPaths.isEmpty ? "Parar captura":"Parar treino"):d.trainingPaths.isEmpty ? "Gravar":"Iniciar treino"){
     d.toggleCapture()
