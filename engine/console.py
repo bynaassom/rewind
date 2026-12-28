@@ -635,6 +635,8 @@ def action(c, op, body):
                 if c.db.execute('UPDATE clip SET tint=? WHERE id=?',(tint,ident)).rowcount!=1:
                     raise ValueError('Clipe indisponível')
         return {}
+    elif op=='restore_queue':
+        return c.restore_sequence(1, body.get('snapshot_id'))
     elif op=='delete_clips':
         ids = body.get('ids')
         if type(ids) is not list or any(type(i) is not int or not 0 < i < 2**63 for i in ids):
@@ -646,6 +648,8 @@ def action(c, op, body):
                             ON CONFLICT(singleton) DO UPDATE SET highest=max(highest,excluded.highest)""")
             linked = c.db.execute("SELECT 1 FROM sqlite_master WHERE name='angle_member'").fetchone()
             for ident in set(ids):
+                if c.db.execute('SELECT 1 FROM sequence_item WHERE sequence_id=1 AND clip_id=?', (ident,)).fetchone():
+                    c.snapshot_sequence(1)
                 c.db.execute('DELETE FROM sequence_item WHERE clip_id=?', (ident,))
                 if linked:
                     c.db.execute('DELETE FROM angle_member WHERE clip_id=?', (ident,))
@@ -688,7 +692,8 @@ def action(c, op, body):
             round=str(r['round_number']),fps=r['fps_num']//r['fps_den'],frames=r['frames'],start=r['start'],end=r['end'],
             time=r['marked_at'][11:19]+' UTC',url='/media/'+Path(r['path']).name)
             for r in c.clips() if r['path']],
-            queue=[dict(id=r['id'],speed=r['speed'],start=r['start'],end=r['end'],**{k:r[k] for k in ('curve','crop') if k in r}) for r in c.sequence(1)['clips']])
+            queue=[dict(id=r['id'],speed=r['speed'],start=r['start'],end=r['end'],**{k:r[k] for k in ('curve','crop') if k in r}) for r in c.sequence(1)['clips']],
+            queue_recovery=(lambda snaps: dict(count=len(snaps),latest=snaps[0] if snaps else None))(c.sequence_snapshots(1,limit=20)))
     elif op!='status': raise ValueError('Operação inválida')
     if op=='save': return {}
     return dict(health=health.snapshot() if proc else [],source=SOURCE,fps=source_fps,live=bool(proc),

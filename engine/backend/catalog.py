@@ -35,6 +35,7 @@ class Catalog:
                      coalesce((SELECT highest FROM clip_watermark WHERE singleton=1),0))+1 AS value;
         CREATE TABLE IF NOT EXISTS sequence(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sequence_item(sequence_id INTEGER NOT NULL REFERENCES sequence(id), position INTEGER NOT NULL CHECK(position>=0), clip_id INTEGER NOT NULL REFERENCES clip(id), PRIMARY KEY(sequence_id,position));
+        CREATE TABLE IF NOT EXISTS sequence_history(id INTEGER PRIMARY KEY AUTOINCREMENT, sequence_id INTEGER NOT NULL REFERENCES sequence(id), created_at REAL NOT NULL, items_json TEXT NOT NULL);
         CREATE TRIGGER IF NOT EXISTS clip_bounds_insert BEFORE INSERT ON clip WHEN NEW.file_id IS NOT NULL BEGIN
           SELECT CASE WHEN NEW.end > (SELECT frames FROM file WHERE id=NEW.file_id) THEN RAISE(ABORT,'invalid bounds') END;
         END;
@@ -178,12 +179,77 @@ class Catalog:
     def add_sequence(self, title):
         return self._insert('INSERT INTO sequence(name) VALUES(?)', (name(title),))
 
+    def _sequence_items(self, sequence_id):
+        rows = self.db.execute('SELECT clip_id AS id,speed,start,end,curve,crop FROM sequence_item WHERE sequence_id=? ORDER BY position', (sequence_id,))
+        result = []
+        for row in rows:
+            item = dict(row)
+            for key in ('curve', 'crop'):
+                if item[key] is not None: item[key] = json.loads(item[key])
+                else: item.pop(key)
+            if item['start'] is None: item.pop('start'); item.pop('end')
+            result.append(item)
+        return result
+
+    def _snapshot_sequence(self, sequence_id, max_snapshots=20, allow_empty=False):
+        items = self._sequence_items(sequence_id)
+        if not items and not allow_empty: return None
+        latest = self.db.execute('SELECT items_json FROM sequence_history WHERE sequence_id=? ORDER BY id DESC LIMIT 1', (sequence_id,)).fetchone()
+        encoded = json.dumps(items, separators=(',', ':'), sort_keys=True)
+        if latest and latest['items_json'] == encoded: return None
+        cur = self.db.execute('INSERT INTO sequence_history(sequence_id,created_at,items_json) VALUES(?,?,?)', (sequence_id, __import__('time').time(), encoded))
+        self.db.execute('DELETE FROM sequence_history WHERE sequence_id=? AND id NOT IN (SELECT id FROM sequence_history WHERE sequence_id=? ORDER BY id DESC LIMIT ?)', (sequence_id, sequence_id, max_snapshots))
+        return cur.lastrowid
+
+    def snapshot_sequence(self, sequence_id, max_snapshots=20):
+        if self.db.in_transaction:
+            return self._snapshot_sequence(sequence_id, max_snapshots)
+        with self.db:
+            return self._snapshot_sequence(sequence_id, max_snapshots)
+
+    def sequence_snapshots(self, sequence_id, limit=10):
+        result = []
+        for row in self.db.execute('SELECT id,created_at,items_json FROM sequence_history WHERE sequence_id=? ORDER BY id DESC LIMIT ?', (sequence_id, limit)):
+            items = json.loads(row['items_json'])
+            available = [i for i in items if self.db.execute('SELECT 1 FROM clip WHERE id=?', (i['id'],)).fetchone()]
+            result.append(dict(id=row['id'], created_at=row['created_at'], count=len(items), available=len(available), missing=len(items)-len(available), items=items))
+        return result
+
+    def restore_sequence(self, sequence_id, snapshot_id=None):
+        if snapshot_id is not None and (type(snapshot_id) is not int or not 1 <= snapshot_id <= 9223372036854775807):
+            raise ValueError('snapshot_id inválido')
+        with self.db:
+            if snapshot_id is None:
+                row = self.db.execute('SELECT id,items_json FROM sequence_history WHERE sequence_id=? ORDER BY id DESC LIMIT 1', (sequence_id,)).fetchone()
+            else:
+                row = self.db.execute('SELECT id,items_json FROM sequence_history WHERE sequence_id=? AND id=?', (sequence_id, snapshot_id)).fetchone()
+            if not row: raise ValueError('Nenhum snapshot de fila disponível')
+            valid = []
+            skipped = 0
+            for item in json.loads(row['items_json']):
+                clip = self.db.execute('SELECT c.id,c.start,c.end,f.frames FROM clip c LEFT JOIN file f ON f.id=c.file_id WHERE c.id=?', (item['id'],)).fetchone()
+                if not clip: skipped += 1; continue
+                copy = dict(item)
+                start, end = copy.get('start', clip['start']), copy.get('end', clip['end'])
+                if start is None or end is None or start < 0 or end <= start or clip['frames'] is None: start, end = clip['start'], clip['end']
+                if start is None or end is None or end > clip['frames']: start, end = clip['start'], clip['end']
+                if start is None or end is None: skipped += 1; continue
+                copy['start'], copy['end'] = start, end
+                valid.append(copy)
+            if not valid and json.loads(row['items_json']): raise ValueError('Nenhum clipe do snapshot está mais disponível')
+            if self._sequence_items(sequence_id) != valid: self._snapshot_sequence(sequence_id, allow_empty=True)
+            self.db.execute('DELETE FROM sequence_item WHERE sequence_id=?', (sequence_id,))
+            self.db.executemany('INSERT INTO sequence_item(sequence_id,position,clip_id,speed,start,end,curve,crop) VALUES(?,?,?,?,?,?,?,?)', [(sequence_id,n,i['id'],i.get('speed',1),i.get('start'),i.get('end'),json.dumps(i['curve']) if 'curve' in i else None,json.dumps(i['crop']) if 'crop' in i else None) for n,i in enumerate(valid)])
+            return dict(snapshot_id=row['id'], restored=len(valid), skipped_missing=skipped)
+
     def reorder(self, sequence_id, clip_ids):
         """Substitui lista atomicamente; permite repetir lances."""
         items = self.queue_items(clip_ids)
         with self.db:
             if self.db.execute('SELECT id FROM sequence WHERE id=?', (sequence_id,)).fetchone() is None:
                 raise KeyError(sequence_id)
+            current = self._sequence_items(sequence_id)
+            if current and current != items: self.snapshot_sequence(sequence_id)
             for item in items:
                 clip_id = item['id']
                 clip = self._clip(clip_id)
