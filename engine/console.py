@@ -497,6 +497,24 @@ def _positive_int(value, label):
     return value
 
 
+def _sync_json(report):
+    import math
+    def number(value):
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+    cameras=[]
+    for item in report.get('cameras', []):
+        cameras.append({'camera':str(item.get('camera','?')), 'ok':bool(item.get('ok')),
+            'frame':item.get('frame') if type(item.get('frame')) is int else None,
+            'peak':number(item.get('peak')), 'polarity':item.get('polarity') if isinstance(item.get('polarity'),str) else None,
+            'error':item.get('error') if isinstance(item.get('error'),str) else None})
+    return {'ok':bool(report.get('ok')), 'offsets':report.get('offsets') if isinstance(report.get('offsets'),list) and all(type(x) is int for x in report['offsets']) else None,
+        'offsets_ms':[number(x) for x in report['offsets_ms']] if isinstance(report.get('offsets_ms'),list) else None,
+        'polarity':report.get('polarity') if isinstance(report.get('polarity'),str) else None,
+        'confidence':report.get('confidence') if isinstance(report.get('confidence'),str) else None,
+        'min_peak':number(report.get('min_peak')) or 0.0, 'max_spread_ms':number(report.get('max_spread_ms')),
+        'message':str(report.get('message','')), 'cameras':cameras}
+
+
 def action(c, op, body):
     if op=='start':
         fight, number = _positive_int(body['fight'],'Luta'), _positive_int(body['round'],'Round')
@@ -546,7 +564,16 @@ def action(c, op, body):
             raise ValueError('Não é possível remover luta referenciada por clipes ou tomadas')
         with c.db:
             c.db.execute('DELETE FROM round WHERE fight_id=?',(fight,)); c.db.execute('DELETE FROM fight WHERE id=?',(fight,))
-    elif op in ('measure','apply_sync','clear_sync'):
+    elif op in ('diagnose_sync','measure','apply_sync','clear_sync'):
+        if op=='diagnose_sync':
+            from calibration import diagnose
+            key=buffer.current
+            if not key or key!=body.get('key'):raise ValueError('Captura mudou')
+            try:
+                return {'sync_diagnosis': _sync_json(diagnose(buffer))}
+            except Exception as exc:
+                return {'sync_diagnosis': {'ok':False,'offsets':None,'offsets_ms':None,'polarity':None,'confidence':None,'min_peak':0.0,'max_spread_ms':None,'message':str(exc) or exc.__class__.__name__,'cameras':[]}}
+
         from calibration import measure
         key=buffer.current
         if not key or key!=body.get('key'):raise ValueError('Captura mudou')

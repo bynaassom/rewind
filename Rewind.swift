@@ -28,6 +28,7 @@ struct FeedHealth:Equatable,Decodable {
 struct Reply:Decodable {
  var disk:DiskAutonomy?,queue_recovery:QueueRecoveryInfo?,snapshot_id:Int?,restored:Int?,skipped_missing:Int?
  var health:[FeedHealth]?
+ var sync_diagnosis:SyncDiagnosisSummary?
  var fights:[FightCard]?
  var ndi:[String]?
  var devices:[String:String]?
@@ -228,6 +229,8 @@ final class Desk:ObservableObject {
  var generator:AVAssetImageGenerator?,keyMonitor:Any?
 
  @Published var clips=[Clip](); @Published var cuts=[Cut](); @Published var runs=[Run]()
+ @Published private var syncDiagnosisCache:SyncDiagnosisCache?
+ var syncDiagnosis:SyncDiagnosisSummary? { syncDiagnosisCache?.visible(for:current,live:live) }
  @Published var live=false; @Published var busy=false; @Published var free=0.0; @Published var current=""; @Published var run=""; @Published var end=0; @Published var follow=true
  @Published var fights=[FightCard(id:1,title:"Luta 1",rounds:[1,2,3]),FightCard(id:2,title:"Luta 2",rounds:[1,2,3])]
  @Published var fight=1; @Published var round=1; @Published var showCards=false; @Published var cardTitle=""; @Published var cardRounds=3; @Published var editingFight:Int?
@@ -247,6 +250,7 @@ final class Desk:ObservableObject {
    self.tick()
   }
  }
+ func clearSyncDiagnosis(){syncDiagnosisCache=nil}
  func reconcileCardSelection(){
   guard !fights.isEmpty else {return}
   if !fights.contains(where:{$0.id==fight}) {fight=fights[0].id}
@@ -304,6 +308,11 @@ final class Desk:ObservableObject {
     }
    }
    if let error=r.error {note=error;return}
+   if op=="diagnose_sync" {
+    let responseKey=args["key"] as? String ?? ""
+    if let diagnosis=r.sync_diagnosis, let cache=SyncDiagnosisCache.accepting(diagnosis,responseKey:responseKey,currentKey:current,live:live) {syncDiagnosisCache=cache}
+    return
+   }
    if ["add_fight","update_fight","remove_fight"].contains(op) {send("state")}
    if let sources=r.ndi {ndi=sources;note=sources.isEmpty ? "Sem fontes NDI · confira a rede": "NDI · escolha a fonte e o formato"}
    if let devices=r.devices {inputs=devices;device = -1;selectInput(1,-2);pgmInput=false}
@@ -313,6 +322,7 @@ final class Desk:ObservableObject {
    if live != (r.live ?? false) {live=r.live ?? false}
    if free != (r.free ?? 0) {free=r.free ?? 0}
    if current != (r.current ?? "") {current=r.current ?? ""}
+   if !live || syncDiagnosisCache?.visible(for:current,live:live) == nil {syncDiagnosisCache=nil}
    if runs != sessions {runs=sessions}
    if op=="start" || active==nil {
     let next=runs.first?.key ?? ""

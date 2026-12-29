@@ -250,6 +250,11 @@ extension Console {
   let run=d.runs.first{$0.key==d.current}
   return Menu(run?.sync == nil ? "Sincronia":"Sincronia ✓"){
    Text("Mostre um cartão branco em todas as câmeras e aguarde 2 s.")
+   Button("Diagnosticar sincronismo"){d.clearSyncDiagnosis();d.send("diagnose_sync",["key":d.current],"Diagnóstico concluído")}.disabled(!d.live || d.current.isEmpty || d.busy)
+   if d.live, let diagnosis=d.syncDiagnosis {
+    Text(diagnosis.message).font(.caption).fixedSize(horizontal:false,vertical:true)
+    ForEach(Array(diagnosis.lines().enumerated()),id:\.offset){_,line in Text(line).font(.caption2).fixedSize(horizontal:false,vertical:true)}
+   }
    Button("Medir últimos 5 s"){d.send("measure",["key":d.current],"Medição pronta · abra Sincronia para aplicar")}
    if let candidate=run?.candidate {
     Button("Aplicar em quadros · "+offsets(candidate)){d.send("apply_sync",["key":d.current],"Calibrado para novos POIs")}
