@@ -1,5 +1,5 @@
 """Catálogo local; não captura, altera ou reproduz mídia."""
-import sqlite3, json, math
+import sqlite3, json, math, unicodedata
 from fractions import Fraction
 
 
@@ -53,6 +53,10 @@ class Catalog:
                 self.db.execute("""UPDATE clip SET marker=end-1 WHERE end IS NOT NULL AND
                     (name LIKE 'POI %' OR name LIKE 'TREINO · POI %' OR name LIKE 'PGM POI %'
                      OR EXISTS (SELECT 1 FROM clip AS src WHERE src.file_id=clip.file_id AND src.id<clip.id))""")
+            if 'athlete' not in clip_columns:
+                self.db.execute("ALTER TABLE clip ADD COLUMN athlete TEXT NOT NULL DEFAULT ''")
+            if 'highlight' not in clip_columns:
+                self.db.execute('ALTER TABLE clip ADD COLUMN highlight INTEGER NOT NULL DEFAULT 0 CHECK(highlight IN (0,1))')
         columns = {r['name'] for r in self.db.execute('PRAGMA table_info(sequence_item)')}
         if 'speed' not in columns:
             with self.db:
@@ -175,6 +179,74 @@ class Catalog:
             sql += ' WHERE r.fight_id=?'
             args = (fight_id,)
         return [dict(r) for r in self.db.execute(sql+' ORDER BY c.id', args)]
+
+    @staticmethod
+    def _athlete(value):
+        if not isinstance(value, str):
+            raise ValueError('Atleta inválido')
+        return value.strip()[:80]
+
+    def tag_clips(self, clip_ids, athlete=None, highlight=None):
+        if type(clip_ids) is not list or not clip_ids or any(type(i) is not int or not 0 < i < 2**63 for i in clip_ids):
+            raise ValueError('Informe IDs inteiros positivos')
+        if athlete is None and highlight is None:
+            raise ValueError('Informe atleta ou destaque')
+        if athlete is not None: athlete = self._athlete(athlete)
+        if highlight is not None and type(highlight) is not bool:
+            raise ValueError('Destaque deve ser booleano')
+        with self.db:
+            for ident in set(clip_ids):
+                fields, values = [], []
+                if athlete is not None: fields.append('athlete=?'); values.append(athlete)
+                if highlight is not None: fields.append('highlight=?'); values.append(int(highlight))
+                values.append(ident)
+                if self.db.execute('UPDATE clip SET '+','.join(fields)+' WHERE id=?', values).rowcount != 1:
+                    raise ValueError('Clipe indisponível')
+
+    @staticmethod
+    def _athlete_key(value):
+        return unicodedata.normalize('NFC', value.strip()).casefold()
+
+    def highlights(self, fight_id=None, round_number=None, athlete=None, only_highlights=True):
+        for value in (fight_id, round_number):
+            if value is not None and (type(value) is not int or value <= 0): raise ValueError('Filtro inválido')
+        if athlete is not None and not isinstance(athlete, str): raise ValueError('Atleta inválido')
+        if type(only_highlights) is not bool: raise ValueError('Filtro inválido')
+        sql = 'SELECT c.*,r.number AS round_number,r.fight_id FROM clip c JOIN round r ON r.id=c.round_id JOIN fight f ON f.id=r.fight_id WHERE c.file_id IS NOT NULL'
+        args = []
+        if fight_id is not None: sql += ' AND r.fight_id=?'; args.append(fight_id)
+        if round_number is not None: sql += ' AND r.number=?'; args.append(round_number)
+        if only_highlights: sql += ' AND c.highlight=1'
+        target = self._athlete_key(athlete) if athlete is not None and athlete.strip() else None
+        rows = [dict(row) for row in self.db.execute(sql+' ORDER BY c.marked_at ASC,c.id ASC', args)]
+        return [row for row in rows if target is None or self._athlete_key(row['athlete']) == target]
+
+    def athletes(self):
+        values = [row[0] for row in self.db.execute("SELECT trim(athlete) FROM clip WHERE file_id IS NOT NULL AND trim(athlete)<>''")]
+        result, seen = [], set()
+        for value in sorted(values, key=lambda s: (self._athlete_key(s), s)):
+            key = self._athlete_key(value)
+            if key not in seen:
+                seen.add(key)
+                result.append(value)
+        return result
+
+    def build_highlight_queue(self, sequence_id=1, fight_id=None, round_number=None, athlete=None, only_highlights=True, speed=1, append=False):
+        if type(speed) not in (int,float) or speed not in (1,0.5,0.25): raise ValueError('Velocidade inválida')
+        if type(append) is not bool: raise ValueError('Modo append inválido')
+        selected = self.highlights(fight_id, round_number, athlete, only_highlights)
+        if not selected: raise ValueError('Nenhum destaque encontrado para o filtro')
+        new_items = [{'id': c['id'], 'speed': speed} for c in selected]
+        final_items = (self._sequence_items(sequence_id) if append else []) + new_items
+        if len(final_items)>40: raise ValueError('Limite de 40 lances na bancada')
+        final_items = self.queue_items(final_items)
+        with self.db:
+            if not self.db.execute('SELECT 1 FROM sequence WHERE id=?',(sequence_id,)).fetchone(): raise KeyError(sequence_id)
+            if self._sequence_items(sequence_id) != final_items:
+                self._snapshot_sequence(sequence_id, allow_empty=True)
+                self.db.execute('DELETE FROM sequence_item WHERE sequence_id=?',(sequence_id,))
+                self.db.executemany('INSERT INTO sequence_item(sequence_id,position,clip_id,speed,start,end,curve,crop) VALUES(?,?,?,?,?,?,?,?)', [(sequence_id,n,x['id'],x['speed'],x.get('start'),x.get('end'),json.dumps(x['curve']) if 'curve' in x else None,json.dumps(x['crop']) if 'crop' in x else None) for n,x in enumerate(final_items)])
+        return dict(count=len(selected),total_queue=len(final_items),fight_id=fight_id,round_number=round_number,athlete=athlete.strip()[:80] if isinstance(athlete,str) and athlete.strip() else None)
 
     def add_sequence(self, title):
         return self._insert('INSERT INTO sequence(name) VALUES(?)', (name(title),))

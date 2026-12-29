@@ -712,6 +712,13 @@ def action(c, op, body):
                 if c.db.execute('UPDATE clip SET tint=? WHERE id=?',(tint,ident)).rowcount!=1:
                     raise ValueError('Clipe indisponível')
         return {}
+    elif op=='tag_clips':
+        c.tag_clips(body.get('ids'), athlete=body.get('athlete'), highlight=body.get('highlight'))
+        return {}
+    elif op=='build_highlights':
+        fight = _positive_int(body['fight'],'Luta') if body.get('fight') is not None else None
+        round_number = _positive_int(body['round'],'Round') if body.get('round') is not None else None
+        return c.build_highlight_queue(1, fight_id=fight, round_number=round_number, athlete=body.get('athlete'), only_highlights=body.get('only_highlights',True), speed=body.get('speed',1), append=body.get('append',False))
     elif op=='restore_queue':
         return c.restore_sequence(1, body.get('snapshot_id'))
     elif op=='delete_clips':
@@ -765,7 +772,7 @@ def action(c, op, body):
         angles.link(c,body['base'],body['other'],body['anchor'],body['match'],body['label'])
         return dict(angles=angles.list_angles(c))
     elif op=='state':
-        return dict(fights=[dict(id=r['id'],title=r['name'],rounds=[x[0] for x in c.db.execute('SELECT number FROM round WHERE fight_id=? ORDER BY number',(r['id'],))]) for r in c.db.execute('SELECT id,name FROM fight ORDER BY id')],angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],tint=r['tint'],marker=r['marker'],fight=str(r['fight_id']),
+        return dict(athletes=c.athletes(),fights=[dict(id=r['id'],title=r['name'],rounds=[x[0] for x in c.db.execute('SELECT number FROM round WHERE fight_id=? ORDER BY number',(r['id'],))]) for r in c.db.execute('SELECT id,name FROM fight ORDER BY id')],angles=angles.list_angles(c),clips=[dict(id=r['id'],name=r['name'],tint=r['tint'],marker=r['marker'],athlete=r['athlete'],highlight=bool(r['highlight']),fight=str(r['fight_id']),
             round=str(r['round_number']),fps=r['fps_num']//r['fps_den'],frames=r['frames'],start=r['start'],end=r['end'],
             time=r['marked_at'][11:19]+' UTC',url='/media/'+Path(r['path']).name)
             for r in c.clips() if r['path']],
