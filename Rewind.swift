@@ -32,6 +32,7 @@ struct Reply:Decodable {
  var fights:[FightCard]?
  var athletes:[String]?
  var count:Int?,total_queue:Int?,fight_id:Int?,round_number:Int?,athlete:String?
+ var group_id:Int?,clip_id:Int?,skipped:[Int]?
  var ndi:[String]?
  var devices:[String:String]?
  var angles:[Angle]?
@@ -234,6 +235,11 @@ final class Desk:ObservableObject {
  @Published var athletes=[String]()
  @Published var highlightFilter=HighlightBuildFilter(fight:nil,round:nil,athlete:nil,onlyHighlights:true,speed:1,append:false)
  @Published var showHighlights=false
+ @Published var showMulticam=false
+ @Published var multicamOrder=[Int]()
+ @Published var multicamSpeed=1.0
+ @Published var multicamAppend=false
+ @Published var multicamUseTrim=true
  @Published var showAthleteEditor=false
  @Published var athleteDraft=""
  @Published private var syncDiagnosisCache:SyncDiagnosisCache?
@@ -269,6 +275,22 @@ final class Desk:ObservableObject {
   let ids=checked.isEmpty ? [selected?.id].compactMap{$0}:Array(checked)
   guard let payload=HighlightTagPayload.make(ids:ids,athlete:athlete,highlight:highlight) else{return}
   send("tag_clips",payload,"Clipe(s) atualizado(s)",keepSelection:true)
+ }
+ func linkedAnglesForSelected()->[MulticamAngle]{
+  guard let selected else{return []}
+  return MulticamPlan.groupAngles(for:selected.id,from:angles.map{MulticamAngle(id:$0.id,group:$0.group,label:$0.label)},availableClipIDs:Set(clips.map(\.id)))
+ }
+ func prepareMulticam(){multicamOrder=MulticamPlan.reconcileSelection(multicamOrder,available:linkedAnglesForSelected())}
+ func buildMulticam(){
+  guard guardProgram(.mutateQueue),let selected else{return}
+  let available=linkedAnglesForSelected()
+  guard !available.isEmpty else{return}
+  let validIDs=Set(available.map(\.id))
+  let order=multicamOrder.filter{validIDs.contains($0)}
+  let validTrim=multicamUseTrim && a>=0 && a<b && b<=selected.frames
+  let request=MulticamSequenceRequest(clipID:selected.id,angles:order,start:validTrim ? a:nil,end:validTrim ? b:nil,speed:multicamSpeed,append:multicamAppend)
+  guard let args=request.payload() else{return}
+  send("build_multicam",args,"")
  }
  func buildHighlights(){
   guard guardProgram(.mutateQueue) else{return}
@@ -339,6 +361,11 @@ final class Desk:ObservableObject {
    if op=="build_highlights" {
     note=HighlightFeedback.message(count:r.count ?? 0,totalQueue:r.total_queue ?? 0,append:highlightFilter.append)
     showHighlights=false
+   }
+   if op=="build_multicam" {
+    note=MulticamFeedback.message(count:r.count ?? 0,totalQueue:r.total_queue ?? 0,skipped:r.skipped?.count ?? 0,append:args["append"] as? Bool ?? false)
+    showMulticam=false
+    queuePlayback=false;chosenCuts=[];editingCut=nil;laneIndex=nil;future.removeAll()
    }
    let feeds=r.health ?? [], sessions=r.runs ?? []
    if health != feeds {health=feeds}
@@ -1429,6 +1456,21 @@ struct Console:View {
     Button("+"){scale=min(300,scale*1.25)}.help("Ampliar zoom")
     Button{scale=52}label:{Image(systemName:"arrow.counterclockwise")}.help("Restaurar zoom")
     Spacer()
+    Button("Multicâmera…"){d.prepareMulticam();d.showMulticam=true}.disabled(d.busy || d.linkedAnglesForSelected().isEmpty).popover(isPresented:$d.showMulticam){
+     VStack(alignment:.leading,spacing:8){
+      ForEach(MulticamPlan.orderedDisplay(available:d.linkedAnglesForSelected(),selectedIDs:d.multicamOrder),id:\.id){angle in
+       HStack{
+        Toggle(angle.label,isOn:Binding(get:{d.multicamOrder.contains(angle.id)},set:{enabled in if enabled != d.multicamOrder.contains(angle.id){d.multicamOrder=MulticamPlan.toggle(angle.id,in:d.multicamOrder)}})).toggleStyle(.checkbox)
+        Button("↑"){if let i=d.multicamOrder.firstIndex(of:angle.id){d.multicamOrder=MulticamPlan.move(at:i,by:-1,in:d.multicamOrder)}}.disabled(!d.multicamOrder.contains(angle.id) || d.multicamOrder.firstIndex(of:angle.id)==0)
+        Button("↓"){if let i=d.multicamOrder.firstIndex(of:angle.id){d.multicamOrder=MulticamPlan.move(at:i,by:1,in:d.multicamOrder)}}.disabled(!d.multicamOrder.contains(angle.id) || d.multicamOrder.firstIndex(of:angle.id)==d.multicamOrder.count-1)
+       }
+      }
+      Toggle("Usar corte atual (In/Out)",isOn:$d.multicamUseTrim)
+      Toggle("Anexar à fila",isOn:$d.multicamAppend)
+      Picker("Velocidade",selection:$d.multicamSpeed){Text("1×").tag(1.0);Text("½×").tag(0.5);Text("¼×").tag(0.25)}
+      Button("Montar sequência"){d.buildMulticam()}.disabled(d.busy || d.multicamOrder.isEmpty)
+     }.padding(12).frame(width:250)
+    }.fixedSize()
     Button("Destaques…"){d.showHighlights=true}.popover(isPresented:$d.showHighlights){
      VStack(alignment:.leading,spacing:8){
       Picker("Luta",selection:Binding(get:{d.highlightFilter.fight ?? 0},set:{let prior=d.highlightFilter.fight;d.highlightFilter.fight=$0==0 ? nil:$0;d.highlightFilter=HighlightBuildFilter.reconcile(d.highlightFilter,fights:d.fights.map{HighlightFight(id:$0.id,rounds:$0.rounds)},athletes:d.athletes,previousFight:prior)})){Text("Todas").tag(0);ForEach(d.fights){f in Text(f.title).tag(f.id)}}
