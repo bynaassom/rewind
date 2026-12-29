@@ -26,6 +26,7 @@ struct FeedHealth:Equatable,Decodable {
  }
 }
 struct Reply:Decodable {
+ var disk:DiskAutonomy?,queue_recovery:QueueRecoveryInfo?,snapshot_id:Int?,restored:Int?,skipped_missing:Int?
  var health:[FeedHealth]?
  var fights:[FightCard]?
  var ndi:[String]?
@@ -189,6 +190,8 @@ final class Desk:ObservableObject {
   save(order.map{cuts[$0]},sourceOrder:order)
  }
  private var activeProgramOrigin=ProgramOrigin()
+ @Published var diskAutonomy:DiskAutonomy?
+ @Published var queueRecovery:QueueRecoveryInfo?
  @Published var queuePlayback=false
  @Published var programProtected=true
  @Published var activeProgramClipIDs=Set<Int>()
@@ -281,6 +284,12 @@ final class Desk:ObservableObject {
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
  }
+ func restoreQueueSnapshot(){
+  guard !busy else{return}
+  guard (queueRecovery?.count ?? 0)>0 else{return}
+  guard guardProgram(.mutateQueue) else{return}
+  send("restore_queue",[:])
+ }
  func send(_ op:String,_ args:[String:Any]=[:],_ ok:String="",training:[URL]=[],historyStep:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,sourceOrder:[Int]?=nil){
   if op=="status" {query=true} else {if busy{return};busy=true;note="Processando…"}
   if op=="import" {still();openingVideo=true;importError=nil;note=training.isEmpty ? "Preparando vídeo completo…":"Preparando prévia do treino…"}
@@ -314,6 +323,14 @@ final class Desk:ObservableObject {
     note=modes.enumerated().map{String("ABCD".prefix($0.offset+1).suffix(1))+" · "+(labels[$0.element] ?? $0.element)}.joined(separator:"   ")
    }
    if follow && end != (active?.seconds ?? 0) {end=active?.seconds ?? 0}
+   if let disk=r.disk {diskAutonomy=disk}
+   if let recovery=r.queue_recovery {queueRecovery=recovery}
+   if op=="restore_queue" {
+    queuePlayback=false;chosenCuts=[];editingCut=nil;laneIndex=nil;future.removeAll()
+    note=QueueRecoveryPresentation.restoreNote(restored:r.restored ?? 0,skippedMissing:r.skipped_missing ?? 0)
+    let restoreMessage=note
+    send("state",[:],restoreMessage)
+   }
    if let warning=r.warning,!warning.isEmpty {note=warning}
    if let list=r.clips {
     if op=="delete_clips" {
@@ -1129,7 +1146,8 @@ struct Console:View {
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
    Text(d.live ? "GRAVANDO":"PARADO").labelStyleRW()
-   Text(String(format:"%.1f GB livres",d.free)).monospacedDigit()
+   let diskView=DiskStatusViewData.make(disk:d.diskAutonomy,fallbackFreeGB:d.free)
+   Text(diskView.label).monospacedDigit().foregroundStyle(diskView.level == .critical ? .red : diskView.level == .warn ? .orange : .secondary).help(diskView.helpText)
    Toggle("Shuttle",isOn:$d.shuttle).toggleStyle(.switch).controlSize(.small)
    Menu(!d.trainingPaths.isEmpty ? "TREINO · "+String(d.trainingPaths.count):d.watched.isEmpty ? "Fontes e arquivos":"ISO · "+String(d.watched.count)){
     Button("Carregar treino…"){d.trainVideos()}.disabled(d.live || !d.watched.isEmpty)
@@ -1349,6 +1367,7 @@ struct Console:View {
    HStack{Text("TIMELINE    V1   /   \(d.cuts.count)").labelStyleRW()
     Button{d.restoreTimeline(redo:false)}label:{Image(systemName:"arrow.uturn.backward")}.help("Desfazer na timeline (⌘Z)").disabled(d.busy || d.past.isEmpty)
     Button{d.restoreTimeline(redo:true)}label:{Image(systemName:"arrow.uturn.forward")}.help("Refazer na timeline (⇧⌘Z)").disabled(d.busy || d.future.isEmpty)
+    Button{d.restoreQueueSnapshot()}label:{Image(systemName:"clock.arrow.circlepath")}.help(QueueRecoveryPresentation.helpText(for:d.queueRecovery)).disabled(d.busy || (d.queueRecovery?.count ?? 0)==0)
     Button("−"){scale=max(10,scale*0.8)}.help("Reduzir zoom")
     Slider(value:$scale,in:10...300).frame(width:70).help("Zoom da timeline  − / +")
     Button("+"){scale=min(300,scale*1.25)}.help("Ampliar zoom")
