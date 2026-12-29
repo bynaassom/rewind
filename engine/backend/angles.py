@@ -1,4 +1,5 @@
 """Ligações multicâmera. Offset é o início da fonte em ticks de 60 Hz."""
+from fractions import Fraction
 
 
 def _schema(db):
@@ -59,6 +60,53 @@ def link(c, base, other, anchor, match, label):
         db.execute('ROLLBACK TO angles_link')
         db.execute('RELEASE angles_link')
         raise
+
+
+def plan_sequence(c, clip_id, angles=None, start=None, end=None):
+    """Planeja cortes sincronizados para uma sequência de ângulos."""
+    if type(clip_id) is not int or not 0 < clip_id <= 2**63-1:
+        raise ValueError('Clipe sem outros ângulos vinculados')
+    db = c.db
+    _schema(db)
+    member = db.execute('SELECT group_id FROM angle_member WHERE clip_id=?', (clip_id,)).fetchone()
+    if member is None:
+        raise ValueError('Clipe sem outros ângulos vinculados')
+    group_id = member['group_id']
+    rows = [dict(r) for r in db.execute('''SELECT am.clip_id,am.label,am.offset,c.start,c.end,
+        f.frames,f.fps_num,f.fps_den FROM angle_member am JOIN clip c ON c.id=am.clip_id
+        JOIN file f ON f.id=c.file_id WHERE am.group_id=? AND c.file_id IS NOT NULL''', (group_id,))]
+    by_id = {r['clip_id']: r for r in rows}
+    if clip_id not in by_id or len(rows) < 2:
+        raise ValueError('Clipe sem outros ângulos vinculados')
+    ref = by_id[clip_id]
+    ref_start = (ref['start'] if ref['start'] is not None else 0) if start is None else start
+    ref_end = (ref['end'] if ref['end'] is not None else ref['frames']) if end is None else end
+    if (type(ref_start) is not int or type(ref_end) is not int or
+            not 0 <= ref_start < ref_end <= ref['frames']):
+        raise ValueError('Janela de corte inválida')
+    if angles is None:
+        order = [clip_id] + sorted(i for i in by_id if i != clip_id)
+    else:
+        if type(angles) is not list or not angles or any(type(i) is not int or i <= 0 or i not in by_id for i in angles):
+            raise ValueError('Ângulo não pertence ao mesmo lance')
+        order = angles
+    t_start = Fraction(ref['offset']) + Fraction(ref_start * 60 * ref['fps_den'], ref['fps_num'])
+    t_end = Fraction(ref['offset']) + Fraction(ref_end * 60 * ref['fps_den'], ref['fps_num'])
+    items, skipped = [], []
+    for ident in order:
+        target = by_id[ident]
+        rate = Fraction(target['fps_num'], 60 * target['fps_den'])
+        raw_start = round((t_start - target['offset']) * rate)
+        raw_end = round((t_end - target['offset']) * rate)
+        s = max(0, min(target['frames'], raw_start))
+        e = max(0, min(target['frames'], raw_end))
+        if e <= s:
+            skipped.append(ident)
+        else:
+            items.append({'id': ident, 'start': s, 'end': e})
+    if not items:
+        raise ValueError('Nenhum ângulo cobre a janela selecionada')
+    return dict(group_id=group_id, clip_id=clip_id, items=items, skipped=skipped)
 
 
 def list_angles(c):

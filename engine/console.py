@@ -665,6 +665,8 @@ def action(c, op, body):
     elif op=='tag_clips':
         c.tag_clips(body.get('ids'), athlete=body.get('athlete'), highlight=body.get('highlight'))
         return {}
+    elif op=='build_multicam':
+        return c.build_multicam_queue(1, clip_id=_positive_int(body.get('clip_id'), 'Clipe'), angles=body.get('angles'), start=body.get('start'), end=body.get('end'), speed=body.get('speed',1), append=body.get('append',False))
     elif op=='build_highlights':
         fight = _positive_int(body['fight'],'Luta') if body.get('fight') is not None else None
         round_number = _positive_int(body['round'],'Round') if body.get('round') is not None else None

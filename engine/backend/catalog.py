@@ -248,6 +248,26 @@ class Catalog:
                 self.db.executemany('INSERT INTO sequence_item(sequence_id,position,clip_id,speed,start,end,curve,crop) VALUES(?,?,?,?,?,?,?,?)', [(sequence_id,n,x['id'],x['speed'],x.get('start'),x.get('end'),json.dumps(x['curve']) if 'curve' in x else None,json.dumps(x['crop']) if 'crop' in x else None) for n,x in enumerate(final_items)])
         return dict(count=len(selected),total_queue=len(final_items),fight_id=fight_id,round_number=round_number,athlete=athlete.strip()[:80] if isinstance(athlete,str) and athlete.strip() else None)
 
+    def build_multicam_queue(self, sequence_id=1, clip_id=None, angles=None, start=None, end=None, speed=1, append=False):
+        if type(speed) not in (int,float) or speed not in (1,0.5,0.25): raise ValueError('Velocidade inválida')
+        if type(append) is not bool: raise ValueError('Modo append inválido')
+        try:
+            from . import angles as angles_mod
+        except ImportError:
+            import angles as angles_mod
+        plan = angles_mod.plan_sequence(self, clip_id, angles=angles, start=start, end=end)
+        new_items = [{'id': x['id'], 'speed': speed, 'start': x['start'], 'end': x['end']} for x in plan['items']]
+        final_items = (self._sequence_items(sequence_id) if append else []) + new_items
+        if len(final_items) > 40: raise ValueError('Limite de 40 lances na bancada')
+        final_items = self.queue_items(final_items)
+        with self.db:
+            if not self.db.execute('SELECT 1 FROM sequence WHERE id=?',(sequence_id,)).fetchone(): raise KeyError(sequence_id)
+            if self._sequence_items(sequence_id) != final_items:
+                self._snapshot_sequence(sequence_id, allow_empty=True)
+                self.db.execute('DELETE FROM sequence_item WHERE sequence_id=?',(sequence_id,))
+                self.db.executemany('INSERT INTO sequence_item(sequence_id,position,clip_id,speed,start,end,curve,crop) VALUES(?,?,?,?,?,?,?,?)', [(sequence_id,n,x['id'],x['speed'],x.get('start'),x.get('end'),json.dumps(x['curve']) if 'curve' in x else None,json.dumps(x['crop']) if 'crop' in x else None) for n,x in enumerate(final_items)])
+        return dict(count=len(new_items), total_queue=len(final_items), group_id=plan['group_id'], clip_id=clip_id, skipped=plan['skipped'])
+
     def add_sequence(self, title):
         return self._insert('INSERT INTO sequence(name) VALUES(?)', (name(title),))
 
