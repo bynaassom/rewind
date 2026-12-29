@@ -16,7 +16,7 @@ for i in 16 32 128 256 512; do
 done
 iconutil -c icns AppIcon.iconset -o "$C/Resources/AppIcon.icns"
 cp Info.plist "$C"
-swiftc -parse-as-library -suppress-warnings Rewind.swift Extras.swift Effects.swift Motion.swift Inputs.swift Output.swift ProgramGuard.swift -o "$C/MacOS/REWIND"
+swiftc -parse-as-library -suppress-warnings Rewind.swift ConsoleDiagnostics.swift Extras.swift Effects.swift Motion.swift Inputs.swift Output.swift ProgramGuard.swift -o "$C/MacOS/REWIND"
 /opt/homebrew/bin/python3 bundle.py
 if [ -n "${NDI_INCLUDE:-}" ]; then bash ndi-build.sh; fi
 cargo rustc --release --locked --manifest-path replay-core/Cargo.toml --lib --crate-type cdylib
