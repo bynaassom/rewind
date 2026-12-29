@@ -7,6 +7,16 @@ except BlockingIOError: sys.exit('Sessão já aberta')
 init()
 db=c.Catalog(c.DATA/'catalog.db')
 threading.Thread(target=c.guard,daemon=True).start()
+api_server=None
+try:
+    raw_port=os.environ.get('RW_API_PORT')
+    if raw_port is not None and raw_port.strip():
+        port=int(raw_port)
+        if not 1024<=port<=65535: raise ValueError('porta fora do intervalo')
+        from integrations import start_server
+        api_server=start_server(c.DATA/'catalog.db',c.action,c.lock,port,os.environ.get('RW_API_TOKEN'))
+except Exception as exc:
+    print(f'Aviso: API de integração não iniciada: {exc}',file=sys.stderr,flush=True)
 def preview_poi(db,b):
     poi_id=db.preview_poi(b['source'],b['end'],b['size'])
     return {'id':poi_id}
@@ -89,5 +99,8 @@ try:
         except Exception as e:result={'error':str(e)}
         print(json.dumps(result),flush=True)
 finally:
+    if api_server:
+        api_server.shutdown()
+        api_server.server_close()
     c.stop()
     db.close()
