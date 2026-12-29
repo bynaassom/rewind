@@ -7,6 +7,10 @@ except BlockingIOError: sys.exit('Sessão já aberta')
 init()
 db=c.Catalog(c.DATA/'catalog.db')
 threading.Thread(target=c.guard,daemon=True).start()
+def preview_poi(db,b):
+    poi_id=db.preview_poi(b['source'],b['end'],b['size'])
+    return {'id':poi_id}
+
 def invoke(op,b):
     if op=="tails":
         from tails import ingest
@@ -24,8 +28,7 @@ def invoke(op,b):
         return {}
     if op=='preview_poi':
         if c.proc: raise ValueError('Captura em andamento')
-        db.preview_poi(b['source'],b['end'],b['size'])
-        return {}
+        return preview_poi(db,b)
     if op=='import':
         r=db.db.execute('SELECT id FROM round WHERE fight_id=? AND number=?',(b.get('fight'),b.get('round'))).fetchone()
         if r is None: raise ValueError('Sessão inválida para importação.')
