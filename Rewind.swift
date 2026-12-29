@@ -224,6 +224,7 @@ final class Desk:ObservableObject {
  @Published var reference:(Clip,Int)?
  @Published var strip=[(Int,NSImage)]()
  @Published var shuttle=UserDefaults.standard.bool(forKey:"shuttle") {didSet{UserDefaults.standard.set(shuttle,forKey:"shuttle")}}
+ @Published var soloMode=UserDefaults.standard.bool(forKey:SoloOperator.preferenceKey) {didSet{UserDefaults.standard.set(soloMode,forKey:SoloOperator.preferenceKey)}}
  var generator:AVAssetImageGenerator?,keyMonitor:Any?
 
  @Published var clips=[Clip](); @Published var cuts=[Cut](); @Published var runs=[Run]()
@@ -401,6 +402,14 @@ final class Desk:ObservableObject {
       browsing=false
       playPreview(1)
      }
+    }
+   }
+   if ["mark","tails","preview_poi"].contains(op),let id=r.id {
+    let queueIDs=cuts.map{$0.id}
+    let updatedIDs=SoloOperator.queueAfterMark(currentIDs:queueIDs,soloMode:soloMode,clipID:id,hasClip:clips.contains{$0.id==id},onAir:onAir,busy:busy)
+    if updatedIDs != queueIDs,guardProgram(.mutateQueue),let clip=clips.first(where:{$0.id==id}) {
+     let start=clip.start ?? 0, end=clip.end ?? clip.frames
+     if end>start {save(cuts+[Cut(id:id,start:start,end:end,speed:1)])}
     }
    }
    if op=="export",let url=r.url {NSWorkspace.shared.activateFileViewerSelecting([media.appendingPathComponent((url as NSString).lastPathComponent)])}
@@ -1142,6 +1151,12 @@ struct Console:View {
    let selectedIndex=d.editingCut
    Button("Inspetor"){if let i=selectedIndex {d.openCurve(i,expected:snapshot)}}
     .disabled(d.busy || d.editingCut==nil || d.laneIndex != nil)
+   Toggle("Modo Solo",isOn:$d.soloMode).toggleStyle(.switch).controlSize(.small).help("Marca POIs e enfileira automaticamente quando o programa está fora do ar")
+   if d.soloMode {
+    let ready=SoloOperator.readiness(soloMode:true,hasSelection:d.selected != nil,isQueued:d.selected.map{c in d.cuts.contains{$0.id==c.id}} ?? false,onAir:d.onAir,busy:d.busy)
+    Label(ready.nextStep,systemImage:d.onAir ? "dot.radiowaves.left.and.right":"sparkle").font(.caption).foregroundStyle(d.onAir ? Color.red:Color.mint).help(ready.shortcuts)
+    Button("Marcar + fila"){d.poi()}.keyboardShortcut("m",modifiers:[.command,.shift]).disabled(d.busy || (!d.live && d.watched.isEmpty && d.selected==nil)).help("⌘⇧M · marcar POI e enfileirar se o programa estiver fora do ar")
+   }
    Button("Área de trabalho"){d.showLayout=true};Button("Atalhos"){d.showKeys=true}
    Spacer()
    Circle().fill(d.live ? Color.red:Color.gray).frame(width:8,height:8)
