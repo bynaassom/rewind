@@ -62,12 +62,12 @@ extension Console {
      TextField("IPv4",text:$d.srtHost).frame(width:124)
      TextField("Porta",text:$d.srtPort).frame(width:58)
     }
-   }.disabled(d.feed != nil)
+   }.disabled(d.feed != nil || d.onAir)
    Text(d.programRoute == .ndi ? "REWIND PGM · visível na rede ao ligar":d.programRoute == .srt ? "Caller · sem criptografia · use rede confiável":"UDP local · porta 19736").font(.caption)
    Toggle("Programa Full HD · 1080p60",isOn:$d.fullHD)
-    .disabled(d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
+    .disabled(d.onAir || d.feed != nil || d.busy || !d.points.isEmpty || d.exporting)
     .onChange(of:d.fullHD){_ in d.refreshCutPreview()}
-   Button(d.feed==nil ? "Ligar saída":"Desligar saída"){d.toggleFeed()}
+   Button(d.feed==nil ? "Ligar saída":"Desligar saída"){if d.feed != nil {guard d.guardProgram(.changeOutput) else{return}};d.toggleFeed()}
    Button("Concluir"){d.showOutput=false}.keyboardShortcut(.defaultAction)
   }.padding(20).frame(width:440)
  }
