@@ -9,7 +9,7 @@ let panel = Color(red:0.105,green:0.115,blue:0.13)
 func stamp(_ s:Int)->String {String(format:"%02d:%02d",s/60,s%60)}
 struct Clip:Decodable,Identifiable {
  let id:Int,name:String,fps:Int,frames:Int,url:String,fight:String,round:String
- var start:Int?,end:Int?,tint:Int?,marker:Int?
+ var start:Int?,end:Int?,tint:Int?,marker:Int?,athlete:String?,highlight:Bool?
  var file:URL {media.appendingPathComponent((url as NSString).lastPathComponent)}
 }
 
@@ -30,6 +30,8 @@ struct Reply:Decodable {
  var health:[FeedHealth]?
  var sync_diagnosis:SyncDiagnosisSummary?
  var fights:[FightCard]?
+ var athletes:[String]?
+ var count:Int?,total_queue:Int?,fight_id:Int?,round_number:Int?,athlete:String?
  var ndi:[String]?
  var devices:[String:String]?
  var angles:[Angle]?
@@ -229,6 +231,11 @@ final class Desk:ObservableObject {
  var generator:AVAssetImageGenerator?,keyMonitor:Any?
 
  @Published var clips=[Clip](); @Published var cuts=[Cut](); @Published var runs=[Run]()
+ @Published var athletes=[String]()
+ @Published var highlightFilter=HighlightBuildFilter(fight:nil,round:nil,athlete:nil,onlyHighlights:true,speed:1,append:false)
+ @Published var showHighlights=false
+ @Published var showAthleteEditor=false
+ @Published var athleteDraft=""
  @Published private var syncDiagnosisCache:SyncDiagnosisCache?
  var syncDiagnosis:SyncDiagnosisSummary? { syncDiagnosisCache?.visible(for:current,live:live) }
  @Published var live=false; @Published var busy=false; @Published var free=0.0; @Published var current=""; @Published var run=""; @Published var end=0; @Published var follow=true
@@ -258,6 +265,17 @@ final class Desk:ObservableObject {
   if !card.rounds.contains(round) {round=card.rounds.first ?? 1}
  }
  func selectFight(_ id:Int){fight=id;reconcileCardSelection()}
+ func tagSelected(athlete:String?=nil,highlight:Bool?=nil){
+  let ids=checked.isEmpty ? [selected?.id].compactMap{$0}:Array(checked)
+  guard let payload=HighlightTagPayload.make(ids:ids,athlete:athlete,highlight:highlight) else{return}
+  send("tag_clips",payload,"Clipe(s) atualizado(s)",keepSelection:true)
+ }
+ func buildHighlights(){
+  guard guardProgram(.mutateQueue) else{return}
+  let f=HighlightBuildFilter.reconcile(highlightFilter,fights:fights.map{HighlightFight(id:$0.id,rounds:$0.rounds)},athletes:athletes)
+  highlightFilter=f
+  send("build_highlights",f.payload(),"")
+ }
  func selectRound(_ number:Int){
   if live && busy {return}
   round=number
@@ -317,6 +335,11 @@ final class Desk:ObservableObject {
    if let sources=r.ndi {ndi=sources;note=sources.isEmpty ? "Sem fontes NDI · confira a rede": "NDI · escolha a fonte e o formato"}
    if let devices=r.devices {inputs=devices;device = -1;selectInput(1,-2);pgmInput=false}
    if let cards=r.fights { fights=cards.isEmpty ? []:cards; reconcileCardSelection() }
+   if let values=r.athletes { athletes=values; highlightFilter=HighlightBuildFilter.reconcile(highlightFilter,fights:fights.map{HighlightFight(id:$0.id,rounds:$0.rounds)},athletes:athletes) }
+   if op=="build_highlights" {
+    note=HighlightFeedback.message(count:r.count ?? 0,totalQueue:r.total_queue ?? 0,append:highlightFilter.append)
+    showHighlights=false
+   }
    let feeds=r.health ?? [], sessions=r.runs ?? []
    if health != feeds {health=feeds}
    if live != (r.live ?? false) {live=r.live ?? false}
@@ -364,7 +387,8 @@ final class Desk:ObservableObject {
       selected=nil;frame=0;a=0;b=1;curve=nil;crop=Crop();speed=1
      }
     }
-    if (op=="rename" || op=="label_clips"),let id=selected?.id {selected=list.first{$0.id==id}}
+    if (op=="rename" || op=="label_clips" || op=="tag_clips"),let id=selected?.id {selected=list.first{$0.id==id}}
+    if op=="build_highlights" {queuePlayback=false;chosenCuts=[];editingCut=nil;laneIndex=nil;future.removeAll()}
     let nextCuts=r.queue ?? []
     let savedEdit = op=="save" && cuts != nextCuts
     var soleSurvivor:Int?
@@ -1290,6 +1314,13 @@ struct Console:View {
    }
    if !d.clips.isEmpty {
     HStack{
+     Button("Atleta…"){d.athleteDraft=d.selected?.athlete ?? "";d.showAthleteEditor=true}.popover(isPresented:$d.showAthleteEditor){
+      VStack(alignment:.leading,spacing:7){TextField("Nome do atleta",text:$d.athleteDraft)
+       if !d.athletes.isEmpty {ScrollView(.horizontal){HStack{ForEach(d.athletes,id:\.self){name in Button(name){d.athleteDraft=name}}}}.frame(maxHeight:25)}
+       HStack{Button("Aplicar"){d.tagSelected(athlete:d.athleteDraft);d.showAthleteEditor=false}.disabled(d.busy);Button("Limpar"){d.tagSelected(athlete:"");d.showAthleteEditor=false}.disabled(d.busy)}
+      }.padding(10).frame(width:250)
+     }.disabled(d.busy || (d.checked.isEmpty && d.selected==nil)).help("Definir ou limpar atleta dos clipes selecionados")
+     Button("★ Destaque"){let ids=d.checked.isEmpty ? [d.selected?.id].compactMap{$0}:Array(d.checked);d.tagSelected(highlight:HighlightTagPayload.nextHighlightState(clips:d.clips.map{(id:$0.id,highlight:$0.highlight)},ids:ids))}.disabled(d.busy || (d.checked.isEmpty && d.selected==nil))
      Button(d.checked.isEmpty ? "Todos":"Limpar"){
       d.chosenCuts=[];d.editingCut=nil;d.checked=d.checked.isEmpty ? Set(d.clips.map{$0.id}):[]
      }.disabled(d.busy)
@@ -1315,7 +1346,7 @@ struct Console:View {
         LibraryThumbnail(clip:c)
         VStack(alignment:.leading,spacing:3){
          Text(c.name).bold().lineLimit(1).truncationMode(.middle).help(c.name)
-         Text("\((c.end ?? c.frames)-(c.start ?? 0)) q · \(c.fps) fps").font(.caption2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
+         Text((c.highlight == true ? "★ Destaque  ·  ":"") + (c.athlete?.isEmpty == false ? c.athlete!+"  ·  ":"") + "\((c.end ?? c.frames)-(c.start ?? 0)) q · \(c.fps) fps").font(.caption2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75).foregroundStyle(.secondary)
         }.frame(maxWidth:.infinity,alignment:.leading)
        }.padding(.vertical,rowPadding).padding(.horizontal,6)
         .overlay(alignment:.leading){Rectangle().fill(tint(c)).frame(width:3)}
@@ -1398,6 +1429,17 @@ struct Console:View {
     Button("+"){scale=min(300,scale*1.25)}.help("Ampliar zoom")
     Button{scale=52}label:{Image(systemName:"arrow.counterclockwise")}.help("Restaurar zoom")
     Spacer()
+    Button("Destaques…"){d.showHighlights=true}.popover(isPresented:$d.showHighlights){
+     VStack(alignment:.leading,spacing:8){
+      Picker("Luta",selection:Binding(get:{d.highlightFilter.fight ?? 0},set:{let prior=d.highlightFilter.fight;d.highlightFilter.fight=$0==0 ? nil:$0;d.highlightFilter=HighlightBuildFilter.reconcile(d.highlightFilter,fights:d.fights.map{HighlightFight(id:$0.id,rounds:$0.rounds)},athletes:d.athletes,previousFight:prior)})){Text("Todas").tag(0);ForEach(d.fights){f in Text(f.title).tag(f.id)}}
+      Picker("Round",selection:Binding(get:{d.highlightFilter.round ?? 0},set:{d.highlightFilter.round=$0==0 ? nil:$0})){Text("Todos").tag(0);ForEach(d.fights.first(where:{$0.id==d.highlightFilter.fight})?.rounds ?? [],id:\.self){Text("Round \($0)").tag($0)}}.disabled(d.highlightFilter.fight == nil)
+      Picker("Atleta",selection:Binding(get:{d.highlightFilter.athlete ?? ""},set:{d.highlightFilter.athlete=$0.isEmpty ? nil:$0})){Text("Todos").tag("");ForEach(d.athletes,id:\.self){Text($0).tag($0)}}
+      Toggle("Apenas destaques",isOn:$d.highlightFilter.onlyHighlights)
+      Toggle("Anexar à fila",isOn:$d.highlightFilter.append)
+      Picker("Velocidade",selection:$d.highlightFilter.speed){Text("1×").tag(1.0);Text("½×").tag(0.5);Text("¼×").tag(0.25)}
+      Button("Montar fila"){d.buildHighlights()}.disabled(d.busy || d.clips.isEmpty)
+     }.padding(12).frame(width:230)
+    }.fixedSize()
     if let i=d.chosenCuts.first {Text(String(d.chosenCuts.count)+" sel.").foregroundStyle(.secondary);Menu("Cor"){labels(trackIDs(i))}.fixedSize()}
     Picker("Transição",selection:$d.dipFrames){
      Text("Corte").tag(0);Text("Dissolver · 0,2 s").tag(-12);Text("Dissolver · 0,4 s").tag(-24);Text("Preto · 0,2 s").tag(6);Text("Preto · 0,4 s").tag(12)
