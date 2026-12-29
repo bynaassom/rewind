@@ -1,6 +1,8 @@
-# REWIND Mac 0.7.0 RC2 · versão de bancada
+# REWIND Mac 0.9.0 RC1 · versão de bancada
 
 **Português (Brasil)** · [English](OPERATION.md)
+
+As séries 0.8 e 0.9 entregam cards configuráveis sem limite fixo, diagnóstico e autonomia de disco, proteção do programa, recuperação de fila, sincronismo assistido, operação solo, destaques por round/atleta, sequências multicâmera e ponte HTTP/JSON local opt-in via `RW_API_PORT` e `RW_API_TOKEN`. A homologação com capturadoras físicas, saída HDMI, OBS/NDI/SRT em rede real, hardware Shuttle e evento real permanece pendente antes da `1.0.0`.
 
 ### Replay rápido
 

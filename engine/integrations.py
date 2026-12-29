@@ -66,6 +66,7 @@ def make_server(db_path, action_fn, lock, port=0, token=None):
             except Exception:return self.send(400,{'error':'JSON inválido'})
             if not isinstance(body,dict):return self.send(400,{'error':'JSON deve ser um objeto'})
             op=body.get('op')
+            if not isinstance(op,str):return self.send(400,{'error':'Operação inválida'})
             if op not in ALLOWED_OPS:return self.send(403,{'error':'Operação não permitida na API de integração'})
             cat=None
             try:
