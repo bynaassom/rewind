@@ -59,6 +59,13 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(self.req('/highlights?fight=1&round=1&athlete=Jo%C3%A3o')[1]['count'],2)
         self.assertEqual(self.req('/highlights?only_highlights=false')[1]['count'],2)
         self.assertEqual(self.req('/highlights?fight=bad')[0],400)
+    def test_post_non_string_op(self):
+        for op in ([], {}):
+            status,payload=self.req('/action','POST',{'op':op})
+            self.assertEqual(status,400)
+            self.assertEqual(payload,{'error':'Operação inválida'})
+            self.assertEqual(self.req('/health',token=None)[0],200)
+
     def test_post_restrictions(self):
         self.assertEqual(self.req('/action','POST',{'op':'add_fight','title':'Nova','rounds':2})[0],200)
         self.assertEqual(self.req('/action','POST',{'op':'tag_clips','ids':[1],'athlete':'João','highlight':True})[0],200)

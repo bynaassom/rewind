@@ -6,15 +6,15 @@
 
 Marque um golpe enquanto a gravação continua, reveja o mesmo intervalo de até quatro câmeras e monte uma sequência em câmera lenta. O operador escolhe os cortes na prévia e envia a fila para a saída de programa.
 
-**0.7.0 RC2 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
+**0.9.0 RC1 · experimental · Apple Silicon** | [Manual do operador](docs/OPERACAO.md) | [Como contribuir](CONTRIBUTING.md) | [Licença MIT](LICENSE)
 
 Na Timeline, a miniatura de cada corte mostra o quadro de entrada. Arraste na régua para navegar na prévia. Use os botões de zoom para mudar a escala e a seta circular para restaurá-la. Em Área de trabalho, escolha A ou B e salve ou restaure o perfil. No inspetor, Reverter recupera a curva salva antes de aplicar uma mudança.
 
-### Estabilidade da 0.7.0 RC2
+### Entregas de software da 0.8 e 0.9
 
-Ao iniciar a saída local (`LocalFeed`), o AVPlayer de programa é pré-aquecido de forma segura e cancelável, sem enviar quadros à saída nem bloquear cue, troca direta ou parada. Cortes válidos são preservados quando outro ângulo falha; o áudio de rede UDP/SRT é opcional, com limites para deriva AAC e recuperação de áudio tardio. Quadros NDI enfileirados são descartados após troca de corte ou parada. Também há perfis H.264 de treino validados.
+As séries 0.8 e 0.9 entregam cards configuráveis sem limite fixo, diagnóstico e autonomia de disco, proteção do programa, recuperação de fila, sincronismo assistido, operação solo, destaques por round/atleta, sequências multicâmera e ponte HTTP/JSON local opt-in (`RW_API_PORT` e `RW_API_TOKEN`). Incluem também endurecimento de recuperação e operação da saída.
 
-Essas verificações são de software no macOS. A homologação com capturadoras físicas, saída HDMI e OBS/NDI/SRT em equipamentos reais, hardware Shuttle e operação em evento real continua pendente.
+Essas verificações são de software no macOS. A homologação com capturadoras físicas, saída HDMI, OBS/NDI/SRT em rede real, hardware Shuttle e evento real continua pendente antes da `1.0.0`.
 
 Para medir recepção UDP local, use `python3 test_frame_ids.py` com a porta 19736 livre e o aplicativo compilado. Para medir um processo no Mac, use `python3 bench_resources.py PID --seconds 6`. O consumo de CPU e a memória residente são do processo informado. A GPU é do sistema inteiro e pode aparecer sem leitura. O limite é de 30 segundos.
 
