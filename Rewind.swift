@@ -164,7 +164,7 @@ final class Desk:ObservableObject {
   pendingDeletion=ids;deleting=true
  }
  func deleteConfirmed(){
-  guard !pendingDeletion.isEmpty,!busy else{return}
+  guard !pendingDeletion.isEmpty,!busy,guardProgram(.deleteClips(pendingDeletion)) else{return}
   send("delete_clips",["ids":pendingDeletion.sorted()],"Biblioteca atualizada")
  }
  func removeCut(_ i:Int,expected snapshot:[Cut]){
@@ -188,7 +188,16 @@ final class Desk:ObservableObject {
   order.insert(entry,at:target)
   save(order.map{cuts[$0]},sourceOrder:order)
  }
+ private var activeProgramOrigin=ProgramOrigin()
  @Published var queuePlayback=false
+ @Published var programProtected=true
+ @Published var activeProgramClipIDs=Set<Int>()
+ var onAir:Bool {playing || pgm == "Preparando"}
+ func programState()->ProgramState {ProgramState(playing:playing,preparing:pgm == "Preparando",queuePlayback:activeProgramOrigin.queuePlayback,protected:programProtected,activeClipIDs:activeProgramOrigin.clipIDs)}
+ func guardProgram(_ action:ProgramAction)->Bool {
+  if case .block(let msg)=ProgramGuard.evaluate(action,state:programState()){note=msg;return false}
+  return true
+ }
  @Published var captureHD=false
  @Published var fullHD=false
  @Published var outputStarting=false
@@ -222,7 +231,8 @@ final class Desk:ObservableObject {
  @Published var selected:Clip?; @Published var a=0; @Published var b=1; @Published var frame=0; @Published var speed=1.0
  @Published var note="Abrindo biblioteca…"; @Published var pgm="Em espera"; @Published var remaining=0
  let preview=AVPlayer(),program=AVPlayer()
- var inputWindow:NSWindow?;var timer:Timer?,query=false,points=[CMTime](),clean:NSWindow?,playing=false
+ var inputWindow:NSWindow?;var timer:Timer?,query=false,points=[CMTime](),clean:NSWindow?
+ @Published var playing=false
  var active:Run? {runs.first{$0.key==run}}
  init(){
   watchKeys();preview.isMuted=true;program.isMuted=true
@@ -266,7 +276,7 @@ final class Desk:ObservableObject {
   }
   if playing,let item=program.currentItem {
    let seconds=item.duration.seconds-program.currentTime().seconds
-   if item.status == .failed {pgm="Falha de reprodução";playing=false}
+   if item.status == .failed {pgm="Falha de reprodução";playing=false;activeProgramClipIDs=[];activeProgramOrigin.end()}
    else if seconds.isFinite {remaining=max(0,Int(ceil(seconds/programRate)));if seconds<0.005 && program.rate==0 {pgm="Fim da fila";playing=false}}
   }
   if !busy && !query && (live || feed != nil || fileTicks%20==0) {send("status")}
@@ -474,7 +484,7 @@ final class Desk:ObservableObject {
   save(target,step:redo ? .redo:.undo)
  }
  func save(_ list:[Cut],step:HistoryStep = .edit,keepSelection:Bool=false,trimFocus:(index:Int,left:Bool)?=nil,sourceOrder:[Int]?=nil){
-  guard !busy,list != cuts else{return}
+  guard guardProgram(.mutateQueue),!busy,list != cuts else{return}
   send("save",["clips":[],"queue":list.map{x -> [String:Any] in var v:[String:Any]=["id":x.id,"speed":x.speed,"start":x.start,"end":x.end];if let curve=x.curve{v["curve"]=curve};if let c=x.crop{v["crop"]=["zoom":c.zoom,"x":c.x,"y":c.y]};return v}],"Fila salva",historyStep:step,keepSelection:keepSelection,trimFocus:trimFocus,sourceOrder:sourceOrder)
  }
  @Published var programRate=1.0
@@ -498,10 +508,11 @@ final class Desk:ObservableObject {
   else if pgm=="Fim da fila" {jump(.zero)} else {resume()}
  }
  func takePreview(){
-  guard let c=selected,a>=0,b>a,b<=c.frames,!playing,!busy else{return}
+  guard guardProgram(.startPlayback),let c=selected,a>=0,b>a,b<=c.frames,!playing,!busy else{return}
   play([Cut(id:c.id,start:a,end:b,speed:curve==nil ? speed:1,curve:curve,crop:crop.zoom>1 ? crop:nil)])
  }
  func play(_ selection:[Cut]?=nil){
+  guard guardProgram(.startPlayback) else{return}
   let cuts=selection ?? self.cuts
   guard !cuts.isEmpty else{return}
   guard feed?.starting != true else {note="Aguarde o aquecimento da saída";return}
@@ -510,7 +521,7 @@ final class Desk:ObservableObject {
    let (comp,times,video)=try renderPlan(cuts,clips,blend:level != 0,motion:level>=2,wide:level==3,shared:level==4,fullHD:fullHD,dipFrames:dipFrames,directFPS:feed?.primeDirectOBS == true ? feed?.fps:nil)
    if level != quality {note=level==0 ? "Proteção da saída · fila em Original":"Proteção da saída · fila em Fusão"}
    let item=AVPlayerItem(asset:comp);item.videoComposition=video;points=times
-   queuePlayback=selection==nil;programRate=1;remaining=Int(ceil(comp.duration.seconds))
+   activeProgramOrigin.begin(queuePlayback:selection==nil,clipIDs:Set(cuts.map(\.id)));activeProgramClipIDs=activeProgramOrigin.clipIDs;queuePlayback=selection==nil;programRate=1;remaining=Int(ceil(comp.duration.seconds))
    // The shifted blend track may otherwise start at the next keyframe.
    if comp.tracks(withMediaType:.video).count>1 {item.seek(to:.zero,toleranceBefore:.zero,toleranceAfter:.zero,completionHandler:nil)}
    if let feed,feed.needsCue {
@@ -534,7 +545,7 @@ final class Desk:ObservableObject {
   if let t=points.first(where:{$0.seconds>now+0.001}) {jump(t)} else {stop()}
  }
  func jump(_ t:CMTime){guard pgm != "Preparando" else{return};program.seek(to:t,toleranceBefore:.zero,toleranceAfter:.zero);resume()}
- func stop(){feed?.clearProgram();program.pause();program.replaceCurrentItem(with:nil);points=[];programRate=1;playing=false;remaining=0;pgm="Em espera"}
+ func stop(){feed?.clearProgram();program.pause();program.replaceCurrentItem(with:nil);points=[];activeProgramClipIDs=[];activeProgramOrigin.end();programRate=1;playing=false;remaining=0;pgm="Em espera"}
  func output(){
   if clean==nil {
    let w=NSWindow(contentRect:NSRect(x:0,y:0,width:960,height:540),styleMask:[.titled,.closable,.resizable],backing:.buffered,defer:false)
@@ -1140,7 +1151,7 @@ struct Console:View {
     Button("Importar vídeo completo…"){d.load()}
     Button("ISO / rede · últimos "+String(d.size)+" s…"){d.tails()}.disabled(d.live)
    }.fixedSize().disabled(d.busy)
-   Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){d.toggleFeed()}.help("Programa sem áudio · configure em Saídas")
+   Button(d.programRoute.rawValue+(d.feed==nil ? " · ligar":" · desligar")){if d.feed != nil && !d.guardProgram(.changeOutput){return};d.toggleFeed()}.help("Programa sem áudio · configure em Saídas")
    if let feed=d.feed {Text(feed.status).font(.caption).foregroundStyle(feed.overloaded ? Color.orange:Color.secondary).help(feed.lossSummary+" · Pico da fila: \(feed.peak) · pico da coleta à escrita: \(feed.peakAgeMS) ms · proteção aplicada ao iniciar uma nova fila")}
    if d.skippedOutput>0 {Text("⚠ "+String(d.skippedOutput)).foregroundStyle(.orange).help("Partida: \(d.feed?.startupSkipped ?? 0) · após partida: \(max(0,d.skippedOutput-(d.feed?.startupSkipped ?? 0))) · total por causa · temporizador atrasado: \(d.feed?.lateIntervals ?? 0) · fila cheia: \(d.feed?.queueFull ?? 0) · imagens substituídas (à parte): \(d.feed?.replaced ?? 0)")}
    Button("Saída limpa"){d.output()}
@@ -1310,6 +1321,7 @@ struct Console:View {
  var program:some View{
   VStack(spacing:5){
    HStack{Text(d.playing ? "● PGM":"PGM").font(.caption.bold()).foregroundStyle(d.playing ? Color.red:Color.secondary)
+    Toggle("Trava PGM",isOn:$d.programProtected).toggleStyle(.checkbox).font(.caption)
     Picker("Ritmo",selection:$d.programRate){
      Text("¼×").tag(0.25);Text("½×").tag(0.5);Text("1×").tag(1.0)
     }.labelsHidden().pickerStyle(.segmented).frame(width:126).disabled(d.points.isEmpty)
