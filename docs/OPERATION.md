@@ -1,6 +1,8 @@
-# REWIND for Mac 0.7.0 RC2 · Operator guide
+# REWIND for Mac 0.9.0 RC1 · Operator guide
 
 [Português (Brasil)](OPERACAO.md) · **English** · [Build instructions](../README.en.md)
+
+The 0.8 and 0.9 releases add configurable fight cards without fixed limits, diagnostics and disk autonomy, Program protection, queue recovery, assisted sync, a solo-operator workflow, round and athlete highlights, synchronized multicam sequences, and an opt-in localhost HTTP/JSON API using `RW_API_PORT` and `RW_API_TOKEN`. They also harden output recovery and operation. Qualification with physical equipment and a live event remains pending before `1.0.0`.
 
 ### Quick replay
 

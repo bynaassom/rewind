@@ -6,7 +6,7 @@
 
 Mark a strike while recording continues, review the same moment from up to four angles, and build a slow-motion sequence. Trim clips in Preview and play the queue through the Program output.
 
-**0.7.0 RC2 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
+**0.9.0 RC1 · Experimental · Apple Silicon** | [Operator guide](docs/OPERATION.md) | [Contributing](CONTRIBUTING.en.md) | [MIT license](LICENSE)
 
 Each timeline thumbnail shows the first frame of its cut. Drag on the ruler to scrub Preview. Use the zoom controls to change the scale and the circular arrow to reset it. In the workspace panel, select A or B to save or recall a layout. Revert in the inspector restores the saved curve before you apply changes.
 
@@ -67,11 +67,11 @@ Export the relevant environment variables **before** running `bash build.sh`. Th
 - **SRT**. Build or install [SRT](https://github.com/Haivision/srt) with `srt-live-transmit`. Set `SRT_BIN` to the executable’s absolute path. The packager accepts system libraries and dependencies with absolute paths under `/opt/homebrew`. Use an isolated network because this mode has no password.
 - **NDI**. Obtain the [NDI SDK](https://ndi.video/for-developers/ndi-sdk/) separately and install the runtime at `/usr/local/lib/libndi.dylib`. Set `NDI_INCLUDE` to the directory containing `Processing.NDI.Lib.h`. The runtime stays outside the app.
 
-### Stability in 0.7.0 RC2
+### Software deliveries in 0.8 and 0.9
 
-When local output (`LocalFeed`) starts, the program AVPlayer is safely and cancellably warmed up without leaking frames to output or blocking cue, direct switching, or stopping. Valid cuts are preserved when another angle fails; optional UDP/SRT network audio has AAC drift limits and late-audio recovery. NDI-queued frames are discarded after a cut change or stop. Validated H.264 training profiles are also available.
+The 0.8 and 0.9 releases add configurable fight cards without fixed limits, diagnostics and disk autonomy, Program protection, queue recovery, assisted sync, a solo-operator workflow, round and athlete highlights, synchronized multicam sequences, and an opt-in localhost HTTP/JSON API using `RW_API_PORT` and `RW_API_TOKEN`. They also harden output recovery and operation.
 
-These checks are software validation on macOS. Qualification with physical capture devices, HDMI and OBS/NDI/SRT output on real equipment, Shuttle hardware, and live-event operation remains pending.
+These are software validations on macOS. Qualification with physical capture devices, HDMI output, OBS/NDI/SRT on a real network, Shuttle hardware, and a live event remains pending before `1.0.0`.
 
 ### Full HD program and slow motion
 
